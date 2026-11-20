@@ -282,6 +282,14 @@ namespace mocca
 	void Surface::_advanceAnimations(double dt)
 	{
 		_root->ComputeStyle(styles::detail::styleStore().Resolve(styles::DefaultStyleId), dt, 0);
+
+		if (_root->YogaNode == nullptr && _root->IsFragment())
+		{
+			_root->YogaNode = YGNodeNew();
+			YGNodeSetContext(_root->YogaNode, _root.get());
+			_root->YogaDirty = true;
+		}
+
 		_root->BuildYogaTree();
 		{
 			mc_profileScope("YGNodeCalculateLayout");

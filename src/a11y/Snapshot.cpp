@@ -92,7 +92,7 @@ namespace mocca::aria
 				continue;
 			}
 
-			if (child->IsComponent())
+			if (child->IsTransparent())
 			{
 				collectName(*child, out);
 				continue;
@@ -193,7 +193,7 @@ namespace mocca::aria
 	{
 		_focusMap[node.Id] = _snapshot.Nodes[ctx.AttachIndex].Id;
 
-		if (node.IsComponent())
+		if (node.IsTransparent())
 		{
 			for (const auto& child : node.Children)
 			{

@@ -46,9 +46,15 @@ namespace mocca
 		std::any Props;
 	};
 
+	struct FragmentElement
+	{
+		std::vector<Element> Children;
+	};
+
 	struct Element
 	{
-		std::variant<BoxElement, TextElement, ComponentElement> Node;
+		std::variant<BoxElement, TextElement, ComponentElement, FragmentElement>
+			Node;
 		ElementKey Key = mc_keyNone;
 		styles::StyleList Style;
 		std::shared_ptr<EventView> Events = nullptr;
@@ -68,6 +74,10 @@ namespace mocca
 		[[nodiscard]] auto IsComponent() const -> bool
 		{
 			return std::holds_alternative<ComponentElement>(Node);
+		}
+		[[nodiscard]] auto IsFragment() const -> bool
+		{
+			return std::holds_alternative<FragmentElement>(Node);
 		}
 
 		static auto Render(const ComponentFn& fn, std::uint64_t id) -> Element;
@@ -142,6 +152,18 @@ namespace mocca
 		mc_profilePlot("box");
 		return Element{
 			.Node = BoxElement{.Children = std::move(children)},
+			.Key = key,
+		};
+	}
+
+	inline auto fragment(
+		std::vector<Element> children,
+		ElementKey key = mc_keyNone
+	) -> Element
+	{
+		mc_profilePlot("fragment");
+		return Element{
+			.Node = FragmentElement{.Children = std::move(children)},
 			.Key = key,
 		};
 	}

@@ -77,7 +77,12 @@ namespace mocca::detail
 		Vector2 LayoutPos{.X = 0, .Y = 0};
 		Rectangle SubtreeBounds{};
 		std::vector<std::unique_ptr<Node>> Children;
-		std::variant<std::monostate, TextElement, ComponentElement> Kind;
+		std::variant<
+			std::monostate,
+			TextElement,
+			ComponentElement,
+			FragmentElement>
+			Kind;
 
 		std::shared_ptr<EventView> Events;
 		aria::A11y A11y = nullptr;
@@ -96,6 +101,14 @@ namespace mocca::detail
 		{
 			return std::holds_alternative<ComponentElement>(Kind);
 		}
+		[[nodiscard]] auto IsFragment() const -> bool
+		{
+			return std::holds_alternative<FragmentElement>(Kind);
+		}
+		[[nodiscard]] auto IsTransparent() const -> bool
+		{
+			return IsComponent() || IsFragment();
+		}
 
 		[[nodiscard]] auto NodeKind() const -> std::string_view
 		{
@@ -110,6 +123,10 @@ namespace mocca::detail
 			if (IsComponent())
 			{
 				return "Component";
+			}
+			if (IsFragment())
+			{
+				return "Fragment";
 			}
 
 			return "Unknown";

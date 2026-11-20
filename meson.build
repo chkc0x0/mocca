@@ -159,6 +159,7 @@ if get_option('tests')
 			'test/EventBusTest.cpp',
 			'test/EventViewTest.cpp',
 			'test/FontTest.cpp',
+			'test/FragmentTest.cpp',
 			'test/GfxApiTest.cpp',
 			'test/HookTest.cpp',
 			'test/LayoutTest.cpp',

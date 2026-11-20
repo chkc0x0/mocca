@@ -61,7 +61,7 @@ namespace mocca::detail
 				continue;
 			}
 
-			if (child->IsComponent())
+			if (child->IsTransparent())
 			{
 				CollectFlatYogaChildren(*child, out);
 			}
@@ -143,7 +143,7 @@ namespace mocca::detail
 	static auto ComputeNodeTransform(const Node& node, const Rectangle& box)
 		-> gfx::Matrix
 	{
-		if (node.IsComponent())
+		if (node.IsTransparent())
 		{
 			return gfx::Matrix::Identity();
 		}
@@ -758,6 +758,16 @@ namespace mocca::detail
 						.Props = arm.Props,
 					};
 				}
+				else if constexpr (std::is_same_v<T, FragmentElement>)
+				{
+					node->Kind = FragmentElement{};
+					for (const auto& child : arm.Children)
+					{
+						auto childNode = BuildNodeTree(child);
+						childNode->Parent = node.get();
+						node->Children.push_back(std::move(childNode));
+					}
+				}
 			},
 			element.Node
 		);
@@ -767,7 +777,7 @@ namespace mocca::detail
 		node->A11y = element.A11y;
 		node->Parts = element.Parts;
 
-		if (!node->IsComponent())
+		if (!node->IsTransparent())
 		{
 			node->YogaNode = YGNodeNew();
 			YGNodeSetContext(node->YogaNode, node.get());
@@ -1514,7 +1524,7 @@ namespace mocca::detail
 			return;
 		}
 
-		if (IsComponent())
+		if (IsTransparent())
 		{
 			for (auto& child : Children)
 			{
@@ -1541,7 +1551,7 @@ namespace mocca::detail
 
 		std::cout << indent << "<" << kind << " id=\"" << Id << "\"";
 
-		if (!std::holds_alternative<ComponentElement>(Kind))
+		if (!IsTransparent())
 		{
 			std::cout << " x=" << GetX() << " y=" << GetY()
 					  << " w=" << YGNodeLayoutGetWidth(YogaNode)
@@ -1779,6 +1789,11 @@ namespace mocca::detail
 		{
 			kids = box->Children;
 		}
+		else if (const auto* frag =
+					 std::get_if<FragmentElement>(&newElement->Node))
+		{
+			kids = frag->Children;
+		}
 		else if (
 			const auto* comp = std::get_if<ComponentElement>(&newElement->Node)
 		)
@@ -1823,7 +1838,7 @@ namespace mocca::detail
 		}
 
 		Rectangle box{};
-		if (!node->IsComponent())
+		if (!node->IsTransparent())
 		{
 			box = layoutRect(*node);
 		}
@@ -1835,7 +1850,7 @@ namespace mocca::detail
 		}
 
 		Vector2 localPoint = space.ParentToLocal.MapPoint(parentPoint);
-		bool inside = !node->IsComponent() && box.Contains(localPoint);
+		bool inside = !node->IsTransparent() && box.Contains(localPoint);
 
 		auto childPoint =
 			mapPointToChild(space, box, node->ScrollOffset, parentPoint);

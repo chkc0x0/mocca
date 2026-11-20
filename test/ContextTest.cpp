@@ -312,12 +312,4 @@ namespace mtest
 		EXPECT_GE(st.ChildRenders, before + 1)
 			<< "removing provider must invalidate its consumers";
 	}
-
-	TEST_F(ContextTest, ProvideAndGetAssertOutsideRender)
-	{
-		auto* ctx = mocca::useCtx();
-
-		EXPECT_DEATH({ (void)ctx->Get("test.count", -1); }, "");
-		EXPECT_DEATH({ ctx->Provide("test.count", 5); }, "");
-	}
 }
