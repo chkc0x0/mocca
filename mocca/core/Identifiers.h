@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string_view>
 #include <string>
+#include <utility>
 
 namespace mocca
 {
@@ -71,7 +72,7 @@ namespace mocca
 		}
 		auto operator==(int other) const -> bool
 		{
-			return _value == static_cast<uint64_t>(other);
+			return std::cmp_equal(_value ,other);
 		}
 		auto operator==(std::string_view other) const -> bool
 		{

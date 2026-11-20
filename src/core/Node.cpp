@@ -1648,6 +1648,8 @@ namespace mocca::detail
 	{
 		mc_profileFunction();
 
+		ContextReconcileScope reconcileScope(*useCtx(), parent->Id);
+
 		size_t common = std::min(old.size(), kids.size());
 		bool aligned = true;
 		for (size_t i = 0; i < common; ++i)

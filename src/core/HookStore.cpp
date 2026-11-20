@@ -1,4 +1,5 @@
 #include "core/HookStore.h"
+#include "core/Context.h"
 #include "core/Node.h"
 #include "utils/ScopedProfiler.h"
 
@@ -174,7 +175,8 @@ namespace mocca::detail
 		{
 			Node* n = stack.back();
 			stack.pop_back();
-			if (n->IsComponent())
+
+			if (n->IsComponent() || n == node)
 			{
 				ids.insert(n->Id);
 			}
@@ -190,6 +192,8 @@ namespace mocca::detail
 		{
 			return;
 		}
+
+		useCtx()->_removeComponents(ids);
 
 		std::erase_if(
 			_animations,

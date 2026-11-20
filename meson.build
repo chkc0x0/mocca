@@ -155,6 +155,7 @@ if get_option('tests')
 			'test/A11yTest.cpp',
 			'test/AnimationTest.cpp',
 			'test/ApplicationIdTest.cpp',
+			'test/ContextTest.cpp',
 			'test/EventBusTest.cpp',
 			'test/EventViewTest.cpp',
 			'test/FontTest.cpp',

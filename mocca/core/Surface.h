@@ -45,6 +45,13 @@ namespace mocca
 
 	struct SurfaceDesc
 	{
+		struct ContextAnchor
+		{
+			// equal to desc.Parent unless a reparent takes place (duh)
+			Surface* Parent = nullptr;
+			detail::NodeId Anchor = 0;
+		};
+
 		float Width;
 		float Height;
 		float X = -1;
@@ -52,6 +59,7 @@ namespace mocca
 		std::string Title;
 		uint64_t Flags = SurfaceFlags::None;
 		Surface* Parent = nullptr;
+		ContextAnchor Context;
 		ComponentFn Root;
 	};
 
@@ -118,6 +126,12 @@ namespace mocca
 		[[nodiscard]] auto GetDescriptor() const -> SurfaceDesc
 		{
 			return _desc;
+		}
+
+		[[nodiscard]] auto GetContextAnchor() const
+			-> const SurfaceDesc::ContextAnchor&
+		{
+			return _desc.Context;
 		}
 
 		[[nodiscard]] auto GetPlatform() const -> PlatformSurface*
