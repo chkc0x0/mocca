@@ -136,13 +136,13 @@ namespace mocca
 		{
 			detail::NodeId Component = 0;
 			detail::NodeId Provider = 0;
-			Surface* Surface = nullptr;
+			class Surface* Surface = nullptr;
 		};
 
 		struct RenderState
 		{
 			detail::NodeId Component = 0;
-			Surface* Surface = nullptr;
+			class Surface* Surface = nullptr;
 			std::unordered_set<std::uint64_t> Provided;
 			std::unordered_set<std::uint64_t> Consumed;
 		};

@@ -105,21 +105,12 @@ if a11y_dep.found()
 	sources += ['src/a11y/AccessKitBridge.cpp']
 endif
 
-stb_image_impl = static_library(
-	'stb_image_impl',
-	'src/gfx/StbImageImpl.cpp',
-	include_directories: include_directories('subprojects/stb'),
-	override_options: ['optimization=2', 'b_sanitize=none'],
-	gnu_symbol_visibility: 'hidden',
-)
-
 mocca_lib = library(
 	'mocca',
 	sources: sources,
 	dependencies: dependencies,
 	include_directories: include_directories('mocca'),
 	cpp_pch: 'mocca/core/pch.h',
-	link_with: stb_image_impl,
 )
 
 mocca_dep = declare_dependency(
