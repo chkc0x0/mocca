@@ -12,6 +12,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace mocca
 {
@@ -34,6 +35,8 @@ namespace mocca
 		constexpr FlagType None = 0;
 		constexpr FlagType External = 1 << 0;
 		constexpr FlagType AutomaticSize = 1 << 1;
+		constexpr FlagType Modal = 1 << 2;
+		constexpr FlagType Dismissible = 1 << 3;
 	};
 
 	enum class SurfaceState : char
@@ -58,6 +61,7 @@ namespace mocca
 		float Y = -1;
 		std::string Title;
 		uint64_t Flags = SurfaceFlags::None;
+		int Layer = 0;
 		Surface* Parent = nullptr;
 		ContextAnchor Context;
 		ComponentFn Root;
@@ -69,6 +73,7 @@ namespace mocca
 		Surface(const SurfaceDesc& desc)
 		{
 			_desc = desc;
+			_zOrder = AllocateZOrder();
 		}
 
 		~Surface();
@@ -155,6 +160,48 @@ namespace mocca
 			return (static_cast<int>(_desc.Flags) &
 					static_cast<int>(SurfaceFlags::AutomaticSize)) != 0;
 		}
+
+		[[nodiscard]] auto IsModal() const -> bool
+		{
+			return (static_cast<int>(_desc.Flags) &
+					static_cast<int>(SurfaceFlags::Modal)) != 0;
+		}
+
+		[[nodiscard]] auto IsDismissible() const -> bool
+		{
+			return (static_cast<int>(_desc.Flags) &
+					static_cast<int>(SurfaceFlags::Dismissible)) != 0;
+		}
+
+		void SetFrame(Rectangle frame);
+		[[nodiscard]] auto GetFrame() const -> Rectangle
+		{
+			return {
+				.X = _desc.X,
+				.Y = _desc.Y,
+				.Width = _desc.Width,
+				.Height = _desc.Height,
+			};
+		}
+
+		[[nodiscard]] auto GetLayer() const -> int
+		{
+			return _desc.Layer;
+		}
+
+		[[nodiscard]] auto GetZOrder() const -> uint64_t
+		{
+			return _zOrder;
+		}
+
+		// for external windows this does nothing, think it's obvious
+		void SetLayer(int layer);
+		void Raise();
+		void Lower();
+		void BringToFront();
+
+		[[nodiscard]] auto GetTopmostChild() const -> Surface*;
+		auto FindTopmostDismissible() -> Surface*;
 
 		[[nodiscard]] auto GetState() const -> SurfaceState
 		{
@@ -272,9 +319,18 @@ namespace mocca
 	protected:
 		void RoutePointer(PointerEvent ev);
 		void UpdateHover(detail::Node* hit, const PointerEvent& ev);
-		auto NotifyOutsidePress(const PointerEvent& ev) -> bool;
+		auto NotifyOutsidePress(
+			const PointerEvent& ev,
+			const Surface* inside = nullptr
+		) -> bool;
 
 	private:
+		static auto AllocateZOrder() -> uint64_t;
+		[[nodiscard]] auto _orderedChildren() const -> std::vector<Surface*>;
+		[[nodiscard]] auto _topmostModalChild() const -> Surface*;
+		[[nodiscard]] auto _focusChainContains(const Surface* surface) const
+			-> bool;
+		void _setFocusSurface(Surface* surface);
 		void _sweepChildren();
 		void _updateDirtyComponents(
 			const std::vector<detail::NodeId>& components,
@@ -290,6 +346,7 @@ namespace mocca
 		detail::NodeId _rootId = 0;
 		std::unique_ptr<detail::Node> _root = nullptr;
 		SurfaceState _state = SurfaceState::Alive;
+		uint64_t _zOrder = 0;
 		std::vector<detail::NodeId> _dirtyComponents;
 		bool _dirty = true;
 		bool _animating = false;
@@ -307,6 +364,7 @@ namespace mocca
 		std::vector<std::unique_ptr<Surface>> _children;
 
 		detail::NodeId _focusedNode = 0;
+		detail::NodeId _savedFocusedNode = 0;
 		FocusReason _lastFocusReason = FocusReason::Programmatic;
 		detail::NodeId _spaceActivateNode = 0;
 		detail::NodeId _capturedNode = 0;

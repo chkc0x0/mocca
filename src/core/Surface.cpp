@@ -16,6 +16,8 @@
 #include "utils/ScopedProfiler.h"
 #include "yoga/YGNode.h"
 #include "yoga/YGNodeLayout.h"
+#include "yoga/YGValue.h"
+#include <cmath>
 
 #define mc_scrollStep 16
 
@@ -123,7 +125,8 @@ namespace mocca
 	{
 		for (auto* n = node; n != nullptr; n = n->Parent)
 		{
-			auto cur = n->ResolveStyle().Get<styles::StyleProperty::CursorShape>();
+			auto cur =
+				n->ResolveStyle().Get<styles::StyleProperty::CursorShape>();
 			if (cur != CursorShapeType::Default)
 			{
 				return cur;
@@ -141,6 +144,261 @@ namespace mocca
 		{
 			CollectPreorder(child.get(), out);
 		}
+	}
+
+	auto Surface::AllocateZOrder() -> uint64_t
+	{
+		static uint64_t counter = 0;
+		return ++counter;
+	}
+
+	auto Surface::_orderedChildren() const -> std::vector<Surface*>
+	{
+		std::vector<Surface*> ordered;
+		ordered.reserve(_children.size());
+		for (const auto& child : _children)
+		{
+			if (child->GetState() != SurfaceState::Dead)
+			{
+				ordered.push_back(child.get());
+			}
+		}
+
+		std::stable_sort(
+			ordered.begin(),
+			ordered.end(),
+			[](const Surface* a, const Surface* b) -> bool
+			{
+				if (a->GetLayer() != b->GetLayer())
+				{
+					return a->GetLayer() < b->GetLayer();
+				}
+				return a->GetZOrder() < b->GetZOrder();
+			}
+		);
+
+		return ordered;
+	}
+
+	auto Surface::GetTopmostChild() const -> Surface*
+	{
+		auto ordered = _orderedChildren();
+		for (auto it = ordered.rbegin(); it != ordered.rend(); ++it)
+		{
+			if ((*it)->GetState() == SurfaceState::Alive)
+			{
+				return *it;
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Surface::FindTopmostDismissible() -> Surface*
+	{
+		auto ordered = _orderedChildren();
+		for (auto it = ordered.rbegin(); it != ordered.rend(); ++it)
+		{
+			auto* child = *it;
+			if (child->GetState() != SurfaceState::Alive)
+			{
+				continue;
+			}
+
+			if (auto* nested = child->FindTopmostDismissible())
+			{
+				return nested;
+			}
+			if (child->IsDismissible())
+			{
+				return child;
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Surface::_topmostModalChild() const -> Surface*
+	{
+		auto ordered = _orderedChildren();
+		for (auto it = ordered.rbegin(); it != ordered.rend(); ++it)
+		{
+			auto* child = *it;
+			if (child->GetState() == SurfaceState::Alive &&
+				!child->IsPlatformBacked() && child->IsModal())
+			{
+				return child;
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Surface::_focusChainContains(const Surface* surface) const -> bool
+	{
+		for (auto* s = _focusSurface; s != nullptr; s = s->_focusSurface)
+		{
+			if (s == surface)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void Surface::_setFocusSurface(Surface* surface)
+	{
+		if (_focusSurface == surface)
+		{
+			return;
+		}
+
+		if (surface != nullptr)
+		{
+			if (_focusSurface == nullptr)
+			{
+				_savedFocusedNode = _focusedNode;
+			}
+			_focusSurface = surface;
+			return;
+		}
+
+		_focusSurface = nullptr;
+
+		auto saved = _savedFocusedNode;
+		_savedFocusedNode = 0;
+		if (saved != 0 && saved != _focusedNode &&
+			detail::Node::FindNodeById(_root.get(), saved) != nullptr)
+		{
+			FocusNode(saved, FocusReason::Programmatic, true);
+		}
+	}
+
+	void Surface::SetFrame(Rectangle frame)
+	{
+		if (_desc.X == frame.X && _desc.Y == frame.Y &&
+			_desc.Width == frame.Width && _desc.Height == frame.Height)
+		{
+			return;
+		}
+
+		_desc.X = frame.X;
+		_desc.Y = frame.Y;
+		_desc.Width = frame.Width;
+		_desc.Height = frame.Height;
+		_relayout = true;
+		RequestRepaint();
+		MarkDirty();
+		MarkA11yDirty();
+	}
+
+	void Surface::SetLayer(int layer)
+	{
+		if (_desc.Layer == layer)
+		{
+			return;
+		}
+
+		_desc.Layer = layer;
+		RequestRepaint();
+		if (_desc.Parent != nullptr)
+		{
+			_desc.Parent->RequestRepaint();
+			_desc.Parent->MarkDirty();
+		}
+	}
+
+	void Surface::Raise()
+	{
+		auto* parent = _desc.Parent;
+		if (parent == nullptr)
+		{
+			return;
+		}
+
+		Surface* above = nullptr;
+		for (const auto& child : parent->_children)
+		{
+			if (child.get() == this ||
+				child->GetState() != SurfaceState::Alive ||
+				child->GetLayer() != GetLayer())
+			{
+				continue;
+			}
+
+			if (child->GetZOrder() > _zOrder &&
+				(above == nullptr || child->GetZOrder() < above->GetZOrder()))
+			{
+				above = child.get();
+			}
+		}
+
+		if (above != nullptr)
+		{
+			std::swap(_zOrder, above->_zOrder);
+		}
+
+		parent->RequestRepaint();
+		parent->MarkDirty();
+	}
+
+	void Surface::Lower()
+	{
+		auto* parent = _desc.Parent;
+		if (parent == nullptr)
+		{
+			return;
+		}
+
+		Surface* below = nullptr;
+		for (const auto& child : parent->_children)
+		{
+			if (child.get() == this ||
+				child->GetState() != SurfaceState::Alive ||
+				child->GetLayer() != GetLayer())
+			{
+				continue;
+			}
+
+			if (child->GetZOrder() < _zOrder &&
+				(below == nullptr || child->GetZOrder() > below->GetZOrder()))
+			{
+				below = child.get();
+			}
+		}
+
+		if (below != nullptr)
+		{
+			std::swap(_zOrder, below->_zOrder);
+		}
+
+		parent->RequestRepaint();
+		parent->MarkDirty();
+	}
+
+	void Surface::BringToFront()
+	{
+		auto* parent = _desc.Parent;
+		if (parent == nullptr)
+		{
+			return;
+		}
+
+		int topLayer = _desc.Layer;
+		for (const auto& child : parent->_children)
+		{
+			if (child.get() != this && child->GetState() == SurfaceState::Alive)
+			{
+				topLayer = std::max(topLayer, child->GetLayer());
+			}
+		}
+
+		_desc.Layer = topLayer;
+		_zOrder = AllocateZOrder();
+
+		parent->RequestRepaint();
+		parent->MarkDirty();
 	}
 
 	Surface::~Surface()
@@ -281,7 +539,11 @@ namespace mocca
 
 	void Surface::_advanceAnimations(double dt)
 	{
-		_root->ComputeStyle(styles::detail::styleStore().Resolve(styles::DefaultStyleId), dt, 0);
+		_root->ComputeStyle(
+			styles::detail::styleStore().Resolve(styles::DefaultStyleId),
+			dt,
+			0
+		);
 
 		if (_root->YogaNode == nullptr && _root->IsFragment())
 		{
@@ -293,10 +555,16 @@ namespace mocca
 		_root->BuildYogaTree();
 		{
 			mc_profileScope("YGNodeCalculateLayout");
+
+			float availableWidth = IsAutomaticSize() ? YGUndefined
+													 : _desc.Width;
+			float availableHeight = IsAutomaticSize() ? YGUndefined
+													  : _desc.Height;
+
 			YGNodeCalculateLayout(
 				_root->YogaNode,
-				_desc.Width,
-				_desc.Height,
+				availableWidth,
+				availableHeight,
 				static_cast<YGDirection>(
 					static_cast<int>(
 						_root->ResolveStyle()
@@ -309,8 +577,17 @@ namespace mocca
 
 		if (IsAutomaticSize())
 		{
-			_desc.Width = YGNodeLayoutGetWidth(_root->YogaNode);
-			_desc.Height = YGNodeLayoutGetHeight(_root->YogaNode);
+			float width = YGNodeLayoutGetWidth(_root->YogaNode);
+			float height = YGNodeLayoutGetHeight(_root->YogaNode);
+
+			if (!std::isnan(width))
+			{
+				_desc.Width = width;
+			}
+			if (!std::isnan(height))
+			{
+				_desc.Height = height;
+			}
 		}
 
 		_root->UpdateSubtreeBounds();
@@ -336,7 +613,7 @@ namespace mocca
 
 				if (_focusSurface == c.get())
 				{
-					_focusSurface = nullptr;
+					_setFocusSurface(nullptr);
 				}
 
 				if (_captureSurface == c.get())
@@ -349,6 +626,12 @@ namespace mocca
 				return true;
 			}
 		);
+
+		if (auto* modal = _topmostModalChild();
+			modal != nullptr && !_focusChainContains(modal))
+		{
+			_setFocusSurface(modal);
+		}
 
 		if (_a11y != nullptr)
 		{
@@ -483,7 +766,7 @@ namespace mocca
 			}
 		);
 
-		for (auto& c : _children)
+		for (auto* c : _orderedChildren())
 		{
 			if (c->IsPlatformBacked())
 			{
@@ -798,10 +1081,32 @@ namespace mocca
 			}
 		}
 
-		for (size_t i = _children.size(); i > 0; --i)
+		if (auto* modal = _topmostModalChild())
 		{
-			auto& c = _children[i - 1];
+			bool inside = ev.X >= modal->_desc.X &&
+						  ev.X < modal->_desc.X + modal->_desc.Width &&
+						  ev.Y >= modal->_desc.Y &&
+						  ev.Y < modal->_desc.Y + modal->_desc.Height;
 
+			if (inside)
+			{
+				ev.X -= modal->_desc.X;
+				ev.Y -= modal->_desc.Y;
+				modal->RoutePointer(ev);
+				_captureSurface = modal->IsCapturing() ? modal : nullptr;
+			}
+
+			if (ev.EventType == PointerEvent::Type::Down)
+			{
+				_setFocusSurface(modal);
+			}
+
+			return;
+		}
+
+		auto ordered = _orderedChildren();
+		for (auto* c : std::views::reverse(ordered))
+		{
 			if (c->GetState() != SurfaceState::Alive || c->IsPlatformBacked())
 			{
 				continue;
@@ -810,15 +1115,20 @@ namespace mocca
 			if (ev.X >= c->_desc.X && ev.X < c->_desc.X + c->_desc.Width &&
 				ev.Y >= c->_desc.Y && ev.Y < c->_desc.Y + c->_desc.Height)
 			{
+				if (ev.EventType == PointerEvent::Type::Down)
+				{
+					NotifyOutsidePress(ev, c);
+				}
+
 				ev.X -= c->_desc.X;
 				ev.Y -= c->_desc.Y;
 
 				c->RoutePointer(ev);
-				_captureSurface = c->IsCapturing() ? c.get() : nullptr;
+				_captureSurface = c->IsCapturing() ? c : nullptr;
 
 				if (ev.EventType == PointerEvent::Type::Down)
 				{
-					_focusSurface = c.get();
+					_setFocusSurface(c);
 				}
 
 				return;
@@ -832,7 +1142,7 @@ namespace mocca
 
 		if (ev.EventType == PointerEvent::Type::Down)
 		{
-			_focusSurface = nullptr;
+			_setFocusSurface(nullptr);
 		}
 
 		if (ev.EventType == PointerEvent::Type::Scroll)
@@ -938,6 +1248,23 @@ namespace mocca
 	{
 		mc_profileFunction();
 
+		if (ev.Code == KeyCode::Escape &&
+			ev.EventType == KeyEvent::Type::Down && !ev.PreventDefault)
+		{
+			if (auto* dismissible = FindTopmostDismissible())
+			{
+				dismissible->RequestClose();
+				ev.PreventDefault = true;
+				return;
+			}
+		}
+
+		if (auto* modal = _topmostModalChild())
+		{
+			modal->RouteKey(ev);
+			return;
+		}
+
 		if (_focusSurface != nullptr)
 		{
 			_focusSurface->RouteKey(ev);
@@ -1034,6 +1361,12 @@ namespace mocca
 	{
 		mc_profileFunction();
 
+		if (auto* modal = _topmostModalChild())
+		{
+			modal->RouteText(ev);
+			return;
+		}
+
 		if (_focusSurface != nullptr)
 		{
 			_focusSurface->RouteText(ev);
@@ -1055,13 +1388,17 @@ namespace mocca
 		);
 	}
 
-	auto Surface::NotifyOutsidePress(const PointerEvent& ev) -> bool
+	auto Surface::NotifyOutsidePress(
+		const PointerEvent& ev,
+		const Surface* inside
+	) -> bool
 	{
 		bool consumed = false;
 
-		for (auto& c : std::views::reverse(_children))
+		auto ordered = _orderedChildren();
+		for (auto* c : std::views::reverse(ordered))
 		{
-			if (c->GetState() != SurfaceState::Alive)
+			if (c == inside || c->GetState() != SurfaceState::Alive)
 			{
 				continue;
 			}
@@ -1071,8 +1408,15 @@ namespace mocca
 				consumed = true;
 			}
 
-			if (c->NotifyOutsidePress(ev))
+			if (c->NotifyOutsidePress(ev, inside))
 			{
+				consumed = true;
+			}
+
+			if (c->IsDismissible() && !c->IsModal() &&
+				c->GetState() == SurfaceState::Alive)
+			{
+				c->RequestClose();
 				consumed = true;
 			}
 		}
@@ -1146,6 +1490,11 @@ namespace mocca
 
 	auto Surface::GetEffectiveFocus() const -> detail::NodeId
 	{
+		if (auto* modal = _topmostModalChild())
+		{
+			return modal->GetEffectiveFocus();
+		}
+
 		detail::NodeId focused = _focusedNode;
 		const Surface* surface = _focusSurface;
 
