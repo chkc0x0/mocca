@@ -162,7 +162,7 @@ namespace mocca
 			}
 			else
 			{
-				store->PushEffect(cb);
+				store->PushEffect(cb, f.CurrentSurface);
 			}
 		}
 	}

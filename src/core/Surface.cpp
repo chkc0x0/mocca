@@ -1596,6 +1596,19 @@ namespace mocca
 		}
 	}
 
+	void Surface::Announce(aria::Announcement announcement)
+	{
+		_announcement = std::move(announcement);
+		_announcementSerial++;
+		MarkA11yDirty();
+	}
+
+	void Surface::ClearAnnouncement()
+	{
+		_announcement.reset();
+		MarkA11yDirty();
+	}
+
 	auto Surface::A11ySnapshot() -> std::shared_ptr<const aria::Snapshot>
 	{
 		std::scoped_lock lock(_a11yMutex);

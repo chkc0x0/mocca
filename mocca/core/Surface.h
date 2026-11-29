@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -249,6 +250,18 @@ namespace mocca
 			return _a11yDirty;
 		}
 
+		void Announce(aria::Announcement announcement);
+		void ClearAnnouncement();
+		[[nodiscard]] auto GetAnnouncement() const
+			-> const std::optional<aria::Announcement>&
+		{
+			return _announcement;
+		}
+		[[nodiscard]] auto GetAnnouncementSerial() const -> uint64_t
+		{
+			return _announcementSerial;
+		}
+
 		[[nodiscard]] auto A11ySnapshot()
 			-> std::shared_ptr<const aria::Snapshot> override;
 		void QueueA11yAction(aria::ActionRequest req) override;
@@ -391,6 +404,8 @@ namespace mocca
 		bool _a11yDirty = true;
 		std::vector<aria::ActionRequest> _a11yActions;
 		std::mutex _a11yActionsMutex;
+		std::optional<aria::Announcement> _announcement;
+		uint64_t _announcementSerial = 0;
 
 		friend class Application;
 		friend class aria::SnapshotBuilder;

@@ -857,7 +857,7 @@ namespace mtest
 	TEST(A11yAccessKit, EveryRoleMaps)
 	{
 		for (int i = static_cast<int>(mocca::aria::Role::None);
-			 i <= static_cast<int>(mocca::aria::Role::Scrollbar);
+			 i <= static_cast<int>(mocca::aria::Role::Terminal);
 			 ++i)
 		{
 			auto role = static_cast<mocca::aria::Role>(i);
@@ -875,4 +875,316 @@ namespace mtest
 		}
 	}
 #endif
+
+	TEST(A11yIds, RelationshipIdStableAndDistinct)
+	{
+		auto a = mocca::aria::relationshipId(7, 1);
+		auto b = mocca::aria::relationshipId(7, 1);
+		EXPECT_EQ(a, b) ;
+
+		EXPECT_NE(a, mocca::aria::relationshipId(7, 2)) << "slot differs";
+		EXPECT_NE(a, mocca::aria::relationshipId(8, 1)) << "instance differs";
+		EXPECT_NE(
+			mocca::aria::relationshipId(7, 1),
+			mocca::aria::relationshipId(7, 1, 3)
+		);
+		EXPECT_NE(a, mocca::aria::id("some-name"));
+	}
+
+	TEST_F(SnapshotTest, ActiveDescendantResolves)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "activedesc"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+						.Children = {
+							mocca::box(
+								mocca::BoxDescriptor{
+									.A11y = mocca::a11y({
+										.Role = Role::ListBox,
+										.ActiveDescendant =
+											mocca::aria::id("opt-2"),
+									}),
+									.Style = {Width(px(100)), Height(px(60))},
+									.Children = {
+										mocca::box(
+											mocca::BoxDescriptor{
+												.A11y = mocca::a11y({
+													.Role = Role::ListBoxOption,
+													.Id = mocca::aria::id(
+														"opt-1"
+													),
+													.Name = "One",
+												}),
+												.Style = {Height(px(20))},
+											}
+										),
+										mocca::box(
+											mocca::BoxDescriptor{
+												.A11y = mocca::a11y({
+													.Role = Role::ListBoxOption,
+													.Id = mocca::aria::id(
+														"opt-2"
+													),
+													.Name = "Two",
+												}),
+												.Style = {Height(px(20))},
+											}
+										),
+									},
+								}
+							),
+						},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		auto snap = snapshotOf(*s);
+		const mocca::aria::Node* list = nullptr;
+		const mocca::aria::Node* opt2 = nullptr;
+		for (const auto& node : snap->Nodes)
+		{
+			if (node.Role == Role::ListBox)
+			{
+				list = &node;
+			}
+			if (node.Props != nullptr &&
+				node.Props->Id == mocca::aria::id("opt-2"))
+			{
+				opt2 = &node;
+			}
+		}
+
+		ASSERT_NE(list, nullptr);
+		ASSERT_NE(opt2, nullptr);
+		EXPECT_EQ(list->ActiveDescendant, opt2->Id)
+			<< "active descendant resolves to real option node";
+	}
+
+	TEST_F(SnapshotTest, ActiveDescendantUnresolvedIsZero)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "dangling"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.A11y = mocca::a11y({
+							.Role = Role::ListBox,
+							.ActiveDescendant = mocca::aria::id("ghost"),
+						}),
+						.Style = {Width(px(100)), Height(px(100))},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		auto snap = snapshotOf(*s);
+		ASSERT_EQ(countRole(*snap, Role::ListBox), 1);
+		const auto& list = snap->Nodes[1];
+		EXPECT_EQ(list.ActiveDescendant, 0U);
+	}
+
+	TEST_F(SnapshotTest, AnnouncementToLiveNode)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "live"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		s->Announce({
+			.Message = "Saved",
+			.Priority = mocca::aria::Live::Polite,
+		});
+		EXPECT_EQ(s->GetAnnouncementSerial(), 1U);
+
+		auto snap = snapshotOf(*s);
+		ASSERT_EQ(countRole(*snap, Role::Status), 1);
+		EXPECT_EQ(snap->AnnouncementSerial, 1U);
+
+		const mocca::aria::Node* status = nullptr;
+		for (const auto& node : snap->Nodes)
+		{
+			if (node.Role == Role::Status)
+			{
+				status = &node;
+			}
+		}
+		ASSERT_NE(status, nullptr);
+		EXPECT_EQ(status->Name, "Saved");
+		ASSERT_NE(status->Props, nullptr);
+		EXPECT_EQ(status->Props->Live, mocca::aria::Live::Polite);
+	}
+
+	TEST_F(SnapshotTest, AssertiveAnnouncement)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "urgent"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		s->Announce({
+			.Message = "Connection lost",
+			.Priority = mocca::aria::Live::Assertive,
+		});
+
+		auto snap = snapshotOf(*s);
+		ASSERT_EQ(countRole(*snap, Role::Alert), 1);
+		EXPECT_EQ(countRole(*snap, Role::Status), 0);
+
+		const mocca::aria::Node* alert = nullptr;
+		for (const auto& node : snap->Nodes)
+		{
+			if (node.Role == Role::Alert)
+			{
+				alert = &node;
+			}
+		}
+		ASSERT_NE(alert, nullptr);
+		ASSERT_NE(alert->Props, nullptr);
+		EXPECT_EQ(alert->Props->Live, mocca::aria::Live::Assertive);
+		EXPECT_TRUE(alert->Props->LiveAtomic);
+	}
+
+	TEST_F(SnapshotTest, AnnouncementSerialAdvancesOnRepeat)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "repeat"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		s->Announce({.Message = "Ping"});
+		auto first = snapshotOf(*s)->AnnouncementSerial;
+
+		s->Announce({.Message = "Ping"});
+		auto second = snapshotOf(*s)->AnnouncementSerial;
+
+		EXPECT_GT(second, first);
+	}
+
+	TEST_F(SnapshotTest, AnnounceFromRender)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "component-live"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+						.Children = {
+							mocca::component(
+								[]() -> mocca::Element
+								{
+									mocca::aria::announce(
+										"Rendered",
+										mocca::aria::Live::Polite
+									);
+									return mocca::box(
+										mocca::BoxDescriptor{
+											.Style = {
+												Width(px(100)),
+												Height(px(100)),
+											},
+										}
+									);
+								}
+							),
+						},
+					}
+				);
+			}
+		);
+
+		Tick();
+		Tick();
+
+		EXPECT_GE(s->GetAnnouncementSerial(), 1U);
+
+		auto snap = snapshotOf(*s);
+		EXPECT_EQ(countRole(*snap, Role::Status), 1);
+
+		for (const auto& node : snap->Nodes)
+		{
+			if (node.Role == Role::Status)
+			{
+				EXPECT_EQ(node.Name, "Rendered");
+			}
+		}
+	}
+
+	TEST_F(SnapshotTest, AnnounceFromEffect)
+	{
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "effect-live"},
+			[]() -> mocca::Element
+			{
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {Width(px(100)), Height(px(100))},
+						.Children = {
+							mocca::component(
+								[]() -> mocca::Element
+								{
+									mocca::useEffect(
+										[]() -> void
+										{ mocca::aria::announce("From effect"); }
+									);
+									return mocca::box(
+										mocca::BoxDescriptor{
+											.Style = {
+												Width(px(100)),
+												Height(px(100)),
+											},
+										}
+									);
+								}
+							),
+						},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		EXPECT_GE(s->GetAnnouncementSerial(), 1U);
+
+		auto snap = snapshotOf(*s);
+		EXPECT_EQ(countRole(*snap, Role::Status), 1);
+	}
 }

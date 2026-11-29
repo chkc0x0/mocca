@@ -1,5 +1,6 @@
 #pragma once
 #include "core/Identifiers.h"
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -307,6 +308,8 @@ namespace mocca::aria
 		std::optional<int> PositionInSet;
 		std::optional<int> SizeOfSet;
 
+		uint64_t ActiveDescendant = 0;
+
 		std::vector<uint64_t> LabelledBy;
 		std::vector<uint64_t> DescribedBy;
 		std::vector<uint64_t> Controls;
@@ -322,21 +325,45 @@ namespace mocca::aria
 		auto operator()(const Props& props) const noexcept -> size_t;
 	};
 
-	// TODO: extend
 	constexpr auto isInteractiveRole(Role role) -> bool
 	{
 		switch (role)
 		{
 		case Role::Button:
+		case Role::DefaultButton:
 		case Role::Checkbox:
 		case Role::RadioButton:
 		case Role::Switch:
 		case Role::Link:
+		case Role::DisclosureTriangle:
 		case Role::MenuItem:
+		case Role::MenuItemCheckbox:
+		case Role::MenuItemRadio:
+		case Role::MenuListOption:
 		case Role::Tab:
 		case Role::TreeItem:
 		case Role::ListBoxOption:
+		case Role::Cell:
 		case Role::GridCell:
+		case Role::RowHeader:
+		case Role::ColumnHeader:
+		case Role::ColorWell:
+		case Role::ComboBox:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	constexpr auto isRangeRole(Role role) -> bool
+	{
+		switch (role)
+		{
+		case Role::Slider:
+		case Role::SpinButton:
+		case Role::Scrollbar:
+		case Role::ProgressIndicator:
+		case Role::Meter:
 			return true;
 		default:
 			return false;
@@ -355,10 +382,22 @@ namespace mocca::aria
 		case Role::EmailInput:
 		case Role::UrlInput:
 		case Role::NumberInput:
+		case Role::DateInput:
+		case Role::DateTimeInput:
+		case Role::WeekInput:
+		case Role::MonthInput:
+		case Role::TimeInput:
+		case Role::EditableComboBox:
 			return true;
 		default:
 			return false;
 		}
+	}
+
+	constexpr auto isFocusableRole(Role role) -> bool
+	{
+		return isInteractiveRole(role) || isRangeRole(role) ||
+			   isTextInputRole(role);
 	}
 
 	inline auto id(std::string_view name) -> uint64_t
@@ -366,7 +405,29 @@ namespace mocca::aria
 		return mocca::detail::hashString(name);
 	}
 
+	inline auto relationshipId(
+		std::uint64_t instance,
+		std::uint64_t slot,
+		std::uint64_t item = 0
+	) -> std::uint64_t
+	{
+		auto seed = static_cast<std::size_t>(instance);
+		mocca::detail::hashCombine(seed, static_cast<std::size_t>(slot));
+		mocca::detail::hashCombine(seed, static_cast<std::size_t>(item));
+		return static_cast<std::uint64_t>(seed);
+	}
+
+	struct Announcement
+	{
+		std::string Message;
+		Live Priority = Live::Polite;
+		bool Atomic = true;
+	};
+
 	using A11y = std::shared_ptr<const aria::Props>;
+
+	void
+	announce(std::string message, aria::Live priority = aria::Live::Polite);
 }
 
 namespace mocca

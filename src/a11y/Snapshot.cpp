@@ -156,6 +156,7 @@ namespace mocca::aria
 
 		Snapshot _snapshot;
 		std::unordered_map<detail::NodeId, detail::NodeId> _focusMap;
+		detail::NodeId _nextSyntheticId = ~detail::NodeId{0};
 	};
 
 	auto SnapshotBuilder::Bounds(
@@ -381,6 +382,23 @@ namespace mocca::aria
 			node.Details = resolve(node.Props->Details);
 			node.Owns = resolve(node.Props->Owns);
 			node.FlowTo = resolve(node.Props->FlowTo);
+
+			if (node.Props->ActiveDescendant != 0)
+			{
+				auto it = byPropsId.find(node.Props->ActiveDescendant);
+				if (it != byPropsId.end())
+				{
+					node.ActiveDescendant = it->second;
+				}
+				else if (warned.insert(node.Props->ActiveDescendant).second)
+				{
+					mc_warning(
+						"aria active-descendant id {} does not resolve to a "
+						"node",
+						node.Props->ActiveDescendant
+					);
+				}
+			}
 		}
 	}
 
@@ -409,6 +427,28 @@ namespace mocca::aria
 		EmitCtx ctx{};
 		ctx.AttachIndex = 0;
 		_flattenSurface(surface, ctx);
+
+		if (const auto& announcement = surface.GetAnnouncement();
+			announcement.has_value() && !announcement->Message.empty())
+		{
+			aria::Props props;
+			props.Role = announcement->Priority == Live::Assertive
+							 ? Role::Alert
+							 : Role::Status;
+			props.Name = announcement->Message;
+			props.Live = announcement->Priority;
+			props.LiveAtomic = announcement->Atomic;
+
+			Node node;
+			node.Id = _nextSyntheticId--;
+			node.Role = props.Role;
+			node.Name = props.Name;
+			node.Props = std::make_shared<const aria::Props>(std::move(props));
+			node.Bounds = _snapshot.Nodes[0].Bounds;
+
+			_snapshot.AnnouncementSerial = surface.GetAnnouncementSerial();
+			_emitNode(std::move(node), ctx);
+		}
 
 		_snapshot.Focus = _resolveFocus(surface);
 		_resolveRelations();

@@ -1,5 +1,7 @@
 #include "a11y/A11y.h"
 #include "core/Application.h"
+#include "core/Context.h"
+#include "core/Surface.h"
 #include "utils/TypeInterners.h"
 #include <utility>
 
@@ -75,6 +77,7 @@ namespace mocca::aria
 		hash(props.Level);
 		hash(props.PositionInSet);
 		hash(props.SizeOfSet);
+		hash(props.ActiveDescendant);
 
 		hash(props.LabelledBy);
 		hash(props.DescribedBy);
@@ -84,6 +87,30 @@ namespace mocca::aria
 		hash(props.FlowTo);
 
 		return seed;
+	}
+
+	void announce(std::string message, aria::Live priority)
+	{
+		if (Application::main == nullptr)
+		{
+			return;
+		}
+
+		Surface* surface = useCtx()->CurrentSurface();
+		if (surface == nullptr)
+		{
+			return;
+		}
+
+		while (surface->GetParent() != nullptr && !surface->IsPlatformBacked())
+		{
+			surface = surface->GetParent();
+		}
+
+		surface->Announce({
+			.Message = std::move(message),
+			.Priority = priority,
+		});
 	}
 }
 

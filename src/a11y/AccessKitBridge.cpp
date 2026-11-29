@@ -334,6 +334,10 @@ namespace mocca::aria
 		{
 			accesskit_node_set_flow_to(node, n.FlowTo.size(), n.FlowTo.data());
 		}
+		if (n.ActiveDescendant != 0)
+		{
+			accesskit_node_set_active_descendant(node, n.ActiveDescendant);
+		}
 
 		if (isRoot)
 		{
@@ -505,7 +509,7 @@ namespace mocca::aria
 				);
 			}
 
-			if (isInteractiveRole(n.Role) || isTextInputRole(n.Role))
+			if (isFocusableRole(n.Role))
 			{
 				accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 			}
@@ -518,7 +522,7 @@ namespace mocca::aria
 				accesskit_node_add_action(node, ACCESSKIT_ACTION_EXPAND);
 				accesskit_node_add_action(node, ACCESSKIT_ACTION_COLLAPSE);
 			}
-			if (p.NumericValue.has_value())
+			if (p.NumericValue.has_value() || isRangeRole(n.Role))
 			{
 				accesskit_node_add_action(node, ACCESSKIT_ACTION_INCREMENT);
 				accesskit_node_add_action(node, ACCESSKIT_ACTION_DECREMENT);

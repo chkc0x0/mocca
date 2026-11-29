@@ -1,4 +1,5 @@
 #include "core/HookStore.h"
+#include "core/Application.h"
 #include "core/Context.h"
 #include "core/Node.h"
 #include "utils/ScopedProfiler.h"
@@ -35,10 +36,18 @@ namespace mocca::detail
 
 	void HookStore::FlushEffects()
 	{
+		Context* ctx = Application::main != nullptr ? useCtx() : nullptr;
+
 		auto q = std::move(_effectQueue);
 		_effectQueue.clear();
 		for (auto& effect : q)
 		{
+			Surface* previous = nullptr;
+			if (ctx != nullptr)
+			{
+				previous = ctx->_currentSurface;
+				ctx->_currentSurface = effect.OwningSurface;
+			}
 			try
 			{
 				effect.Callback();
@@ -58,11 +67,18 @@ namespace mocca::detail
 					"effect threw a non-std exception"
 				);
 			}
+
+			if (ctx != nullptr)
+			{
+				ctx->_currentSurface = previous;
+			}
 		}
 	}
 
 	void HookStore::FlushLayoutEffects(Surface* surface)
 	{
+		Context* ctx = Application::main != nullptr ? useCtx() : nullptr;
+
 		std::vector<EffectFunction> kept;
 		kept.reserve(_effectQueue.size());
 		for (auto& e : _effectQueue)
@@ -70,6 +86,12 @@ namespace mocca::detail
 			if (e.IsLayout &&
 				(surface == nullptr || e.OwningSurface == surface))
 			{
+				Surface* previous = nullptr;
+				if (ctx != nullptr)
+				{
+					previous = ctx->_currentSurface;
+					ctx->_currentSurface = e.OwningSurface;
+				}
 				try
 				{
 					e.Callback();
@@ -89,6 +111,11 @@ namespace mocca::detail
 						"layout effect threw a non-std exception"
 					);
 				}
+
+				if (ctx != nullptr)
+				{
+					ctx->_currentSurface = previous;
+				}
 			}
 			else
 			{
@@ -98,11 +125,7 @@ namespace mocca::detail
 		_effectQueue = std::move(kept);
 	}
 
-	void HookStore::PushAnimation(
-		NodeId id,
-		std::uint32_t hook,
-		AnimationFn fn
-	)
+	void HookStore::PushAnimation(NodeId id, std::uint32_t hook, AnimationFn fn)
 	{
 		for (auto& anim : _animations)
 		{
@@ -143,7 +166,10 @@ namespace mocca::detail
 			}
 			catch (...)
 			{
-				mc_error(ErrorCode::UserSide, "animation threw a non-std exception");
+				mc_error(
+					ErrorCode::UserSide,
+					"animation threw a non-std exception"
+				);
 			}
 
 			if (keep)
@@ -240,9 +266,9 @@ namespace mocca::detail
 		}
 	}
 
-	void HookStore::PushEffect(const CleanupFn& fn)
+	void HookStore::PushEffect(const CleanupFn& fn, Surface* surface)
 	{
-		_effectQueue.push_back({.Callback = fn});
+		_effectQueue.push_back({.Callback = fn, .OwningSurface = surface});
 	}
 
 	void HookStore::PushLayoutEffect(const CleanupFn& fn, Surface* surface)

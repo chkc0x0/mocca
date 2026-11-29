@@ -190,7 +190,7 @@ namespace mocca::detail
 		[[nodiscard]] auto ActiveAnimationCount() const -> std::size_t;
 		void FlushLayoutEffects(Surface* surface);
 		void RemoveComponent(Node* node);
-		void PushEffect(const CleanupFn& fn);
+		void PushEffect(const CleanupFn& fn, Surface* surface);
 		void PushLayoutEffect(const CleanupFn& fn, Surface* surface);
 		void SetMarkDirty(std::function<void(NodeId)> fn);
 		void ClearDirty();

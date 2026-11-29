@@ -4,6 +4,7 @@
 #include "input/InputTypes.h"
 #include "utils/Math.h"
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -25,6 +26,7 @@ namespace mocca::aria
 		Rectangle Bounds{};
 		std::vector<detail::NodeId> Children;
 		A11y Props = nullptr;
+		detail::NodeId ActiveDescendant = 0;
 		std::vector<detail::NodeId> LabelledBy;
 		std::vector<detail::NodeId> DescribedBy;
 		std::vector<detail::NodeId> Controls;
@@ -39,6 +41,7 @@ namespace mocca::aria
 		detail::NodeId Focus = 0;
 		std::string Title;
 		float Scale = 1.0F;
+		std::uint64_t AnnouncementSerial = 0;
 		std::vector<Node> Nodes;
 		std::unordered_map<detail::NodeId, size_t> Index;
 

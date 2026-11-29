@@ -103,14 +103,12 @@ namespace mocca
 			return *static_cast<const T*>(vit->second.Value.get());
 		}
 
-		template <class T>
-		auto Get(std::string_view key, T fallback) -> T
+		template <class T> auto Get(std::string_view key, T fallback) -> T
 		{
 			return Get<T>({key, fallback});
 		}
 
-		template <class T>
-		auto Get(std::string_view key) -> T
+		template <class T> auto Get(std::string_view key) -> T
 		{
 			return Get<T>({key, {}});
 		}
@@ -120,6 +118,11 @@ namespace mocca
 		[[nodiscard]] auto TimeMs() const -> double
 		{
 			return _timeMs;
+		}
+
+		[[nodiscard]] auto CurrentSurface() const -> Surface*
+		{
+			return _currentSurface;
 		}
 
 		void RequestRepaint();
