@@ -27,11 +27,11 @@ namespace mocca
 		// called at destructor
 		Shutdown = 0x88bab3ab1b23a982,
 
-		// app.poll (data = nullptr)
+		// app.poll (data = nullptr) / obsolete but too lazy to remove
 		// emitted every tick before input collection
 		Poll = 0x2dc706262aa3f105,
 
-		// surface.created (data = Surface*) / cancellable
+		// surface.created (data = Surface*) / cancellable / obsolete
 		// called before adding surface to surface list
 		SurfaceCreated = 0x1ef43f299f709040,
 

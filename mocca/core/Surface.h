@@ -275,6 +275,13 @@ namespace mocca
 			return _lastFocusReason;
 		}
 
+		[[nodiscard]] auto GetLastInputSource() const -> InputSource
+		{
+			return _lastInputSource;
+		}
+
+		void SetInputSource(InputSource source);
+
 		[[nodiscard]] auto GetEffectiveFocus() const -> detail::NodeId;
 
 		auto ActivateNode(
@@ -366,6 +373,7 @@ namespace mocca
 		detail::NodeId _focusedNode = 0;
 		detail::NodeId _savedFocusedNode = 0;
 		FocusReason _lastFocusReason = FocusReason::Programmatic;
+		InputSource _lastInputSource = InputSource::Programmatic;
 		detail::NodeId _spaceActivateNode = 0;
 		detail::NodeId _capturedNode = 0;
 		detail::NodeId _hoveredNode = 0;

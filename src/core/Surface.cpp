@@ -1045,6 +1045,11 @@ namespace mocca
 	{
 		mc_profileFunction();
 
+		if (ev.EventType == PointerEvent::Type::Down)
+		{
+			SetInputSource(InputSource::Pointer);
+		}
+
 		if (ev.EventType == PointerEvent::Type::Leave)
 		{
 			for (auto& c : _children)
@@ -1248,6 +1253,8 @@ namespace mocca
 	{
 		mc_profileFunction();
 
+		SetInputSource(InputSource::Keyboard);
+
 		if (ev.Code == KeyCode::Escape &&
 			ev.EventType == KeyEvent::Type::Down && !ev.PreventDefault)
 		{
@@ -1361,6 +1368,8 @@ namespace mocca
 	{
 		mc_profileFunction();
 
+		SetInputSource(InputSource::Text);
+
 		if (auto* modal = _topmostModalChild())
 		{
 			modal->RouteText(ev);
@@ -1424,6 +1433,39 @@ namespace mocca
 		return consumed;
 	}
 
+	void Surface::SetInputSource(InputSource source)
+	{
+		if (_lastInputSource == source)
+		{
+			return;
+		}
+
+		bool wasVisible = _lastInputSource != InputSource::Pointer;
+		bool isVisible = source != InputSource::Pointer;
+		_lastInputSource = source;
+
+		if (wasVisible != isVisible)
+		{
+			MarkDirty();
+		}
+	}
+
+	auto toInputSource(FocusReason reason) -> InputSource
+	{
+		switch (reason)
+		{
+		case FocusReason::Pointer:
+			return InputSource::Pointer;
+		case FocusReason::Keyboard:
+			return InputSource::Keyboard;
+		case FocusReason::AssistiveTechnology:
+			return InputSource::AssistiveTechnology;
+		case FocusReason::Programmatic:
+		default:
+			return InputSource::Programmatic;
+		}
+	}
+
 	void Surface::FocusNode(detail::NodeId id, FocusReason reason, bool force)
 	{
 		auto* target = detail::Node::FindNodeById(_root.get(), id);
@@ -1436,6 +1478,12 @@ namespace mocca
 					   IsPrunedForFocus(*target) || IsA11yDisabled(*target)))
 		{
 			return;
+		}
+
+		if (reason == FocusReason::Pointer || reason == FocusReason::Keyboard ||
+			reason == FocusReason::AssistiveTechnology)
+		{
+			SetInputSource(toInputSource(reason));
 		}
 
 		if (_focusedNode == id)
@@ -1481,6 +1529,12 @@ namespace mocca
 
 		_focusedNode = 0;
 		_spaceActivateNode = 0;
+
+		if (reason == FocusReason::Pointer || reason == FocusReason::Keyboard ||
+			reason == FocusReason::AssistiveTechnology)
+		{
+			SetInputSource(toInputSource(reason));
+		}
 
 		FireFocusEvent(oldEvents, EventType::Blur, reason);
 

@@ -152,7 +152,7 @@ namespace mocca
 			return false;
 		}
 
-		return _surface->GetLastFocusReason() != FocusReason::Pointer;
+		return _surface->GetLastInputSource() != InputSource::Pointer;
 	}
 
 	void NodeRef::_emitImpl(

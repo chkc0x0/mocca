@@ -18,6 +18,15 @@ namespace mocca
 		FocusReason Reason = FocusReason::Programmatic;
 	};
 
+	enum class InputSource : uint8_t
+	{
+		Pointer,
+		Keyboard,
+		Text,
+		AssistiveTechnology,
+		Programmatic,
+	};
+
 	enum class A11yAction : uint8_t
 	{
 		Click,
