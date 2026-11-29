@@ -891,14 +891,71 @@ namespace mocca::detail
 		return local;
 	}
 
+	auto inflateRect(const Rectangle& rect, float by) -> Rectangle
+	{
+		return {
+			.X = rect.X - by,
+			.Y = rect.Y - by,
+			.Width = rect.Width + (by * 2.0F),
+			.Height = rect.Height + (by * 2.0F),
+		};
+	}
+
+	auto expandRadii(const CornerRadii& radii, float by) -> CornerRadii
+	{
+		return {
+			.TopLeft = std::max(0.0F, radii.TopLeft + by),
+			.TopRight = std::max(0.0F, radii.TopRight + by),
+			.BottomRight = std::max(0.0F, radii.BottomRight + by),
+			.BottomLeft = std::max(0.0F, radii.BottomLeft + by),
+		};
+	}
+
 	void paintBorder(
 		gfx::Canvas& canvas,
 		const styles::BoxVisual& deco,
-		const RRect& outer
+		const RRect& outer,
+		float opacity
 	)
 	{
 		auto paint = gfx::Paint::Fill(deco.BorderColor);
+		paint.Opacity = opacity;
 		RRect inner = outer.Inset(deco.Border);
+
+		if (inner.IsEmpty())
+		{
+			canvas.DrawRRect(outer, paint);
+		}
+		else
+		{
+			canvas.DrawDRRect(outer, inner, paint);
+		}
+	}
+
+	void paintOutline(
+		gfx::Canvas& canvas,
+		const styles::BoxVisual& deco,
+		const Rectangle& rect,
+		float opacity
+	)
+	{
+		const auto& outline = deco.Outline;
+		if (outline.Width <= 0 || outline.Tint.A == 0)
+		{
+			return;
+		}
+
+		RRect outer{
+			.Rect = inflateRect(rect, outline.Offset + outline.Width),
+			.Radii = expandRadii(deco.Radius, outline.Offset + outline.Width),
+		};
+		RRect inner{
+			.Rect = inflateRect(rect, outline.Offset),
+			.Radii = expandRadii(deco.Radius, outline.Offset),
+		};
+
+		auto paint = gfx::Paint::Fill(outline.Tint);
+		paint.Opacity = opacity;
 
 		if (inner.IsEmpty())
 		{
@@ -914,9 +971,12 @@ namespace mocca::detail
 		gfx::Canvas& canvas,
 		const styles::BoxVisual& deco,
 		const Rectangle& rect,
-		bool squareAsRect = false
+		bool squareAsRect = false,
+		float parentOpacity = 1.0F
 	)
 	{
+		float opacity = parentOpacity * deco.Opacity;
+
 		RRect outer{
 			.Rect = rect,
 			.Radii = deco.Radius,
@@ -924,25 +984,33 @@ namespace mocca::detail
 
 		if (deco.HasFill)
 		{
+			auto fill = deco.Fill;
+			fill.Opacity = opacity;
 			if (squareAsRect && !deco.Radius.HasRadius())
 			{
-				canvas.DrawRect(rect, deco.Fill);
+				canvas.DrawRect(rect, fill);
 			}
 			else
 			{
-				canvas.DrawRRect(outer, deco.Fill);
+				canvas.DrawRRect(outer, fill);
 			}
 		}
 		if (deco.HasImage)
 		{
+			gfx::Paint paint{};
+			paint.Opacity = opacity;
 			for (const auto& image : deco.Images)
 			{
-				canvas.DrawImage(image, outer);
+				canvas.DrawImage(image, outer, paint);
 			}
 		}
 		if (deco.HasBorder)
 		{
-			paintBorder(canvas, deco, outer);
+			paintBorder(canvas, deco, outer, opacity);
+		}
+		if (deco.HasOutline)
+		{
+			paintOutline(canvas, deco, rect, opacity);
 		}
 	}
 
@@ -1133,7 +1201,8 @@ namespace mocca::detail
 		const PartTransitionMap* states,
 		const styles::ComputedStyle& parentStyle,
 		const Rectangle& reference,
-		const Rectangle& hostBox
+		const Rectangle& hostBox,
+		float opacity
 	)
 	{
 		styles::ComputedStyle resolved;
@@ -1147,6 +1216,23 @@ namespace mocca::detail
 				parentStyle
 			);
 			style = &resolved;
+		}
+
+		if (style->Get<styles::StyleProperty::Visibility>() ==
+			styles::VisibilityType::Hidden)
+		{
+			return;
+		}
+
+		float effective = opacity *
+						  std::clamp(
+							  style->Get<styles::StyleProperty::Opacity>(),
+							  0.0F,
+							  1.0F
+						  );
+		if (effective <= 0.0F)
+		{
+			return;
 		}
 
 		float emBasis = style->Inherited.FontSize.Value;
@@ -1188,7 +1274,8 @@ namespace mocca::detail
 					states,
 					*style,
 					layout.Content,
-					hostBox
+					hostBox,
+					effective
 				);
 			}
 		}
@@ -1200,7 +1287,7 @@ namespace mocca::detail
 
 			if (!visual.IsEmpty())
 			{
-				paintDecoration(canvas, visual, rect, true);
+				paintDecoration(canvas, visual, rect, true, opacity);
 			}
 		}
 
@@ -1217,7 +1304,8 @@ namespace mocca::detail
 					states,
 					*style,
 					layout.Content,
-					hostBox
+					hostBox,
+					effective
 				);
 			}
 		}
@@ -1231,7 +1319,8 @@ namespace mocca::detail
 		const styles::ComputedStyle& parentStyle,
 		const PartRefs& refs,
 		const PartTransitionMap* states,
-		std::uint64_t hostKey
+		std::uint64_t hostKey,
+		float opacity
 	)
 	{
 		for (std::size_t i = 0; i < parts.size(); ++i)
@@ -1263,7 +1352,8 @@ namespace mocca::detail
 					parentStyle,
 					space == PartSpace::Content ? refs.ContentBox
 												: refs.HostBox,
-					refs.HostBox
+					refs.HostBox,
+					opacity
 				);
 				break;
 			case PartAnchor::Kind::Range:
@@ -1298,7 +1388,8 @@ namespace mocca::detail
 							.Width = span.Width,
 							.Height = span.Height,
 						},
-						refs.HostBox
+						refs.HostBox,
+						opacity
 					);
 				}
 				break;
@@ -1337,7 +1428,8 @@ namespace mocca::detail
 						.Width = 0.0F,
 						.Height = std::round(caret.Height),
 					},
-					refs.HostBox
+					refs.HostBox,
+					opacity
 				);
 				break;
 			}
@@ -1349,7 +1441,8 @@ namespace mocca::detail
 		Node& node,
 		gfx::Canvas& canvas,
 		const Rectangle& contentBox,
-		const std::shared_ptr<const mtext::TextLayout>& layout
+		const std::shared_ptr<const mtext::TextLayout>& layout,
+		float opacity
 	)
 	{
 		mc_profileFunction();
@@ -1357,13 +1450,16 @@ namespace mocca::detail
 		const auto& textElement = std::get<TextElement>(node.Kind);
 		const auto& nodeStyle = node.ResolveStyle();
 
+		auto paint = gfx::Paint::Fill(
+			nodeStyle.Get<styles::StyleProperty::TextColor>()
+		);
+		paint.Opacity = opacity;
+
 		canvas.DrawText(
 			gfx::cmds::DrawTextCmd{
 				.Position = {.X = contentBox.X, .Y = contentBox.Y},
 				.Content = textElement.Content,
-				.Paint = gfx::Paint::Fill(
-					nodeStyle.Get<styles::StyleProperty::TextColor>()
-				),
+				.Paint = paint,
 				.Size = nodeStyle.Get<styles::StyleProperty::FontSize>().Value,
 				.Face = layout->Face,
 				.Layout = layout,
@@ -1380,12 +1476,27 @@ namespace mocca::detail
 		float x,
 		float y,
 		float w,
-		float h
+		float h,
+		float parentOpacity
 	)
 	{
 		mc_profileFunction();
 
 		const auto& nodeStyle = node.ResolveStyle();
+		float effective = parentOpacity *
+						  std::clamp(
+							  nodeStyle.Get<styles::StyleProperty::Opacity>(),
+							  0.0F,
+							  1.0F
+						  );
+		if (effective <= 0.0F)
+		{
+			return;
+		}
+
+		bool hidden = nodeStyle.Get<styles::StyleProperty::Visibility>() ==
+					  styles::VisibilityType::Hidden;
+
 		Rectangle box{.X = x, .Y = y, .Width = w, .Height = h};
 		NodeSpace space = computeNodeSpace(node, box);
 
@@ -1400,9 +1511,12 @@ namespace mocca::detail
 			canvas.Concat(space.NodeTransform);
 		}
 
-		if (const auto* deco = node.ResolveDecoration(w, h))
+		if (!hidden)
 		{
-			paintDecoration(canvas, *deco, box);
+			if (const auto* deco = node.ResolveDecoration(w, h))
+			{
+				paintDecoration(canvas, *deco, box, false, parentOpacity);
+			}
 		}
 
 		PartRefs refs{};
@@ -1410,7 +1524,7 @@ namespace mocca::detail
 		refs.ContentBox = contentExtentRect(node, box);
 
 		std::shared_ptr<const mtext::TextLayout> textLayout;
-		if (node.IsText())
+		if (!hidden && node.IsText())
 		{
 			refs.TextOrigin = contentRect(node, box);
 			refs.Align = nodeStyle.Get<styles::StyleProperty::TextAlign>();
@@ -1423,7 +1537,7 @@ namespace mocca::detail
 			refs.Layout = textLayout.get();
 		}
 
-		if (node.Parts != nullptr)
+		if (!hidden && node.Parts != nullptr)
 		{
 			paintParts(
 				canvas,
@@ -1433,7 +1547,8 @@ namespace mocca::detail
 				nodeStyle,
 				refs,
 				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id)
+				static_cast<std::uint64_t>(node.Id),
+				effective
 			);
 		}
 
@@ -1451,7 +1566,7 @@ namespace mocca::detail
 			}
 		}
 
-		if (node.Parts != nullptr)
+		if (!hidden && node.Parts != nullptr)
 		{
 			paintParts(
 				canvas,
@@ -1461,22 +1576,29 @@ namespace mocca::detail
 				nodeStyle,
 				refs,
 				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id)
+				static_cast<std::uint64_t>(node.Id),
+				effective
 			);
 		}
 
-		if (node.IsText())
+		if (!hidden && node.IsText())
 		{
-			paintTextContent(node, canvas, refs.TextOrigin, textLayout);
+			paintTextContent(
+				node,
+				canvas,
+				refs.TextOrigin,
+				textLayout,
+				effective
+			);
 		}
 
 		Rectangle childCull = narrowCull(cull, space, box, node.ScrollOffset);
 		for (auto& child : node.Children)
 		{
-			child->Paint(canvas, childCull);
+			child->Paint(canvas, childCull, effective);
 		}
 
-		if (node.Parts != nullptr)
+		if (!hidden && node.Parts != nullptr)
 		{
 			paintParts(
 				canvas,
@@ -1486,7 +1608,8 @@ namespace mocca::detail
 				nodeStyle,
 				refs,
 				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id)
+				static_cast<std::uint64_t>(node.Id),
+				effective
 			);
 		}
 
@@ -1495,7 +1618,7 @@ namespace mocca::detail
 			canvas.Restore();
 		}
 
-		if (node.Parts != nullptr)
+		if (!hidden && node.Parts != nullptr)
 		{
 			paintParts(
 				canvas,
@@ -1505,7 +1628,8 @@ namespace mocca::detail
 				nodeStyle,
 				refs,
 				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id)
+				static_cast<std::uint64_t>(node.Id),
+				effective
 			);
 		}
 
@@ -1515,7 +1639,8 @@ namespace mocca::detail
 		}
 	}
 
-	void Node::Paint(gfx::Canvas& canvas, const Rectangle& cull)
+	void
+	Node::Paint(gfx::Canvas& canvas, const Rectangle& cull, float parentOpacity)
 	{
 		mc_profileFunction();
 
@@ -1528,7 +1653,7 @@ namespace mocca::detail
 		{
 			for (auto& child : Children)
 			{
-				child->Paint(canvas, cull);
+				child->Paint(canvas, cull, parentOpacity);
 			}
 			return;
 		}
@@ -1540,7 +1665,8 @@ namespace mocca::detail
 			GetX(),
 			GetY(),
 			YGNodeLayoutGetWidth(YogaNode),
-			YGNodeLayoutGetHeight(YogaNode)
+			YGNodeLayoutGetHeight(YogaNode),
+			parentOpacity
 		);
 	}
 
@@ -1837,6 +1963,13 @@ namespace mocca::detail
 			return nullptr;
 		}
 
+		const auto& style = node->ResolveStyle();
+		bool hidden = style.Get<styles::StyleProperty::Visibility>() ==
+					  styles::VisibilityType::Hidden;
+		bool ignoresPointer =
+			style.Get<styles::StyleProperty::PointerEvents>() ==
+			styles::PointerEventsType::None;
+
 		Rectangle box{};
 		if (!node->IsTransparent())
 		{
@@ -1850,7 +1983,8 @@ namespace mocca::detail
 		}
 
 		Vector2 localPoint = space.ParentToLocal.MapPoint(parentPoint);
-		bool inside = !node->IsTransparent() && box.Contains(localPoint);
+		bool inside = !node->IsTransparent() && !hidden && !ignoresPointer &&
+					  box.Contains(localPoint);
 
 		auto childPoint =
 			mapPointToChild(space, box, node->ScrollOffset, parentPoint);

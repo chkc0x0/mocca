@@ -128,9 +128,53 @@ namespace mocca::styles::detail::applying::paint
 		d.HasImage = !d.Images.empty();
 	}
 
-	void
-	applyTransition(BoxVisual&, const uint32_t&, const PaintContext&)
+	void applyTransition(BoxVisual& /**/, const uint32_t& /**/, const PaintContext& /**/)
 	{
+	}
+
+	void applyOpacity(BoxVisual& d, const float& value, const PaintContext& /**/)
+	{
+		d.Opacity = std::clamp(value, 0.0F, 1.0F);
+	}
+
+	void applyOutlineWidth(
+		BoxVisual& d,
+		const Length& value,
+		const PaintContext& ctx
+	)
+	{
+		if (value.Unit == LengthUnit::Percent)
+		{
+			d.SizeDependent = true;
+		}
+
+		d.Outline.Width = std::max(
+			0.0F,
+			resolveLengthPx(value, std::min(ctx.Width, ctx.Height))
+		);
+		d.HasOutline = d.Outline.Width > 0 && d.Outline.Tint.A > 0;
+	}
+
+	void
+	applyOutlineColor(BoxVisual& d, const Color& value, const PaintContext& /**/)
+	{
+		d.Outline.Tint = value;
+		d.HasOutline = d.Outline.Width > 0 && d.Outline.Tint.A > 0;
+	}
+
+	void applyOutlineOffset(
+		BoxVisual& d,
+		const Length& value,
+		const PaintContext& ctx
+	)
+	{
+		if (value.Unit == LengthUnit::Percent)
+		{
+			d.SizeDependent = true;
+		}
+
+		d.Outline.Offset =
+			resolveLengthPx(value, std::min(ctx.Width, ctx.Height));
 	}
 
 	void applyBorderTop(
@@ -254,6 +298,9 @@ namespace mocca::styles
 			ctx
 		);
 		detail::applying::paint::normalizeRadius(visual, w, h);
+
+		visual.HasOutline = visual.Outline.Width > 0 &&
+							visual.Outline.Tint.A > 0;
 
 		return visual;
 	}

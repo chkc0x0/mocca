@@ -68,7 +68,11 @@
     mc_styleProperty(BorderRadiusBottomLeft, Length, false, (Length{0})) \
     mc_styleProperty(BorderRadiusBottomRight, Length, false, (Length{0})) \
     mc_styleProperty(BackgroundImage, uint32_t, false, 0U) \
-    mc_styleProperty(Transition, uint32_t, false, 0U)
+    mc_styleProperty(Transition, uint32_t, false, 0U) \
+    mc_styleProperty(Opacity, float, false, 1.0F) \
+    mc_styleProperty(OutlineWidth, Length, false, (Length{0})) \
+    mc_styleProperty(OutlineColor, Color, false, mocca::colors::Transparent) \
+    mc_styleProperty(OutlineOffset, Length, false, (Length{0}))
 
 #define mc_textPropertiesInh \
     mc_styleProperty(FontSize, Length, true, (Length{16})) \
@@ -85,7 +89,9 @@
     mc_styleProperty(TextAlign, TextAlignment, true, TextAlignment::Start)
 
 #define mc_miscPropertiesInh \
-	mc_styleProperty(CursorShape, CursorShapeType, true, CursorShapeType::Default)
+	mc_styleProperty(CursorShape, CursorShapeType, true, CursorShapeType::Default) \
+	mc_styleProperty(Visibility, VisibilityType, true, VisibilityType::Visible) \
+	mc_styleProperty(PointerEvents, PointerEventsType, true, PointerEventsType::Auto)
 
 #define mc_transformProperties \
 	mc_styleProperty(Translate, Vector2Length, false, (Vector2Length){}) \
@@ -120,6 +126,10 @@
     mc_animatable(Scale) \
     mc_animatable(Rotate) \
     mc_animatable(TransformOrigin) \
+	mc_animatable(Opacity) \
+	mc_animatable(OutlineColor) \
+	mc_animatable(OutlineOffset) \
+	mc_animatable(OutlineWidth) \
 	mc_animatable(Width) \
 	mc_animatable(Height) \
 	mc_animatable(Left) \

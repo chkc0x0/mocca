@@ -119,4 +119,16 @@ namespace mocca::styles
 		STR,
 		SRT,
 	};
+
+	enum class VisibilityType : char
+	{
+		Visible,
+		Hidden,
+	};
+
+	enum class PointerEventsType : char
+	{
+		Auto,
+		None,
+	};
 }

@@ -42,6 +42,12 @@ namespace mocca
 
 	static auto IsPrunedForFocus(const detail::Node& node) -> bool
 	{
+		if (node.ResolveStyle().Get<styles::StyleProperty::Visibility>() ==
+			styles::VisibilityType::Hidden)
+		{
+			return true;
+		}
+
 		for (const auto* n = &node; n != nullptr; n = n->Parent)
 		{
 			if (n->ResolveStyle().Get<styles::StyleProperty::Display>() ==

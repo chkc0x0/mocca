@@ -174,6 +174,26 @@ namespace mocca::styles
 			};
 		}
 
+		constexpr auto encodeStyleEntry(StyleProperty prop, VisibilityType d)
+			-> StyleEntry
+		{
+			return {
+				.Prop = prop,
+				.Type = StyleValueType::Enum,
+				.Payload = {.Enum = static_cast<uint8_t>(d)},
+			};
+		}
+
+		constexpr auto encodeStyleEntry(StyleProperty prop, PointerEventsType d)
+			-> StyleEntry
+		{
+			return {
+				.Prop = prop,
+				.Type = StyleValueType::Enum,
+				.Payload = {.Enum = static_cast<uint8_t>(d)},
+			};
+		}
+
 		constexpr auto encodeStyleEntry(StyleProperty prop, PositionType d)
 			-> StyleEntry
 		{

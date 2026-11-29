@@ -11,6 +11,14 @@ namespace mocca::styles
 {
 	class ComputedStyle;
 
+	struct OutlineVisual
+	{
+	public:
+		float Width = 0.0F;
+		float Offset = 0.0F;
+		Color Tint = colors::Transparent;
+	};
+
 	struct BoxVisual
 	{
 	public:
@@ -22,11 +30,14 @@ namespace mocca::styles
 		EdgeSizes Border{};
 		Color BorderColor = colors::Transparent;
 		bool HasBorder = false;
+		float Opacity = 1.0F;
+		OutlineVisual Outline{};
+		bool HasOutline = false;
 		bool SizeDependent = false;
 
 		[[nodiscard]] auto IsEmpty() const -> bool
 		{
-			return !HasFill && !HasImage && !HasBorder;
+			return !HasFill && !HasImage && !HasBorder && !HasOutline;
 		}
 	};
 
