@@ -17,9 +17,3 @@
 #include <cmath>
 #include <numbers>
 #include "Logger.h"
-#include "utils/Math.h"
-#include "style/StyleBuilder.h"
-#include "style/ComputedStyle.h"
-#include "style/StyleApply.h"
-#include "style/PaintApply.h"
-#include "utils/Color.h"

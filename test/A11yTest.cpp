@@ -109,25 +109,6 @@ namespace mtest
 	using mocca::aria::Role;
 	using namespace mocca::styles;
 
-	auto snapshotOf(mocca::Surface& surface)
-		-> std::shared_ptr<const mocca::aria::Snapshot>
-	{
-		return surface.BuildA11ySnapshot();
-	}
-
-	auto countRole(const mocca::aria::Snapshot& snapshot, Role role) -> int
-	{
-		int n = 0;
-		for (const auto& node : snapshot.Nodes)
-		{
-			if (node.Role == role)
-			{
-				n++;
-			}
-		}
-		return n;
-	}
-
 	TEST_F(SnapshotTest, RootIsWindow)
 	{
 		auto* s = AddSurface(

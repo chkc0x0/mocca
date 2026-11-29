@@ -152,6 +152,7 @@ if get_option('tests')
 			'test/FontTest.cpp',
 			'test/FragmentTest.cpp',
 			'test/GfxApiTest.cpp',
+			'test/HarnessTest.cpp',
 			'test/HookTest.cpp',
 			'test/LayoutTest.cpp',
 			'test/NodeRefTest.cpp',
