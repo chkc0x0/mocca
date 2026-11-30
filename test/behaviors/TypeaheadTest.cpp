@@ -106,7 +106,7 @@ namespace mtest
 		auto* s = makeTypeaheadSurface(
 			*this,
 			h,
-			{{.Text="Apple"}, {.Text="Apricot"}, {.Text="Avocado"}}
+			{{.Text = "Apple"}, {.Text = "Apricot"}, {.Text = "Avocado"}}
 		);
 		Tick();
 
@@ -133,7 +133,11 @@ namespace mtest
 	TEST_F(TypeaheadTest, TimeoutRestartsBuffer)
 	{
 		TypeaheadHarness h;
-		auto* s = makeTypeaheadSurface(*this, h, {{.Text="Apple"}, {.Text="Banana"}});
+		auto* s = makeTypeaheadSurface(
+			*this,
+			h,
+			{{.Text = "Apple"}, {.Text = "Banana"}}
+		);
 		Tick();
 
 		h.Container->Focus();
@@ -158,7 +162,9 @@ namespace mtest
 		auto* s = makeTypeaheadSurface(
 			*this,
 			h,
-			{{.Text="Apple", .Disabled=true}, {.Text="Apricot"}, {.Text="Banana"}}
+			{{.Text = "Apple", .Disabled = true},
+			 {.Text = "Apricot"},
+			 {.Text = "Banana"}}
 		);
 		Tick();
 
@@ -180,7 +186,7 @@ namespace mtest
 		auto* s = makeTypeaheadSurface(
 			*this,
 			h,
-			{{.Text="Apple"}, {.Text="Apricot"}, {.Text="Banana"}}
+			{{.Text = "Apple"}, {.Text = "Apricot"}, {.Text = "Banana"}}
 		);
 		Tick();
 
@@ -203,7 +209,11 @@ namespace mtest
 	TEST_F(TypeaheadTest, PreeditIsIgnored)
 	{
 		TypeaheadHarness h;
-		auto* s = makeTypeaheadSurface(*this, h, {{.Text="Apple"}, {.Text="Banana"}});
+		auto* s = makeTypeaheadSurface(
+			*this,
+			h,
+			{{.Text = "Apple"}, {.Text = "Banana"}}
+		);
 		Tick();
 
 		h.Container->Focus();
@@ -219,7 +229,11 @@ namespace mtest
 	TEST_F(TypeaheadTest, NoMatchKeepsSearchAvailable)
 	{
 		TypeaheadHarness h;
-		auto* s = makeTypeaheadSurface(*this, h, {{.Text="Apple"}, {.Text="Banana"}});
+		auto* s = makeTypeaheadSurface(
+			*this,
+			h,
+			{{.Text = "Apple"}, {.Text = "Banana"}}
+		);
 		Tick();
 
 		h.Container->Focus();
