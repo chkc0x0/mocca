@@ -1,5 +1,4 @@
 #pragma once
-#include <algorithm>
 
 namespace mocca
 {
@@ -9,12 +8,23 @@ namespace mocca
 		float Y;
 
 		constexpr auto operator==(const Vector2&) const -> bool = default;
+
+		[[nodiscard]] auto Distance(Vector2 b) const -> float;
 	};
 
 	struct IVec2
 	{
 		int X;
 		int Y;
+	};
+
+	struct EdgeSizes
+	{
+	public:
+		float Top;
+		float Right;
+		float Bottom;
+		float Left;
 	};
 
 	struct Rectangle
@@ -24,55 +34,23 @@ namespace mocca
 		float Width;
 		float Height;
 
-		[[nodiscard]] auto Intersect(const Rectangle& other) const -> Rectangle
-		{
-			float x1 = std::max(X, other.X);
-			float y1 = std::max(Y, other.Y);
-			float x2 = std::min(X + Width, other.X + other.Width);
-			float y2 = std::min(Y + Height, other.Y + other.Height);
+		static auto FromPoints(Vector2 a, Vector2 b) -> Rectangle;
+		[[nodiscard]] auto Inset(const EdgeSizes& by) const -> Rectangle;
+		[[nodiscard]] auto Center() const -> Vector2;
+		[[nodiscard]] auto Outset(const EdgeSizes& by) const -> Rectangle;
 
-			if (x2 < x1 || y2 < y1)
-			{
-				return {.X = x1, .Y = y1, .Width = 0, .Height = 0};
-			}
+		static auto Clamp(const Rectangle& rect, const Rectangle& bounds)
+			-> Rectangle;
 
-			return {.X = x1, .Y = y1, .Width = x2 - x1, .Height = y2 - y1};
-		}
+		[[nodiscard]] auto Intersect(const Rectangle& other) const -> Rectangle;
 
-		[[nodiscard]] auto Intersects(const Rectangle& other) const -> bool
-		{
-			return X < other.X + other.Width && other.X < X + Width &&
-				   Y < other.Y + other.Height && other.Y < Y + Height;
-		}
+		[[nodiscard]] auto Intersects(const Rectangle& other) const -> bool;
 
-		[[nodiscard]] auto Union(const Rectangle& other) const -> Rectangle
-		{
-			if (IsEmpty())
-			{
-				return other;
-			}
-			if (other.IsEmpty())
-			{
-				return *this;
-			}
+		[[nodiscard]] auto Union(const Rectangle& other) const -> Rectangle;
 
-			float x1 = std::min(X, other.X);
-			float y1 = std::min(Y, other.Y);
-			float x2 = std::max(X + Width, other.X + other.Width);
-			float y2 = std::max(Y + Height, other.Y + other.Height);
+		[[nodiscard]] auto Contains(Vector2 p) const -> bool;
 
-			return {.X = x1, .Y = y1, .Width = x2 - x1, .Height = y2 - y1};
-		}
-
-		[[nodiscard]] auto Contains(Vector2 p) const -> bool
-		{
-			return p.X >= X && p.X < X + Width && p.Y >= Y && p.Y < Y + Height;
-		}
-
-		[[nodiscard]] auto IsEmpty() const -> bool
-		{
-			return Width <= 0 || Height <= 0;
-		}
+		[[nodiscard]] auto IsEmpty() const -> bool;
 	};
 
 	struct CornerRadii
@@ -90,15 +68,6 @@ namespace mocca
 		}
 	};
 
-	struct EdgeSizes
-	{
-	public:
-		float Top;
-		float Right;
-		float Bottom;
-		float Left;
-	};
-
 	struct RRect
 	{
 	public:
@@ -111,4 +80,7 @@ namespace mocca
 			return Rect.IsEmpty();
 		}
 	};
+
+	[[nodiscard]] auto clamp(float value, float min, float max) -> float;
+	[[nodiscard]] auto clamp(int value, int min, int max) -> int;
 }

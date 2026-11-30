@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <algorithm>
 
 namespace mocca::gfx
 {

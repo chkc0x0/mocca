@@ -47,10 +47,12 @@ sources = [
 	'src/utils/Math.cpp',
 	'src/gfx/Capabilities.cpp',
 	'src/core/Part.cpp',
+	'src/behaviors/State.cpp',
+	'src/behaviors/PointerCapture.cpp',
 
 	'src/widgets/Button.cpp',
 	'src/widgets/Hooks.cpp',
-	'src/widgets/Switch.cpp'
+	'src/widgets/Switch.cpp',
 ]
 
 cmake = import('cmake')
@@ -147,6 +149,7 @@ if get_option('tests')
 			'test/AnimationTest.cpp',
 			'test/ApplicationIdTest.cpp',
 			'test/ContextTest.cpp',
+			'test/behaviors/ControllableStateTest.cpp',
 			'test/EventBusTest.cpp',
 			'test/EventViewTest.cpp',
 			'test/FontTest.cpp',
@@ -157,6 +160,8 @@ if get_option('tests')
 			'test/LayoutTest.cpp',
 			'test/NodeRefTest.cpp',
 			'test/PartsTest.cpp',
+			'test/behaviors/PointerCaptureTest.cpp',
+			'test/behaviors/PrimitiveTest.cpp',
 			'test/RenderTest.cpp',
 			'test/StyleCacheTest.cpp',
 			'test/StyleStoreTest.cpp',
