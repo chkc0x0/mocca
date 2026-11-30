@@ -49,6 +49,7 @@ sources = [
 	'src/core/Part.cpp',
 	'src/behaviors/State.cpp',
 	'src/behaviors/PointerCapture.cpp',
+	'src/behaviors/Focus.cpp',
 
 	'src/widgets/Button.cpp',
 	'src/widgets/Hooks.cpp',
@@ -150,6 +151,8 @@ if get_option('tests')
 			'test/ApplicationIdTest.cpp',
 			'test/ContextTest.cpp',
 			'test/behaviors/ControllableStateTest.cpp',
+			'test/behaviors/FocusBehaviorTest.cpp',
+			'test/behaviors/TypeaheadTest.cpp',
 			'test/EventBusTest.cpp',
 			'test/EventViewTest.cpp',
 			'test/FontTest.cpp',

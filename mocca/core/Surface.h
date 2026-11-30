@@ -278,6 +278,10 @@ namespace mocca
 		);
 		void ClearFocus(FocusReason reason = FocusReason::Programmatic);
 		void FocusNext(bool backward = false);
+		auto
+		FocusNextWithin(detail::NodeId root, bool backward, bool wrap = true)
+			-> bool;
+		auto FocusEdgeWithin(detail::NodeId root, bool last) -> bool;
 		[[nodiscard]] auto GetFocusedNode() const -> detail::NodeId
 		{
 			return _focusedNode;

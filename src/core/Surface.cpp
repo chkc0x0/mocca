@@ -1840,6 +1840,137 @@ namespace mocca
 		}
 	}
 
+	auto
+	Surface::FocusNextWithin(detail::NodeId rootId, bool backward, bool wrap)
+		-> bool
+	{
+		if (_root == nullptr)
+		{
+			return false;
+		}
+
+		auto* root = detail::Node::FindNodeById(_root.get(), rootId);
+		if (root == nullptr)
+		{
+			return false;
+		}
+
+		std::vector<detail::Node*> all;
+		CollectPreorder(root, all);
+
+		std::vector<detail::Node*> stops;
+		stops.reserve(all.size());
+		for (auto* node : all)
+		{
+			if (IsTabStop(*node))
+			{
+				stops.push_back(node);
+			}
+		}
+
+		if (stops.empty())
+		{
+			return false;
+		}
+
+		auto count = static_cast<int>(stops.size());
+		int current = -1;
+		for (int i = 0; i < count; ++i)
+		{
+			if (stops[i]->Id == _focusedNode)
+			{
+				current = i;
+				break;
+			}
+		}
+
+		int start = current >= 0 ? current : (backward ? 0 : -1);
+
+		for (int step = 1; step <= count; ++step)
+		{
+			int idx;
+			if (backward)
+			{
+				idx = start - step;
+				if (idx < 0 && !wrap)
+				{
+					return false;
+				}
+				idx = ((idx % count) + count) % count;
+			}
+			else
+			{
+				idx = start + step;
+				if (idx >= count && !wrap)
+				{
+					return false;
+				}
+				idx %= count;
+			}
+
+			if (idx != current)
+			{
+				FocusNode(stops[idx]->Id, FocusReason::Keyboard);
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	auto Surface::FocusEdgeWithin(detail::NodeId rootId, bool last) -> bool
+	{
+		if (_root == nullptr)
+		{
+			return false;
+		}
+
+		auto* root = detail::Node::FindNodeById(_root.get(), rootId);
+		if (root == nullptr)
+		{
+			return false;
+		}
+
+		std::vector<detail::Node*> all;
+		CollectPreorder(root, all);
+
+		detail::Node* target = nullptr;
+		for (auto* node : all)
+		{
+			if (IsTabStop(*node))
+			{
+				target = node;
+				if (!last)
+				{
+					break;
+				}
+			}
+		}
+
+		if (target == nullptr)
+		{
+			for (auto* node : all)
+			{
+				if (IsFocusable(*node))
+				{
+					target = node;
+					if (!last)
+					{
+						break;
+					}
+				}
+			}
+		}
+
+		if (target == nullptr)
+		{
+			return false;
+		}
+
+		FocusNode(target->Id, FocusReason::Keyboard);
+		return true;
+	}
+
 	void Surface::CapturePointer(detail::NodeId id)
 	{
 		_capturedNode = id;

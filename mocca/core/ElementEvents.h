@@ -178,6 +178,14 @@ namespace mocca
 			}
 		}
 
+		void Merge(const EventView& other)
+		{
+			for (const auto& entry : other._entries)
+			{
+				Add(entry);
+			}
+		}
+
 		template <class E> void Call(EventKey<E> key, E& ev) const
 		{
 			_callRaw(key.Id, typeid(E), &ev);
@@ -205,6 +213,12 @@ namespace mocca
 				return nullptr;
 			}
 			return std::make_shared<EventView>(std::move(view));
+		}
+
+		auto operator+(const EventView& b) -> EventView
+		{
+			Merge(b);
+			return *this;
 		}
 
 	private:
