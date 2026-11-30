@@ -363,6 +363,15 @@ namespace mocca
 		void _updateCursor(detail::Node* node);
 		void _advanceAnimations(double dt);
 		void _drainA11yActions();
+		void _handleLeave(PointerEvent ev);
+		auto _tryRouteToCapture(PointerEvent& ev) -> bool;
+		auto _tryRouteToModal(PointerEvent& ev) -> bool;
+		auto _tryRouteToChild(PointerEvent& ev) -> bool;
+		void _handleScroll(const PointerEvent& ev);
+		auto _dispatchToTree(PointerEvent& ev) -> detail::Node*;
+		void _handleDownFocus(detail::Node* target, const PointerEvent& ev);
+		void _updateHoverForEvent(detail::Node* target, const PointerEvent& ev);
+		
 		static void AnnounceSubtreeDestroyed(Surface* s);
 
 		SurfaceDesc _desc;

@@ -1,4 +1,5 @@
 #include "behaviors/Focus.h"
+#include "behaviors/Utils.h"
 #include "core/Context.h"
 #include "core/Hooks.h"
 #include "core/Node.h"
@@ -8,11 +9,6 @@
 
 namespace mocca::behaviors
 {
-	constexpr auto foldAscii(char c) -> char
-	{
-		return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-	}
-
 	auto startsWithFold(std::string_view text, std::string_view prefix) -> bool
 	{
 		if (prefix.size() > text.size())

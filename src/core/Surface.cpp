@@ -896,50 +896,53 @@ namespace mocca
 
 		for (const auto& ev : batch.Surface)
 		{
-			if (ev.EventType == SurfaceEvent::Type::Close)
+			switch (ev.EventType)
 			{
-				RequestClose();
-				return;
-			}
-			if (ev.EventType == SurfaceEvent::Type::Resize)
-			{
+			case SurfaceEvent::Type::Resize:
 				_desc.Width = ev.Data1;
 				_desc.Height = ev.Data2;
 				_relayout = true;
 				MarkA11yDirty();
-			}
-			if (ev.EventType == SurfaceEvent::Type::DPIChange)
-			{
+				break;
+			case SurfaceEvent::Type::Close:
+				RequestClose();
+				break;
+			case SurfaceEvent::Type::DPIChange:
 				MarkA11yDirty();
 				if (_a11y != nullptr)
 				{
 					_a11y->SetScale(ev.Data1);
 				}
-			}
-			if (ev.EventType == SurfaceEvent::Type::FocusGained)
+				break;
+			default:
+				break;
+			};
+
+			if (_a11y == nullptr)
 			{
-				if (_a11y != nullptr)
-				{
-					_a11y->SetWindowFocused(true);
-				}
+				continue;
 			}
-			if (ev.EventType == SurfaceEvent::Type::FocusLost)
+
+			switch (ev.EventType)
 			{
-				if (_a11y != nullptr)
+			case SurfaceEvent::Type::FocusGained:
+				_a11y->SetWindowFocused(true);
+				break;
+
+			case SurfaceEvent::Type::FocusLost:
+				_a11y->SetWindowFocused(false);
+				break;
+
+			case SurfaceEvent::Type::RootBoundsChanged:
+				if (auto bounds = _platform->A11yRootBounds();
+					bounds.has_value())
 				{
-					_a11y->SetWindowFocused(false);
+					_a11y->SetRootBounds(*bounds);
 				}
-			}
-			if (ev.EventType == SurfaceEvent::Type::RootBoundsChanged)
-			{
-				if (_a11y != nullptr && _platform != nullptr)
-				{
-					if (auto bounds = _platform->A11yRootBounds();
-						bounds.has_value())
-					{
-						_a11y->SetRootBounds(*bounds);
-					}
-				}
+				break;
+
+			default:
+				break;
 			}
 		}
 
@@ -1046,75 +1049,132 @@ namespace mocca
 		_hoveredNode = hit != nullptr ? hit->Id : 0;
 	}
 
-	// TODO refactor; it now moved to this lol
+	auto toNodeEventType(PointerEvent::Type type) -> std::optional<EventType>
+	{
+		switch (type)
+		{
+		case PointerEvent::Type::Enter:
+			return EventType::PointerEnter;
+		case PointerEvent::Type::Leave:
+			return EventType::PointerLeave;
+		case PointerEvent::Type::Down:
+			return EventType::PointerDown;
+		case PointerEvent::Type::Up:
+			return EventType::PointerUp;
+		case PointerEvent::Type::Move:
+			return EventType::PointerMove;
+		case PointerEvent::Type::Scroll:
+			return std::nullopt;
+		}
+		return std::nullopt;
+	}
+	
 	void Surface::RoutePointer(PointerEvent ev)
 	{
 		mc_profileFunction();
-
+	
 		if (ev.EventType == PointerEvent::Type::Down)
 		{
 			SetInputSource(InputSource::Pointer);
 		}
-
+	
 		if (ev.EventType == PointerEvent::Type::Leave)
 		{
-			for (auto& c : _children)
-			{
-				if (c->GetState() == SurfaceState::Alive &&
-					!c->IsPlatformBacked())
-				{
-					c->RoutePointer(ev);
-				}
-			}
-
-			UpdateHover(nullptr, ev);
+			_handleLeave(ev);
 			return;
 		}
-
-		if (_captureSurface != nullptr)
+	
+		if (_tryRouteToCapture(ev) || _tryRouteToModal(ev) || _tryRouteToChild(ev))
 		{
-			if (_captureSurface->GetState() != SurfaceState::Alive)
+			return;
+		}
+	
+		if (ev.EventType == PointerEvent::Type::Down)
+		{
+			if (NotifyOutsidePress(ev))
 			{
-				_captureSurface = nullptr;
-			}
-			else
-			{
-				ev.X -= _captureSurface->_desc.X;
-				ev.Y -= _captureSurface->_desc.Y;
-
-				_captureSurface->RoutePointer(ev);
-
-				if (!_captureSurface->IsCapturing())
-				{
-					_captureSurface = nullptr;
-				}
 				return;
 			}
+			_setFocusSurface(nullptr);
 		}
-
-		if (auto* modal = _topmostModalChild())
+	
+		if (ev.EventType == PointerEvent::Type::Scroll)
 		{
-			bool inside = ev.X >= modal->_desc.X &&
-						  ev.X < modal->_desc.X + modal->_desc.Width &&
-						  ev.Y >= modal->_desc.Y &&
-						  ev.Y < modal->_desc.Y + modal->_desc.Height;
-
-			if (inside)
-			{
-				ev.X -= modal->_desc.X;
-				ev.Y -= modal->_desc.Y;
-				modal->RoutePointer(ev);
-				_captureSurface = modal->IsCapturing() ? modal : nullptr;
-			}
-
-			if (ev.EventType == PointerEvent::Type::Down)
-			{
-				_setFocusSurface(modal);
-			}
-
+			_handleScroll(ev);
 			return;
 		}
+	
+		auto* target = _dispatchToTree(ev);
+		_handleDownFocus(target, ev);
+		_updateHoverForEvent(target, ev);
+	}
+	
+	void Surface::_handleLeave(PointerEvent ev)
+	{
+		for (auto& c : _children)
+		{
+			if (c->GetState() == SurfaceState::Alive && !c->IsPlatformBacked())
+			{
+				c->RoutePointer(ev);
+			}
+		}
+	
+		UpdateHover(nullptr, ev);
+	}
+	
+	auto Surface::_tryRouteToCapture(PointerEvent& ev) -> bool
+	{
+		if (_captureSurface == nullptr)
+		{
+			return false;
+		}
+	
+		if (_captureSurface->GetState() != SurfaceState::Alive)
+		{
+			_captureSurface = nullptr;
+			return false;
+		}
+	
+		ev.X -= _captureSurface->_desc.X;
+		ev.Y -= _captureSurface->_desc.Y;
+	
+		_captureSurface->RoutePointer(ev);
+	
+		if (!_captureSurface->IsCapturing())
+		{
+			_captureSurface = nullptr;
+		}
+	
+		return true;
+	}
+	
+	auto Surface::_tryRouteToModal(PointerEvent& ev) -> bool
+	{
+		auto* modal = _topmostModalChild();
+		if (modal == nullptr)
+		{
+			return false;
+		}
 
+		Rectangle rect{.X=_desc.X, .Y=_desc.Y, .Width=_desc.Width, .Height=_desc.Height};
+		if (rect.Contains({.X=ev.X, .Y=ev.Y}))
+		{
+			ev.X -= modal->_desc.X;
+			ev.Y -= modal->_desc.Y;
+			modal->RoutePointer(ev);
+			_captureSurface = modal->IsCapturing() ? modal : nullptr;
+		}
+	
+		if (ev.EventType == PointerEvent::Type::Down)
+		{
+			_setFocusSurface(modal);
+		}
+	
+		return true;
+	}
+	
+	auto Surface::_tryRouteToChild(PointerEvent& ev) -> bool
+	{
 		auto ordered = _orderedChildren();
 		for (auto* c : std::views::reverse(ordered))
 		{
@@ -1122,82 +1182,74 @@ namespace mocca
 			{
 				continue;
 			}
-
-			if (ev.X >= c->_desc.X && ev.X < c->_desc.X + c->_desc.Width &&
-				ev.Y >= c->_desc.Y && ev.Y < c->_desc.Y + c->_desc.Height)
+	
+			Rectangle rect{.X=_desc.X, .Y=_desc.Y, .Width=_desc.Width, .Height=_desc.Height};
+			if (!rect.Contains({.X=ev.X, .Y=ev.Y}))
 			{
-				if (ev.EventType == PointerEvent::Type::Down)
-				{
-					NotifyOutsidePress(ev, c);
-				}
-
-				ev.X -= c->_desc.X;
-				ev.Y -= c->_desc.Y;
-
-				c->RoutePointer(ev);
-				_captureSurface = c->IsCapturing() ? c : nullptr;
-
-				if (ev.EventType == PointerEvent::Type::Down)
-				{
-					_setFocusSurface(c);
-				}
-
-				return;
+				continue;
 			}
+	
+			if (ev.EventType == PointerEvent::Type::Down)
+			{
+				NotifyOutsidePress(ev, c);
+			}
+	
+			ev.X -= c->_desc.X;
+			ev.Y -= c->_desc.Y;
+	
+			c->RoutePointer(ev);
+			_captureSurface = c->IsCapturing() ? c : nullptr;
+	
+			if (ev.EventType == PointerEvent::Type::Down)
+			{
+				_setFocusSurface(c);
+			}
+	
+			return true;
 		}
-
-		if (ev.EventType == PointerEvent::Type::Down && NotifyOutsidePress(ev))
+	
+		return false;
+	}
+	
+	void Surface::_handleScroll(const PointerEvent& ev)
+	{
+		auto* scrollTarget = detail::Node::HitTest(_root.get(), ev.X, ev.Y);
+		if (scrollTarget == nullptr)
 		{
 			return;
 		}
-
-		if (ev.EventType == PointerEvent::Type::Down)
+	
+		auto* scrollable = detail::findScrollableAncestor(scrollTarget);
+		if (scrollable == nullptr)
 		{
-			_setFocusSurface(nullptr);
-		}
-
-		if (ev.EventType == PointerEvent::Type::Scroll)
-		{
-			auto* scrollTarget = detail::Node::HitTest(_root.get(), ev.X, ev.Y);
-			if (scrollTarget != nullptr)
-			{
-				auto* scrollable = detail::findScrollableAncestor(scrollTarget);
-				if (scrollable != nullptr)
-				{
-					mc_profileScope("RouterPointer.Scroll");
-					scrollable->ScrollOffset.X += ev.ScrollX * mc_scrollStep;
-					scrollable->ScrollOffset.Y -= ev.ScrollY * mc_scrollStep;
-
-					float cw = YGNodeLayoutGetWidth(scrollable->YogaNode);
-					float ch = YGNodeLayoutGetHeight(scrollable->YogaNode);
-
-					float cmaxX = 0.0F;
-					float cmaxY = 0.0F;
-					detail::contentExtent(scrollable, cmaxX, cmaxY);
-
-					float maxSx = std::max<float>(
-						0.0F,
-						cmaxX - (scrollable->GetX() + cw)
-					);
-					float maxSy = std::max<float>(
-						0.0F,
-						cmaxY - (scrollable->GetY() + ch)
-					);
-
-					scrollable->ScrollOffset.X =
-						std::clamp(scrollable->ScrollOffset.X, 0.0F, maxSx);
-					scrollable->ScrollOffset.Y =
-						std::clamp(scrollable->ScrollOffset.Y, 0.0F, maxSy);
-
-					// TODO: if we add scroll dependent stuff, mark it dirty
-					RequestRepaint();
-					MarkA11yDirty();
-				}
-			}
 			return;
 		}
-
-		auto* target = detail::dispatchPointerEvent(
+	
+		mc_profileScope("RouterPointer.Scroll");
+		scrollable->ScrollOffset.X += ev.ScrollX * mc_scrollStep;
+		scrollable->ScrollOffset.Y -= ev.ScrollY * mc_scrollStep;
+	
+		float cw = YGNodeLayoutGetWidth(scrollable->YogaNode);
+		float ch = YGNodeLayoutGetHeight(scrollable->YogaNode);
+	
+		float cmaxX = 0.0F;
+		float cmaxY = 0.0F;
+		detail::contentExtent(scrollable, cmaxX, cmaxY);
+	
+		float maxSx = std::max<float>(0.0F, cmaxX - (scrollable->GetX() + cw));
+		float maxSy = std::max<float>(0.0F, cmaxY - (scrollable->GetY() + ch));
+	
+		scrollable->ScrollOffset.X = std::clamp(scrollable->ScrollOffset.X, 0.0F, maxSx);
+		scrollable->ScrollOffset.Y = std::clamp(scrollable->ScrollOffset.Y, 0.0F, maxSy);
+	
+		// TODO: if we add scroll dependent stuff, mark it dirty
+		RequestRepaint();
+		MarkA11yDirty();
+	}
+	
+	auto Surface::_dispatchToTree(PointerEvent& ev) -> detail::Node*
+	{
+		return detail::dispatchPointerEvent(
 			_root.get(),
 			_capturedNode,
 			ev,
@@ -1207,52 +1259,43 @@ namespace mocca
 				{
 					return;
 				}
-
-				EventType type = EventType::PointerDown;
-				switch (e.EventType)
+	
+				if (auto mapped = toNodeEventType(e.EventType))
 				{
-				case PointerEvent::Type::Enter:
-					type = EventType::PointerEnter;
-					break;
-				case PointerEvent::Type::Leave:
-					type = EventType::PointerLeave;
-					break;
-				case PointerEvent::Type::Down:
-					type = EventType::PointerDown;
-					break;
-				case PointerEvent::Type::Up:
-					type = EventType::PointerUp;
-					break;
-				case PointerEvent::Type::Move:
-					type = EventType::PointerMove;
-					break;
-				case PointerEvent::Type::Scroll:
-					return;
+					n->Events->Call(*mapped, e);
 				}
-
-				n->Events->Call(type, e);
 			}
 		);
-
-		if (ev.EventType == PointerEvent::Type::Down && !ev.PreventDefault)
+	}
+	
+	void Surface::_handleDownFocus(detail::Node* target, const PointerEvent& ev)
+	{
+		if (ev.EventType != PointerEvent::Type::Down || ev.PreventDefault)
 		{
-			auto* focusTarget = NearestFocusable(target);
-			if (focusTarget != nullptr)
-			{
-				FocusNode(focusTarget->Id, FocusReason::Pointer);
-			}
-			else
-			{
-				ClearFocus(FocusReason::Pointer);
-			}
+			return;
 		}
-
-		if (ev.EventType == PointerEvent::Type::Move ||
-			ev.EventType == PointerEvent::Type::Down ||
-			ev.EventType == PointerEvent::Type::Up)
+	
+		if (auto* focusTarget = NearestFocusable(target))
 		{
-			UpdateHover(_capturedNode == 0 ? target : nullptr, ev);
+			FocusNode(focusTarget->Id, FocusReason::Pointer);
 		}
+		else
+		{
+			ClearFocus(FocusReason::Pointer);
+		}
+	}
+	
+	void Surface::_updateHoverForEvent(detail::Node* target, const PointerEvent& ev)
+	{
+		bool updatesHover = ev.EventType == PointerEvent::Type::Move ||
+							ev.EventType == PointerEvent::Type::Down ||
+							ev.EventType == PointerEvent::Type::Up;
+		if (!updatesHover)
+		{
+			return;
+		}
+	
+		UpdateHover(_capturedNode == 0 ? target : nullptr, ev);
 	}
 
 	void Surface::RouteKey(KeyEvent& ev)
@@ -1313,7 +1356,7 @@ namespace mocca
 			}
 		);
 
-		if (ev.Code == KeyCode::Tab && ev.EventType == KeyEvent::Type::Down &&
+		if (ev.Code == KeyCode::Tab && ev.EventType != KeyEvent::Type::Up &&
 			!ev.PreventDefault)
 		{
 			FocusNext(ev.Mods.Shift);

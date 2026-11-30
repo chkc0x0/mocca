@@ -332,6 +332,48 @@ namespace mtest
 		EXPECT_TRUE(h.BVisible);
 	}
 
+	TEST_F(FocusBehaviorTest, TabRepeatsAdvanceFocus)
+	{
+		ScopeHarness h;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "repeat-tab"},
+			[&h]() -> mocca::Element
+			{
+				auto* first = mocca::useNode();
+				auto* second = mocca::useNode();
+				auto* third = mocca::useNode();
+
+				h.Items = {first, second, third};
+
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Children =
+							{
+								itemElement(first),
+								itemElement(second),
+								itemElement(third),
+							},
+					}
+				);
+			}
+		);
+
+		Tick();
+
+		h.Items[0]->Focus();
+		Tick();
+
+		InputSequence{}.KeyDown(mocca::KeyCode::Tab).Flush(*s);
+		EXPECT_EQ(s->GetFocusedNode(), h.Items[1]->Id());
+
+		InputSequence{}.KeyRepeat(mocca::KeyCode::Tab).Flush(*s);
+		EXPECT_EQ(s->GetFocusedNode(), h.Items[2]->Id());
+
+		InputSequence{}.KeyRepeat(mocca::KeyCode::Tab).Flush(*s);
+		EXPECT_EQ(s->GetFocusedNode(), h.Items[0]->Id());
+	}
+
 	TEST_F(FocusBehaviorTest, FocusScopeTrapsTab)
 	{
 		ScopeHarness h;
