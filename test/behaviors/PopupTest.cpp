@@ -350,17 +350,13 @@ namespace mtest
 		Tick(3);
 		ASSERT_NE(h->Popup.GetSurface(), nullptr);
 		ASSERT_NE(*popupFocusable, nullptr);
-		EXPECT_EQ(
-			parent->GetEffectiveFocus(),
-			(*popupFocusable)->Id()
-		) << "keys on the parent must route into the popup surface";
+		EXPECT_EQ(parent->GetEffectiveFocus(), (*popupFocusable)->Id())
+			<< "keys on the parent must route into the popup surface";
 
 		h->SetOpen(false);
 		RunUntil(
 			[parent, h]() -> bool
-			{
-				return parent->GetEffectiveFocus() == h->Trigger->Id();
-			}
+			{ return parent->GetEffectiveFocus() == h->Trigger->Id(); }
 		);
 		EXPECT_EQ(parent->GetEffectiveFocus(), h->Trigger->Id())
 			<< "focus must return to the trigger on close";
@@ -548,5 +544,76 @@ namespace mtest
 
 		RunUntil([probe]() -> bool { return !probe->Present; }, 120);
 		EXPECT_FALSE(probe->Present);
+	}
+
+	TEST_F(PopupTest, ClosingDuringTeardownDoesNotCrash)
+	{
+		auto h = std::make_shared<PopupHarness>();
+		{
+			auto* parent =
+				makePopupSurface(*this, h, {.Content = popupContent(nullptr)});
+			Tick();
+			h->SetOpen(true);
+			Tick(3);
+			ASSERT_NE(h->Popup.GetSurface(), nullptr);
+			(void)parent;
+		}
+		SUCCEED();
+	}
+
+	TEST_F(PopupTest, ContentHoverRerendersAfterSettle)
+	{
+		auto renders = std::make_shared<int>(0);
+		auto h = std::make_shared<PopupHarness>();
+		h->ContentRenders = 0;
+
+		makePopupSurface(
+			*this,
+			h,
+			{
+				.Content = [renders]() -> mocca::Element
+				{
+					(*renders)++;
+					auto [n, setN] = mocca::useState(0);
+					auto* ref = mocca::useNode();
+					return mocca::box({
+						.Style =
+							{
+								mocca::styles::Width(mocca::styles::px(100)),
+								mocca::styles::Height(mocca::styles::px(40)),
+							},
+						.Events =
+							{
+								mocca::on(
+									mocca::events::PointerEnter,
+									[setN](mocca::PointerEvent&) -> void
+									{
+										setN(
+											[](int v) -> int { return v + 1; }
+										);
+									}
+								),
+							},
+						.Ref = ref,
+					});
+				},
+				.EnterDuration = 0.0F,
+				.ExitDuration = 0.0F,
+			}
+		);
+		Tick();
+
+		h->SetOpen(true);
+		Tick(3);
+
+		auto* surface = h->Popup.GetSurface();
+		ASSERT_NE(surface, nullptr);
+
+		int before = *renders;
+		InputSequence{}.Move(20, 20).Flush(*surface);
+		Tick(2);
+
+		EXPECT_GT(*renders, before)
+			<< "content in the child surface must re-render on hover";
 	}
 }

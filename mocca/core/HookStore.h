@@ -152,6 +152,10 @@ namespace mocca::detail
 			auto it = _slots.find(HookKey{.Id = id, .Hook = hook});
 
 			mc_assert(it != _slots.end(), "expected an existent hook slot");
+			if (it == _slots.end())
+			{
+				return;
+			}
 
 			if constexpr (StateComparable<T>::value)
 			{
@@ -174,6 +178,10 @@ namespace mocca::detail
 		{
 			auto it = _slots.find(HookKey{.Id = id, .Hook = hook});
 			mc_assert(it != _slots.end(), "expected an existent hook slot");
+			if (it == _slots.end())
+			{
+				return;
+			}
 			fn(any_cast<T&>(it->second));
 			if (_markDirty)
 			{

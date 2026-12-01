@@ -42,9 +42,17 @@ namespace mocca
 			[this](detail::NodeId id) -> void
 			{
 				_context._store->InsertDirty(id);
-				Surface* owner = _context._currentSurface == nullptr
-									 ? _context.FindNodeById(id)->Surface
-									 : _context._currentSurface;
+
+				Surface* owner = nullptr;
+				detail::Node* node = _context.FindNodeById(id);
+				if (node != nullptr)
+				{
+					owner = node->Surface;
+				}
+				if (owner == nullptr)
+				{
+					owner = _context._currentSurface;
+				}
 
 				if (owner != nullptr)
 				{

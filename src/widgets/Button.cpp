@@ -10,7 +10,7 @@
 
 namespace mocca::widgets
 {
-	auto buttonImpl(const ButtonProps& props) -> Element
+	auto Button_t::_render(const ButtonProps& props) const -> Element
 	{
 		auto* node = useNode();
 
@@ -157,21 +157,14 @@ namespace mocca::widgets
 		});
 	}
 
-	auto button(ButtonProps props) -> Element
+	auto Button_t::operator()(
+		const std::string& text,
+		std::function<void(PointerEvent&)> cb
+	) const -> Element
 	{
-		return component(
-			buttonImpl,
-			std::move(props),
-			{.Key = props.Key, .Style = props.Style}
-		);
-	}
-
-	auto button(const std::string& text, std::function<void(PointerEvent&)> cb)
-		-> Element
-	{
-		return button({
-			.Children = {mocca::text(text)},
+		return (*this)({
 			.OnPress = std::move(cb),
+			.Children = {mocca::text(text)},
 		});
 	}
 }

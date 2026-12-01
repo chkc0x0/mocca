@@ -227,43 +227,51 @@ namespace mocca::detail
 			{ return ids.contains(a.Id); }
 		);
 
-		for (auto it = _slots.begin(); it != _slots.end();)
+		std::vector<CleanupFn> cleanups;
+		for (auto& [Key, slot] : _slots)
 		{
-			if (!ids.contains(it->first.Id))
+			if (!ids.contains(Key.Id))
 			{
-				++it;
 				continue;
 			}
-			if (auto* eff = std::any_cast<EffectSlot>(&it->second))
+			if (auto* eff = std::any_cast<EffectSlot>(&slot))
 			{
-				auto old = std::move(eff->Cleanup);
-				eff->Cleanup = nullptr;
-				if (old)
+				if (eff->Cleanup)
 				{
-					try
-					{
-						old();
-					}
-					catch (const std::exception& e)
-					{
-						mc_error(
-							ErrorCode::UserSide,
-							"cleanup threw during removal: {}",
-							e.what()
-						);
-					}
-					catch (...)
-					{
-						mc_error(
-							ErrorCode::UserSide,
-							"cleanup threw a non-std exception during "
-							"removal"
-						);
-					}
+					cleanups.push_back(std::move(eff->Cleanup));
+					eff->Cleanup = nullptr;
 				}
 			}
-			it = _slots.erase(it);
 		}
+
+		for (auto& cleanup : cleanups)
+		{
+			try
+			{
+				cleanup();
+			}
+			catch (const std::exception& e)
+			{
+				mc_error(
+					ErrorCode::UserSide,
+					"cleanup threw during removal: {}",
+					e.what()
+				);
+			}
+			catch (...)
+			{
+				mc_error(
+					ErrorCode::UserSide,
+					"cleanup threw a non-std exception during removal"
+				);
+			}
+		}
+
+		std::erase_if(
+			_slots,
+			[&ids](const auto& entry) -> auto
+			{ return ids.contains(entry.first.Id); }
+		);
 	}
 
 	void HookStore::PushEffect(const CleanupFn& fn, Surface* surface)

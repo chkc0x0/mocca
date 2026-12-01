@@ -1,4 +1,5 @@
 #include "SDL3PlatformInterface.h"
+#include "ReferenceWidgets.h"
 #include "core/Application.h"
 #include "core/Element.h"
 #include "sandbox/NVGRenderDevice.h"
@@ -33,13 +34,13 @@ auto buttonShowcase() -> Element
 	for (auto& btn : buttons)
 	{
 		childrenNormal.push_back(
-			widgets::button({
+			widgets::Button({
+				.Variant = btn.Variant,
+				.OnPress = press,
 				.Children =
 					{
 						text("Click me!"),
 					},
-				.Variant = btn.Variant,
-				.OnPress = press,
 			})
 		);
 	}
@@ -48,14 +49,14 @@ auto buttonShowcase() -> Element
 	for (auto& btn : buttons)
 	{
 		disabledChildren.push_back(
-			widgets::button({
+			widgets::Button({
+				.Variant = btn.Variant,
+				.Disabled = true,
+				.OnPress = press,
 				.Children =
 					{
 						text("Click me!"),
 					},
-				.Variant = btn.Variant,
-				.Disabled = true,
-				.OnPress = press,
 			})
 		);
 	}

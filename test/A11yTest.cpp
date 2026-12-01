@@ -665,7 +665,7 @@ namespace mtest
 					mocca::BoxDescriptor{
 						.Style = {Width(px(200)), Height(px(100))},
 						.Children = {
-							mocca::widgets::button(
+							mocca::widgets::Button(
 								"Save",
 								[&presses](mocca::PointerEvent&) -> void
 								{ presses++; }

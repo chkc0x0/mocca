@@ -46,6 +46,7 @@ namespace mocca::anim::presets::springs
 	inline constexpr Curve Stern = spring(550, 30, 1.2);
 	inline constexpr Curve Boingoingoing = spring(1000, 1.5, 0.1);
 	inline constexpr Curve Lively = spring(250, 12, 1);
+	inline constexpr Curve Lively2 = spring(350, 36, 2.2); // the remaster
 	inline constexpr Curve Smooth = spring(170, 26, 1);
 	inline constexpr Curve Crisp = spring(600, 49, 1);
 	inline constexpr Curve Glide = spring(100, 24, 1);

@@ -777,4 +777,30 @@ namespace mtest
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(leafYoga), 60.0F)
 			<< "SyncYogaChildren must descend through component nodes";
 	}
+
+	TEST_F(LayoutTest, ComponentAsSurfaceRootGetsYogaNode)
+	{
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "component-root"},
+			[]() -> mocca::Element
+			{
+				return mocca::component(
+					[]() -> mocca::Element { return box(120, 60); }
+				);
+			}
+		);
+
+		Tick();
+
+		ASSERT_NE(s->Tree(), nullptr);
+		ASSERT_TRUE(s->Tree()->IsComponent());
+		ASSERT_NE(s->Tree()->YogaNode, nullptr)
+			<< "a transparent root must be given a synthetic Yoga node";
+
+		auto* leaf = s->Tree()->Children.empty() ? nullptr
+												 : s->Tree()->Children[0].get();
+		ASSERT_NE(leaf, nullptr);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(leaf->YogaNode), 120.0F);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(leaf->YogaNode), 60.0F);
+	}
 }

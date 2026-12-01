@@ -578,13 +578,39 @@ namespace mocca
 
 	void Surface::_advanceAnimations(double dt)
 	{
+		const styles::ComputedStyle* inherited = nullptr;
+		if (auto* parent = _desc.Parent; parent != nullptr)
+		{
+			detail::Node* base = nullptr;
+			if (parent->_root != nullptr)
+			{
+				if (_desc.Context.Anchor != 0)
+				{
+					base = detail::Node::FindNodeById(
+						parent->_root.get(),
+						_desc.Context.Anchor
+					);
+				}
+				if (base == nullptr)
+				{
+					base = parent->_root.get();
+				}
+			}
+			if (base != nullptr)
+			{
+				inherited = &base->ResolveStyle();
+			}
+		}
+
 		_root->ComputeStyle(
-			styles::detail::styleStore().Resolve(styles::DefaultStyleId),
+			inherited != nullptr
+				? *inherited
+				: styles::detail::styleStore().Resolve(styles::DefaultStyleId),
 			dt,
 			0
 		);
 
-		if (_root->YogaNode == nullptr && _root->IsFragment())
+		if (_root->YogaNode == nullptr && _root->IsTransparent())
 		{
 			_root->YogaNode = YGNodeNew();
 			YGNodeSetContext(_root->YogaNode, _root.get());

@@ -43,9 +43,10 @@ namespace mocca::behaviors
 		NodeRef* InitialFocus = nullptr;
 		bool AutoFocus = false;
 
+		// ignored for springs of course. so like, most of the stuff unless you override it i guess
 		float EnterDuration = 0.15F;
 		float ExitDuration = 0.10F;
-		anim::Curve Curve = anim::presets::springs::Smooth;
+		anim::Curve Curve = anim::presets::springs::Lively2;
 	};
 
 	class Popup

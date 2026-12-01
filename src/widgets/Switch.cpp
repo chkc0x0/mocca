@@ -6,7 +6,7 @@
 
 namespace mocca::widgets
 {
-	auto switchImpl(const SwitchProps& props) -> Element
+	auto Switch_t::_render(const SwitchProps& props) const -> Element
 	{
 		auto [value, setValue] = useState(props.DefaultValue);
 
@@ -34,8 +34,14 @@ namespace mocca::widgets
 		});
 
 		return box({
+			// TODO: make a11y sparse and add + operator
+			.A11y = props.A11y ? props.A11y
+							   : a11y({
+									 .Role = aria::Role::Switch,
+									 .Disabled = props.Disabled,
+								 }),
 			.Style =
-				{
+				styles::StyleList{
 					styles::Width(33),
 					styles::Height(18),
 					styles::BorderRadius(styles::percent(50)),
@@ -48,39 +54,32 @@ namespace mocca::widgets
 						styles::StyleProperty::All,
 						anim::presets::springs::Smooth
 					),
-				},
+				} +
+				props.Style,
 			.Events = press.Events,
-			.Parts = {
-				part(
-					"thumb",
-					{
-						styles::Margin(styles::px(2)),
-						styles::Width(press.State.Hovered ? 18 : 14),
-						styles::Height(14),
-						styles::Left(
-							value ? (press.State.Hovered ? 11 : 15) : 0
-						),
-						styles::BackgroundColor(
-							Color(value ? 0x171717 : 0xfafafa)
-						),
-						styles::BorderRadius(styles::percent(50)),
-						styles::Transition(
-							styles::StyleProperty::All,
-							anim::presets::springs::Lively
-						),
-					}
-				),
-			},
+			.Parts =
+				{
+					part(
+						"thumb",
+						{
+							styles::Margin(styles::px(2)),
+							styles::Width(press.State.Hovered ? 18 : 14),
+							styles::Height(14),
+							styles::Left(
+								value ? (press.State.Hovered ? 11 : 15) : 0
+							),
+							styles::BackgroundColor(
+								Color(value ? 0x171717 : 0xfafafa)
+							),
+							styles::BorderRadius(styles::percent(50)),
+							styles::Transition(
+								styles::StyleProperty::All,
+								anim::presets::springs::Lively
+							),
+						}
+					),
+				},
 			.Ref = node,
 		});
-	}
-
-	auto Switch(SwitchProps props) -> Element
-	{
-		return component(
-			switchImpl,
-			std::move(props),
-			{.Key = props.Key, .Style = props.Style}
-		);
 	}
 }

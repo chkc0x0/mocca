@@ -122,15 +122,6 @@ namespace mocca
 		ComponentFn Fn;
 	};
 
-#define mc_baseComponentProps                                                  \
-	ElementKey Key = mc_keyNone;                                               \
-	styles::StyleList Style;                                                   \
-	aria::A11y A11y = nullptr
-
-#define mc_childComponentProps                                                 \
-	mc_baseComponentProps;                                                     \
-	std::vector<Element> Children
-
 	inline auto box(BoxDescriptor desc = {}) -> Element
 	{
 		mc_profilePlot("box");

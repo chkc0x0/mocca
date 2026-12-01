@@ -312,4 +312,57 @@ namespace mtest
 		EXPECT_GE(st.ChildRenders, before + 1)
 			<< "removing provider must invalidate its consumers";
 	}
+
+	TEST_F(ContextTest, ChildSurfaceInheritsStyles)
+	{
+		mocca::Surface* child = nullptr;
+		bool created = false;
+
+		auto* parent = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "parent"},
+			[&]() -> mocca::Element
+			{
+				if (!created)
+				{
+					created = true;
+					child = mocca::useCtx()->CreateSurface({
+						.Width = 50,
+						.Height = 50,
+						.Title = "child",
+						.Root = []() -> mocca::Element
+						{
+							return mocca::box(
+								{.Children = {mocca::text("hi")}}
+							);
+						},
+					});
+				}
+
+				return mocca::box({
+					.Style = {
+						mocca::styles::TextColor(mocca::Color(0xff0000)),
+						mocca::styles::FontSize(mocca::styles::px(22)),
+					},
+				});
+			}
+		);
+
+		Tick(2);
+
+		ASSERT_NE(parent, nullptr);
+		ASSERT_NE(child, nullptr);
+		ASSERT_NE(child->Tree(), nullptr);
+
+		const auto& parentStyle = parent->Tree()->ResolveStyle();
+		const auto& childStyle = child->Tree()->ResolveStyle();
+
+		EXPECT_EQ(
+			childStyle.Get<mocca::styles::StyleProperty::TextColor>(),
+			parentStyle.Get<mocca::styles::StyleProperty::TextColor>()
+		) << "child surface must inherit the parent's text color";
+		EXPECT_FLOAT_EQ(
+			childStyle.Get<mocca::styles::StyleProperty::FontSize>().Value,
+			parentStyle.Get<mocca::styles::StyleProperty::FontSize>().Value
+		) << "child surface must inherit the parent's font size";
+	}
 }

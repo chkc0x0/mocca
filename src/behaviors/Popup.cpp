@@ -11,6 +11,28 @@
 
 namespace mocca::behaviors
 {
+	auto transformOriginForSide(PopupSide side) -> styles::Vector2Length
+	{
+		using namespace mocca::styles;
+
+		auto percentLength = [](float v) -> Length
+		{ return {LengthUnit::Percent, v}; };
+
+		switch (side)
+		{
+		case PopupSide::Bottom:
+			return {.X = percentLength(50.0F), .Y = percentLength(0.0F)};
+		case PopupSide::Top:
+			return {.X = percentLength(50.0F), .Y = percentLength(100.0F)};
+		case PopupSide::Right:
+			return {.X = percentLength(0.0F), .Y = percentLength(50.0F)};
+		case PopupSide::Left:
+			return {.X = percentLength(100.0F), .Y = percentLength(50.0F)};
+		}
+
+		return {.X = percentLength(50.0F), .Y = percentLength(50.0F)};
+	}
+
 	struct Popup::State
 	{
 		std::optional<ControllableState<bool>> Open;
@@ -26,7 +48,7 @@ namespace mocca::behaviors
 		bool AutoFocus = false;
 		float EnterDuration = 0.15F;
 		float ExitDuration = 0.10F;
-		anim::Curve Curve = anim::presets::springs::Smooth;
+		anim::Curve Curve = anim::presets::springs::Lively2;
 		float Progress = 1.0F;
 
 		class Surface* SurfaceRef = nullptr;
@@ -169,10 +191,7 @@ namespace mocca::behaviors
 							}
 							else
 							{
-								surface->FocusNode(
-									id,
-									FocusReason::Keyboard
-								);
+								surface->FocusNode(id, FocusReason::Keyboard);
 							}
 						};
 
@@ -229,15 +248,20 @@ namespace mocca::behaviors
 				}
 
 				float progress = state->Progress;
-				progress = progress < 0.0F ? 0.0F
-						 : progress > 1.0F ? 1.0F
-										   : progress;
+				progress = progress < 0.0F	 ? 0.0F
+						   : progress > 1.0F ? 1.0F
+											 : progress;
 
 				if (progress < 0.999F)
 				{
 					constraints.Add(mocca::styles::Opacity(progress));
 					constraints.Add(
 						mocca::styles::Scale(0.95F + (0.05F * progress))
+					);
+					constraints.Add(
+						mocca::styles::TransformOrigin(
+							transformOriginForSide(state->Result.Side)
+						)
 					);
 				}
 
@@ -431,8 +455,7 @@ namespace mocca::behaviors
 						return;
 					}
 
-					if (state->SurfaceRef->GetState() ==
-						SurfaceState::Zombie)
+					if (state->SurfaceRef->GetState() == SurfaceState::Zombie)
 					{
 						state->SurfaceRef->ReleaseClose();
 					}
