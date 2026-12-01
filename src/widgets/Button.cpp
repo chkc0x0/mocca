@@ -134,7 +134,7 @@ namespace mocca::widgets
 			base.AddIf(
 				node->IsFocusVisible(),
 				{
-					styles::OutlineColor(Color(0, 0, 255)),
+					styles::OutlineColor(Color(0x5c8bff)),
 					styles::OutlineWidth(styles::px(2)),
 					styles::OutlineOffset(styles::px(2)),
 				}

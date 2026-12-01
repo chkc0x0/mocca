@@ -2,6 +2,7 @@
 #include "SDL3PlatformInterface.h"
 #include "a11y/AccessKitBridge.h"
 #include "core/Logger.h"
+#include "core/Surface.h"
 #include "gfx/GfxTypes.h"
 #include "utils/Math.h"
 #include <SDL3/SDL.h>
@@ -22,6 +23,11 @@ SDL3PlatformSurface::SDL3PlatformSurface(
 	// native adapters must be installed before the window is shown
 	flags |= SDL_WINDOW_HIDDEN;
 #endif
+
+	if ((desc.Flags & mocca::SurfaceFlags::NoResize) != 0U)
+	{
+		flags &= ~SDL_WINDOW_RESIZABLE;
+	}
 
 	_window = SDL_CreateWindow(
 		desc.Title.c_str(),

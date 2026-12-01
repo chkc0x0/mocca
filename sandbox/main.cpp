@@ -96,7 +96,6 @@ auto Sandbox() -> Element
 		.Style =
 			{
 				BackgroundColor(Color(0x191919)),
-				FontFamily("Inter"),
 				Padding(px(16)),
 				GapVertical(px(16)),
 				FlexDirection(FlexDirections::Column),
@@ -129,11 +128,13 @@ auto main(int argc, const char** argv) -> int
 		}
 	);
 
+	app.Fonts().SetAlias("sans-serif", "Inter");
+
 	app.RegisterSurface({
-		.Width = 800,
-		.Height = 600,
+		.Width = 1024,
+		.Height = 720,
 		.Title = "Sandbox",
-		.Flags = SurfaceFlags::External,
+		.Flags = SurfaceFlags::External | SurfaceFlags::NoResize,
 		.Root = Sandbox,
 	});
 

@@ -41,6 +41,7 @@ namespace mocca
 		constexpr FlagType DismissOnEscape = 1 << 4;
 		constexpr FlagType DismissOnOutsidePress = 1 << 5;
 		constexpr FlagType DismissOnScroll = 1 << 6;
+		constexpr FlagType NoResize = 1 << 7; // for external windows, pretty obvious
 	};
 
 	enum class SurfaceState : char
