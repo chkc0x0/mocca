@@ -33,6 +33,30 @@ namespace mocca::widgets
 			},
 		});
 
+		styles::StyleList style = {
+			styles::Width(33),
+			styles::Height(18),
+			styles::BorderRadius(styles::percent(50)),
+			styles::BackgroundColor(Color(value ? 0xe5e5e5 : 0x353535)),
+			styles::CursorShape(
+				props.Disabled ? CursorShapeType::NotAllowed
+							   : CursorShapeType::Pointer
+			),
+			styles::Transition(
+				styles::StyleProperty::All,
+				anim::presets::springs::Smooth
+			),
+		};
+
+		style.AddIf(
+			node->IsFocusVisible(),
+			{
+				styles::OutlineColor(Color(0x5c8bff)),
+				styles::OutlineWidth(styles::px(2)),
+				styles::OutlineOffset(styles::px(2)),
+			}
+		);
+
 		return box({
 			// TODO: make a11y sparse and add + operator
 			.A11y = props.A11y ? props.A11y
@@ -40,23 +64,8 @@ namespace mocca::widgets
 									 .Role = aria::Role::Switch,
 									 .Disabled = props.Disabled,
 								 }),
-			.Style =
-				styles::StyleList{
-					styles::Width(33),
-					styles::Height(18),
-					styles::BorderRadius(styles::percent(50)),
-					styles::BackgroundColor(Color(value ? 0xe5e5e5 : 0x353535)),
-					styles::CursorShape(
-						props.Disabled ? CursorShapeType::NotAllowed
-									   : CursorShapeType::Pointer
-					),
-					styles::Transition(
-						styles::StyleProperty::All,
-						anim::presets::springs::Smooth
-					),
-				} +
-				props.Style,
-			.Events = press.Events,
+			.Style = style + props.Style,
+			.Events = std::move(press.Events),
 			.Parts =
 				{
 					part(
@@ -80,6 +89,7 @@ namespace mocca::widgets
 					),
 				},
 			.Ref = node,
+			.Focus = props.Disabled ? FocusMode::None : FocusMode::Tab,
 		});
 	}
 }

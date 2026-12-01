@@ -139,9 +139,9 @@ if get_option('sandbox')
 		],
 		sources: [
 			'sandbox/main.cpp',
-			'sandbox/SDL3PlatformSurface.cpp',
-			'sandbox/NVGRenderDevice.cpp',
-			'sandbox/SDL3PlatformInterface.cpp',
+			'sandbox/backends/SDL3PlatformSurface.cpp',
+			'sandbox/backends/NVGRenderDevice.cpp',
+			'sandbox/backends/SDL3PlatformInterface.cpp',
 		],
 		include_directories: include_directories('sandbox'),
 	)

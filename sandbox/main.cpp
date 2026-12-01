@@ -1,7 +1,7 @@
-#include "SDL3PlatformInterface.h"
+#include "backends/SDL3PlatformInterface.h"
 #include "core/Application.h"
 #include "core/Element.h"
-#include "sandbox/NVGRenderDevice.h"
+#include "backends/NVGRenderDevice.h"
 #include <iostream>
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
@@ -134,9 +134,6 @@ auto main(int argc, const char** argv) -> int
 		.Flags = SurfaceFlags::External | SurfaceFlags::NoResize,
 		.Root = Sandbox,
 	});
-
-	app.Tick(0);
-	app.Print();
 
 	while (app.IsRunning())
 	{
