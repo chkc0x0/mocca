@@ -32,6 +32,60 @@ namespace mocca::widgets
 	template <class P>
 	concept PropsType = BaseProps<P> || ChildProps<P>;
 
+	namespace detail
+	{
+		constexpr auto extractComponentName(std::string_view name)
+			-> std::string_view
+		{
+			if (auto underscores = name.find('_');
+				underscores != std::string_view::npos)
+			{
+				name = name.substr(0, underscores);
+			}
+
+			return name;
+		}
+
+		template <typename T> consteval auto className() -> std::string_view
+		{
+#ifdef __clang__
+			constexpr std::string_view Prefix = "[T = ";
+			constexpr std::string_view Suffix = "]";
+			constexpr std::string_view Function = __PRETTY_FUNCTION__;
+#elifdef __GNUC__
+			constexpr std::string_view Prefix = "with T = ";
+			constexpr std::string_view Suffix = ";";
+			constexpr std::string_view Function = __PRETTY_FUNCTION__;
+#elifdef _MSC_VER
+			constexpr std::string_view Prefix = "class_name<";
+			constexpr std::string_view Suffix = ">(void)";
+			constexpr std::string_view Function = __FUNCSIG__;
+#else
+#	error "Unsupported compiler"
+#endif
+
+			constexpr auto Start = Function.find(Prefix) + Prefix.size();
+			constexpr auto End = Function.rfind(Suffix);
+			auto name = Function.substr(Start, End - Start);
+
+			if (name.starts_with("class "))
+			{
+				 name.remove_prefix(6);
+			}
+			else if (name.starts_with("struct "))
+			{
+				name.remove_prefix(7);
+			}
+
+			if (auto ns_pos = name.rfind("::");
+				ns_pos != std::string_view::npos)
+			{
+				name.remove_prefix(ns_pos + 2);
+			}
+			return name;
+		}
+	}
+
 	template <class Derived, PropsType Props> struct Component
 	{
 	public:
@@ -41,7 +95,8 @@ namespace mocca::widgets
 				[](const Props& props) -> auto
 				{ return Derived{}._render(props); },
 				std::move(p),
-				{.Key = p.Key}
+				{.Key = p.Key},
+				detail::extractComponentName(detail::className<Derived>())
 			);
 		}
 

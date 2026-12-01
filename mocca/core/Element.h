@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 #include <ranges>
+#include <source_location>
 
 #define mc_keyNone 0
 
@@ -44,6 +45,7 @@ namespace mocca
 	{
 		ComponentPropsFn Fn;
 		std::any Props;
+		std::string_view Name;
 	};
 
 	struct FragmentElement
@@ -124,7 +126,6 @@ namespace mocca
 
 	inline auto box(BoxDescriptor desc = {}) -> Element
 	{
-		mc_profilePlot("box");
 		return Element{
 			.Node = BoxElement{.Children = std::move(desc.Children)},
 			.Key = desc.Key,
@@ -140,7 +141,6 @@ namespace mocca
 	inline auto box(std::vector<Element> children, ElementKey key = mc_keyNone)
 		-> Element
 	{
-		mc_profilePlot("box");
 		return Element{
 			.Node = BoxElement{.Children = std::move(children)},
 			.Key = key,
@@ -152,7 +152,6 @@ namespace mocca
 		ElementKey key = mc_keyNone
 	) -> Element
 	{
-		mc_profilePlot("fragment");
 		return Element{
 			.Node = FragmentElement{.Children = std::move(children)},
 			.Key = key,
@@ -161,7 +160,6 @@ namespace mocca
 
 	inline auto text(TextDescriptor desc) -> Element
 	{
-		mc_profilePlot("text");
 		return Element{
 			.Node = TextElement{.Content = std::move(desc.Content)},
 			.Key = desc.Key,
@@ -177,45 +175,54 @@ namespace mocca
 	inline auto text(std::string content, ElementKey key = mc_keyNone)
 		-> Element
 	{
-		mc_profilePlot("text");
 		return Element{
 			.Node = TextElement{.Content = std::move(content)},
 			.Key = key,
 		};
 	}
 
-	inline auto component(ComponentDescriptor& desc) -> Element
+	inline auto component(
+		ComponentDescriptor& desc,
+		std::string_view name = std::source_location::current().function_name()
+	) -> Element
 	{
-		mc_profilePlot("component");
 		ComponentPropsFn erased = [desc](const std::any&) -> auto
 		{ return desc.Fn(); };
 		return Element{
-			.Node = ComponentElement{.Fn = erased},
+			.Node = ComponentElement{.Fn = erased, .Name = name},
 			.Key = desc.Key,
 			.Style = desc.Style,
 		};
 	}
 
-	inline auto component(const ComponentFn& fn, ElementKey key = mc_keyNone)
-		-> Element
+	inline auto component(
+		const ComponentFn& fn,
+		ElementKey key = mc_keyNone,
+		std::string_view name = std::source_location::current().function_name()
+	) -> Element
 	{
-		mc_profilePlot("component");
 		ComponentPropsFn erased = [fn](const std::any&) -> auto
 		{ return fn(); };
-		return Element{.Node = ComponentElement{.Fn = erased}, .Key = key};
+		return Element{
+			.Node = ComponentElement{.Fn = erased, .Name = name},
+			.Key = key
+		};
 	}
 
 	// do note that desc.Fn will *not* be used
 	template <typename Props, typename Fn>
-	inline auto
-	component(Fn fn, Props props, const ComponentDescriptor& desc = {})
-		-> Element
+	inline auto component(
+		Fn fn,
+		Props props,
+		const ComponentDescriptor& desc = {},
+		std::string_view name = std::source_location::current().function_name()
+	) -> Element
 	{
 		mc_profilePlot("component");
 		ComponentPropsFn erased = [fn](const std::any& boxed) -> auto
 		{ return fn(std::any_cast<const Props&>(boxed)); };
 		return Element{
-			.Node = ComponentElement{.Fn = erased, .Props = props},
+			.Node = ComponentElement{.Fn = erased, .Props = props, .Name = name},
 			.Key = desc.Key,
 			.Style = desc.Style,
 		};

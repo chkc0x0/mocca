@@ -110,27 +110,7 @@ namespace mocca::detail
 			return IsComponent() || IsFragment();
 		}
 
-		[[nodiscard]] auto NodeKind() const -> std::string_view
-		{
-			if (IsBox())
-			{
-				return "Box";
-			}
-			if (IsText())
-			{
-				return "Text";
-			}
-			if (IsComponent())
-			{
-				return "Component";
-			}
-			if (IsFragment())
-			{
-				return "Fragment";
-			}
-
-			return "Unknown";
-		}
+		[[nodiscard]] auto NodeKind() const -> std::string_view;
 
 		void SyncYogaChildren();
 		static auto BuildNodeTree(const Element& element)

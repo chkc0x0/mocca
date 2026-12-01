@@ -72,6 +72,27 @@ namespace mocca::detail
 		}
 	}
 
+	[[nodiscard]] auto Node::NodeKind() const -> std::string_view
+	{
+		if (IsBox())
+		{
+			return "box";
+		}
+		if (IsText())
+		{
+			return "text";
+		}
+		if (IsComponent())
+		{
+			return std::get<ComponentElement>(Kind).Name;
+		}
+		if (IsFragment())
+		{
+			return "fragment";
+		}
+
+		return "unknown";
+	}
 	void Node::SyncYogaChildren()
 	{
 		mc_profileFunction();
@@ -334,8 +355,7 @@ namespace mocca::detail
 			else
 			{
 				const styles::ComputedStyle& current = store.Resolve(Style);
-				changed =
-					styles::ComputedStyle::ChangedGroups(current, target);
+				changed = styles::ComputedStyle::ChangedGroups(current, target);
 
 				bool hasSpec =
 					target.Get<styles::StyleProperty::Transition>() != 0;
@@ -626,8 +646,9 @@ namespace mocca::detail
 				}
 				else
 				{
-					const styles::ComputedStyle& current =
-						store.Resolve(state.Current);
+					const styles::ComputedStyle& current = store.Resolve(
+						state.Current
+					);
 					std::uint8_t changed =
 						styles::ComputedStyle::ChangedGroups(current, target);
 					bool hasSpec =
@@ -654,8 +675,7 @@ namespace mocca::detail
 							);
 						}
 
-						styles::ComputedStyle& live =
-							store.Mut(state.Current);
+						styles::ComputedStyle& live = store.Mut(state.Current);
 						advanceAll(
 							live,
 							state.Transitions,
@@ -1028,8 +1048,7 @@ namespace mocca::detail
 
 	void Node::_resolveDecoration(float w, float h)
 	{
-		styles::BoxVisual deco =
-			styles::resolveBoxVisual(ResolveStyle(), w, h);
+		styles::BoxVisual deco = styles::resolveBoxVisual(ResolveStyle(), w, h);
 
 		Deco = deco.IsEmpty() ? nullptr
 							  : std::make_unique<styles::BoxVisual>(deco);
@@ -1689,7 +1708,7 @@ namespace mocca::detail
 			std::cout << " key=\"" << Key << "\"";
 		}
 
-		std::cout << ((Children.empty() && kind != "Text") ? "/>" : ">")
+		std::cout << ((Children.empty() && kind != "text") ? "/>" : ">")
 				  << '\n';
 
 		if (IsText())
@@ -1703,7 +1722,7 @@ namespace mocca::detail
 			child->Print(depth + 1);
 		}
 
-		if (kind == "Text" || !Children.empty())
+		if (kind == "text" || !Children.empty())
 		{
 			std::cout << indent << "</" << kind << ">" << '\n';
 		}
@@ -1896,8 +1915,11 @@ namespace mocca::detail
 			if (const auto* comp =
 					std::get_if<ComponentElement>(&newElement->Node))
 			{
-				oldNode->Kind =
-					ComponentElement{.Fn = comp->Fn, .Props = comp->Props};
+				oldNode->Kind = ComponentElement{
+					.Fn = comp->Fn,
+					.Props = comp->Props,
+					.Name = comp->Name,
+				};
 			}
 		}
 
@@ -1915,8 +1937,9 @@ namespace mocca::detail
 		{
 			kids = box->Children;
 		}
-		else if (const auto* frag =
-					 std::get_if<FragmentElement>(&newElement->Node))
+		else if (
+			const auto* frag = std::get_if<FragmentElement>(&newElement->Node)
+		)
 		{
 			kids = frag->Children;
 		}
