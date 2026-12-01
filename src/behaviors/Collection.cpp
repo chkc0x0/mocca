@@ -51,7 +51,7 @@ namespace mocca::behaviors
 			return -1;
 		}
 
-		return score + static_cast<int>(text.size() * 1U);
+		return score - static_cast<int>(text.size());
 	}
 
 	Collection::Collection(

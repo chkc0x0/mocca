@@ -1,4 +1,4 @@
-#include "../TestSupport.h"
+#include "gtest/gtest.h"
 #include "behaviors/Collection.h"
 #include <string>
 #include <vector>
@@ -14,7 +14,7 @@ namespace mtest
 			{.Id = 1, .Text = "Apple", .Group = 10},
 			{.Id = 2, .Text = "Apricot", .Group = 10},
 			{.Id = 3, .Text = "Banana", .Group = 20},
-			{.Id = 4, .Text = "Blueberry", .Group = 20, .Disabled = true},
+			{.Id = 4, .Text = "Blueberry", .Disabled = true, .Group = 20},
 			{.Id = 5, .Text = "Cherry", .Group = 20},
 		});
 	}
@@ -31,7 +31,7 @@ namespace mtest
 	TEST_F(CollectionTest, LookupById)
 	{
 		auto collection = sampleCollection();
-		auto* item = collection.ItemById(3);
+		const auto* item = collection.ItemById(3);
 		ASSERT_NE(item, nullptr);
 		EXPECT_EQ(item->Text, "Banana");
 		EXPECT_EQ(collection.IndexOfId(3), 2);

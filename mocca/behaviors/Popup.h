@@ -1,0 +1,82 @@
+#pragma once
+#include "anim/Curve.h"
+#include "anim/Presets.h"
+#include "behaviors/Placement.h"
+#include "behaviors/State.h"
+#include "core/Element.h"
+#include "core/NodeRef.h"
+#include "utils/Math.h"
+#include <functional>
+#include <memory>
+#include <optional>
+
+namespace mocca
+{
+	class Surface;
+}
+
+namespace mocca::behaviors
+{
+	struct PopupOptions
+	{
+		std::optional<bool> Open;
+		bool DefaultOpen = false;
+		std::function<void(bool, ChangeDetails&)> OnOpenChange;
+
+		NodeRef* Trigger = nullptr;
+		ComponentFn Content;
+
+		bool Modal = false;
+		bool DismissOnEscape = true;
+		bool DismissOnOutsidePress = true;
+		bool DismissOnScroll = false;
+
+		PopupPlacement Placement{};
+		PopupOffset Offset{};
+		float Padding = 8.0F;
+		float MaxWidth = 0.0F;
+		float MaxHeight = 0.0F;
+		bool Flip = true;
+		bool Shift = true;
+
+		int Layer = 100;
+		NodeRef* InitialFocus = nullptr;
+		bool AutoFocus = false;
+
+		float EnterDuration = 0.15F;
+		float ExitDuration = 0.10F;
+		anim::Curve Curve = anim::presets::springs::Smooth;
+	};
+
+	class Popup
+	{
+	public:
+		Popup() = default;
+
+		[[nodiscard]] auto IsOpen() const -> bool;
+		[[nodiscard]] auto GetSurface() const -> class Surface*;
+		[[nodiscard]] auto AnchorRect() const -> Rectangle;
+		[[nodiscard]] auto Placement() const -> const PopupPlacementResult&;
+
+		void Open();
+		void Close(ChangeReason reason = ChangeReason::Programmatic);
+		void Toggle();
+		void Reposition();
+
+	private:
+		struct State;
+
+		explicit Popup(std::shared_ptr<State> state) : _state(std::move(state))
+		{
+		}
+
+		static void Apply(class Surface* surface, State& state);
+		static void CreateSurface(const std::shared_ptr<State>& state);
+
+		friend auto usePopup(PopupOptions options) -> Popup;
+
+		std::shared_ptr<State> _state;
+	};
+
+	auto usePopup(PopupOptions options) -> Popup;
+}

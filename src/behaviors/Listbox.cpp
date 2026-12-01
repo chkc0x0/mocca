@@ -626,13 +626,16 @@ namespace mocca::behaviors
 			.CurrentIndex = state->ActiveIndex,
 			.TimeoutMs = options.TypeaheadTimeoutMs,
 			.Enabled = options.TypeaheadEnabled,
-			.OnMatch = [state](std::size_t index, const TypeaheadItem&) -> void
+			.OnMatch = [raw = state.get()](
+						  std::size_t index,
+						  const TypeaheadItem&
+					  ) -> void
 			{
-				Listbox::SetActiveIndex(*state, static_cast<int>(index), false);
-				const auto* item = state->Items.ItemAt(index);
-				if (state->SelectionFollowsFocus && item != nullptr)
+				Listbox::SetActiveIndex(*raw, static_cast<int>(index), false);
+				const auto* item = raw->Items.ItemAt(index);
+				if (raw->SelectionFollowsFocus && item != nullptr)
 				{
-					Listbox::Commit(*state, item->Id);
+					Listbox::Commit(*raw, item->Id);
 				}
 			},
 		});

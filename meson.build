@@ -53,6 +53,9 @@ sources = [
 	'src/behaviors/Collection.cpp',
 	'src/behaviors/Slot.cpp',
 	'src/behaviors/Listbox.cpp',
+	'src/behaviors/Motion.cpp',
+	'src/behaviors/Placement.cpp',
+	'src/behaviors/Popup.cpp',
 
 	'src/widgets/Button.cpp',
 	'src/widgets/Hooks.cpp',
@@ -159,6 +162,8 @@ if get_option('tests')
 			'test/behaviors/CollectionTest.cpp',
 			'test/behaviors/SlotTest.cpp',
 			'test/behaviors/ListboxTest.cpp',
+			'test/behaviors/PlacementTest.cpp',
+			'test/behaviors/PopupTest.cpp',
 			'test/EventBusTest.cpp',
 			'test/EventViewTest.cpp',
 			'test/FontTest.cpp',

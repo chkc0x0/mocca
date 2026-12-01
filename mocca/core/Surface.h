@@ -38,6 +38,9 @@ namespace mocca
 		constexpr FlagType AutomaticSize = 1 << 1;
 		constexpr FlagType Modal = 1 << 2;
 		constexpr FlagType Dismissible = 1 << 3;
+		constexpr FlagType DismissOnEscape = 1 << 4;
+		constexpr FlagType DismissOnOutsidePress = 1 << 5;
+		constexpr FlagType DismissOnScroll = 1 << 6;
 	};
 
 	enum class SurfaceState : char
@@ -45,6 +48,14 @@ namespace mocca
 		Alive,
 		Zombie,
 		Dead,
+	};
+
+	enum class SurfaceCloseReason : char
+	{
+		Programmatic,
+		Escape,
+		OutsidePress,
+		Scroll,
 	};
 
 	struct SurfaceDesc
@@ -77,7 +88,7 @@ namespace mocca
 			_zOrder = AllocateZOrder();
 		}
 
-		~Surface();
+		~Surface() override;
 
 		void UpdateTree(double dt);
 		void Update(double dt);
@@ -174,6 +185,24 @@ namespace mocca
 					static_cast<int>(SurfaceFlags::Dismissible)) != 0;
 		}
 
+		[[nodiscard]] auto DismissOnEscape() const -> bool
+		{
+			return _dismissFlag(SurfaceFlags::DismissOnEscape, IsDismissible());
+		}
+
+		[[nodiscard]] auto DismissOnOutsidePress() const -> bool
+		{
+			return _dismissFlag(
+				SurfaceFlags::DismissOnOutsidePress,
+				IsDismissible()
+			);
+		}
+
+		[[nodiscard]] auto DismissOnScroll() const -> bool
+		{
+			return _dismissFlag(SurfaceFlags::DismissOnScroll, IsDismissible());
+		}
+
 		void SetFrame(Rectangle frame);
 		[[nodiscard]] auto GetFrame() const -> Rectangle
 		{
@@ -215,10 +244,22 @@ namespace mocca
 		}
 
 		void RequestClose();
+		void RequestClose(SurfaceCloseReason reason);
+		[[nodiscard]] auto GetCloseReason() const -> SurfaceCloseReason
+		{
+			return _closeReason;
+		}
+		void OnClose(std::function<void(Surface&, SurfaceCloseReason)> cb)
+		{
+			_onClose = std::move(cb);
+		}
 		void ForceDestroy()
 		{
 			_state = SurfaceState::Dead;
 		}
+
+		// gets to live indefinitely until a ReleaseClose is issued
+		static constexpr int ZombieHold = -1;
 
 		void SetZombieTimeout(int frames)
 		{
@@ -226,6 +267,14 @@ namespace mocca
 			if (_state == SurfaceState::Zombie)
 			{
 				_zombieRemaining = _zombieTimeout;
+			}
+		}
+
+		void ReleaseClose()
+		{
+			if (_state == SurfaceState::Zombie)
+			{
+				_zombieRemaining = 0;
 			}
 		}
 
@@ -350,7 +399,10 @@ namespace mocca
 
 	private:
 		static auto AllocateZOrder() -> uint64_t;
+		[[nodiscard]] auto
+		_dismissFlag(SurfaceFlags::FlagType flag, bool fallback) const -> bool;
 		[[nodiscard]] auto _orderedChildren() const -> std::vector<Surface*>;
+		void _dismissScrollLayers();
 		[[nodiscard]] auto _topmostModalChild() const -> Surface*;
 		[[nodiscard]] auto _focusChainContains(const Surface* surface) const
 			-> bool;
@@ -371,7 +423,7 @@ namespace mocca
 		auto _dispatchToTree(PointerEvent& ev) -> detail::Node*;
 		void _handleDownFocus(detail::Node* target, const PointerEvent& ev);
 		void _updateHoverForEvent(detail::Node* target, const PointerEvent& ev);
-		
+
 		static void AnnounceSubtreeDestroyed(Surface* s);
 
 		SurfaceDesc _desc;
@@ -405,6 +457,8 @@ namespace mocca
 		detail::NodeId _hoveredNode = 0;
 
 		std::function<bool(Surface&, const PointerEvent&)> _onOutsidePress;
+		std::function<void(Surface&, SurfaceCloseReason)> _onClose;
+		SurfaceCloseReason _closeReason = SurfaceCloseReason::Programmatic;
 
 		Surface* _focusSurface = nullptr;
 		Surface* _captureSurface = nullptr;

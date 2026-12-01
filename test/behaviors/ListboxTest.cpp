@@ -56,40 +56,39 @@ namespace mtest
 					out.Options.push_back(ref);
 
 					children.push_back(
-						mocca::box(
-							mocca::BoxDescriptor{
-								.A11y = item.A11y,
-								.Style =
-									{
-										mocca::styles::Width(
-											mocca::styles::px(120)
-										),
-										mocca::styles::Height(
-											mocca::styles::px(20)
-										),
-									},
-								.Events = std::move(item.Events),
-								.Ref = ref,
-								.Focus = item.Focus,
-							}
-						)
+						mocca::box({
+							.A11y = item.A11y,
+							.Style =
+								{
+									mocca::styles::Width(
+										mocca::styles::px(120)
+									),
+									mocca::styles::Height(
+										mocca::styles::px(20)
+									),
+								},
+							.Events = std::move(item.Events),
+							.Ref = ref,
+							.Focus = item.Focus,
+						})
 					);
 				}
 
-				return mocca::box(
-					mocca::BoxDescriptor{
-						.A11y = out.Listbox.ContainerA11y("fruits"),
-						.Style =
-							{
-								mocca::styles::Width(mocca::styles::px(200)),
-								mocca::styles::Height(mocca::styles::px(200)),
-							},
-						.Events = out.Listbox.Events(),
-						.Children = std::move(children),
-						.Ref = out.Container,
-						.Focus = mocca::FocusMode::Tab,
-					}
-				);
+				return mocca::box({
+					.A11y = out.Listbox.ContainerA11y("fruits"),
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(200)),
+							mocca::styles::Height(mocca::styles::px(200)),
+							mocca::styles::FlexDirection(
+								mocca::styles::FlexDirections::Column
+							),
+						},
+					.Events = out.Listbox.Events(),
+					.Children = std::move(children),
+					.Ref = out.Container,
+					.Focus = mocca::FocusMode::Tab,
+				});
 			}
 		);
 	}

@@ -17,7 +17,8 @@ namespace mtest
 			<< "surface should be closed";
 
 		Tick();
-		EXPECT_EQ(Watch.Count(), 1) << "the parent must announce its dead child";
+		EXPECT_EQ(Watch.Count(), 1)
+			<< "the parent must announce its dead child";
 		(void)parent;
 	}
 
@@ -67,8 +68,28 @@ namespace mtest
 		child->ForceDestroy();
 
 		Tick();
-		EXPECT_EQ(Watch.Count(), 1)
-			<< "ForceDestroy must not wait";
+		EXPECT_EQ(Watch.Count(), 1) << "ForceDestroy must not wait";
+		(void)parent;
+	}
+
+	TEST_F(LifecycleTest, SurfaceZombieHoldUntilReleased)
+	{
+		auto [parent, child] = makeParentChildTree(*this);
+		Watch.Watch(child);
+
+		child->SetZombieTimeout(mocca::Surface::ZombieHold);
+		child->RequestClose();
+		ASSERT_EQ(child->GetState(), mocca::SurfaceState::Zombie);
+
+		Tick(10);
+		EXPECT_EQ(child->GetState(), mocca::SurfaceState::Zombie);
+		EXPECT_EQ(Watch.Count(), 0);
+
+		child->ReleaseClose();
+		Tick();
+		EXPECT_EQ(child->GetState(), mocca::SurfaceState::Dead);
+		Tick();
+		EXPECT_EQ(Watch.Count(), 1);
 		(void)parent;
 	}
 }

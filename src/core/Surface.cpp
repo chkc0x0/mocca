@@ -158,6 +158,20 @@ namespace mocca
 		return ++counter;
 	}
 
+	auto Surface::_dismissFlag(SurfaceFlags::FlagType flag, bool fallback) const
+		-> bool
+	{
+		constexpr auto Mask = SurfaceFlags::DismissOnEscape |
+							  SurfaceFlags::DismissOnOutsidePress |
+							  SurfaceFlags::DismissOnScroll;
+		if ((_desc.Flags & Mask) == 0)
+		{
+			return fallback;
+		}
+
+		return (_desc.Flags & flag) != 0;
+	}
+
 	auto Surface::_orderedChildren() const -> std::vector<Surface*>
 	{
 		std::vector<Surface*> ordered;
@@ -215,7 +229,7 @@ namespace mocca
 			{
 				return nested;
 			}
-			if (child->IsDismissible())
+			if (child->DismissOnEscape())
 			{
 				return child;
 			}
@@ -238,6 +252,25 @@ namespace mocca
 		}
 
 		return nullptr;
+	}
+
+	void Surface::_dismissScrollLayers()
+	{
+		for (auto& child : _children)
+		{
+			if (child->GetState() != SurfaceState::Alive)
+			{
+				continue;
+			}
+
+			if (child->DismissOnScroll() && !child->IsModal())
+			{
+				child->RequestClose(SurfaceCloseReason::Scroll);
+				continue;
+			}
+
+			child->_dismissScrollLayers();
+		}
 	}
 
 	auto Surface::_focusChainContains(const Surface* surface) const -> bool
@@ -632,6 +665,24 @@ namespace mocca
 				return true;
 			}
 		);
+
+		for (auto& c : _children)
+		{
+			if (c->GetState() != SurfaceState::Zombie)
+			{
+				continue;
+			}
+
+			if (_focusSurface == c.get())
+			{
+				_setFocusSurface(nullptr);
+			}
+
+			if (_captureSurface == c.get())
+			{
+				_captureSurface = nullptr;
+			}
+		}
 
 		if (auto* modal = _topmostModalChild();
 			modal != nullptr && !_focusChainContains(modal))
@@ -1068,27 +1119,28 @@ namespace mocca
 		}
 		return std::nullopt;
 	}
-	
+
 	void Surface::RoutePointer(PointerEvent ev)
 	{
 		mc_profileFunction();
-	
+
 		if (ev.EventType == PointerEvent::Type::Down)
 		{
 			SetInputSource(InputSource::Pointer);
 		}
-	
+
 		if (ev.EventType == PointerEvent::Type::Leave)
 		{
 			_handleLeave(ev);
 			return;
 		}
-	
-		if (_tryRouteToCapture(ev) || _tryRouteToModal(ev) || _tryRouteToChild(ev))
+
+		if (_tryRouteToCapture(ev) || _tryRouteToModal(ev) ||
+			_tryRouteToChild(ev))
 		{
 			return;
 		}
-	
+
 		if (ev.EventType == PointerEvent::Type::Down)
 		{
 			if (NotifyOutsidePress(ev))
@@ -1097,18 +1149,19 @@ namespace mocca
 			}
 			_setFocusSurface(nullptr);
 		}
-	
+
 		if (ev.EventType == PointerEvent::Type::Scroll)
 		{
+			_dismissScrollLayers();
 			_handleScroll(ev);
 			return;
 		}
-	
+
 		auto* target = _dispatchToTree(ev);
 		_handleDownFocus(target, ev);
 		_updateHoverForEvent(target, ev);
 	}
-	
+
 	void Surface::_handleLeave(PointerEvent ev)
 	{
 		for (auto& c : _children)
@@ -1118,36 +1171,36 @@ namespace mocca
 				c->RoutePointer(ev);
 			}
 		}
-	
+
 		UpdateHover(nullptr, ev);
 	}
-	
+
 	auto Surface::_tryRouteToCapture(PointerEvent& ev) -> bool
 	{
 		if (_captureSurface == nullptr)
 		{
 			return false;
 		}
-	
+
 		if (_captureSurface->GetState() != SurfaceState::Alive)
 		{
 			_captureSurface = nullptr;
 			return false;
 		}
-	
+
 		ev.X -= _captureSurface->_desc.X;
 		ev.Y -= _captureSurface->_desc.Y;
-	
+
 		_captureSurface->RoutePointer(ev);
-	
+
 		if (!_captureSurface->IsCapturing())
 		{
 			_captureSurface = nullptr;
 		}
-	
+
 		return true;
 	}
-	
+
 	auto Surface::_tryRouteToModal(PointerEvent& ev) -> bool
 	{
 		auto* modal = _topmostModalChild();
@@ -1156,23 +1209,28 @@ namespace mocca
 			return false;
 		}
 
-		Rectangle rect{.X=_desc.X, .Y=_desc.Y, .Width=_desc.Width, .Height=_desc.Height};
-		if (rect.Contains({.X=ev.X, .Y=ev.Y}))
+		Rectangle rect{
+			.X = modal->_desc.X,
+			.Y = modal->_desc.Y,
+			.Width = modal->_desc.Width,
+			.Height = modal->_desc.Height,
+		};
+		if (rect.Contains({.X = ev.X, .Y = ev.Y}))
 		{
 			ev.X -= modal->_desc.X;
 			ev.Y -= modal->_desc.Y;
 			modal->RoutePointer(ev);
 			_captureSurface = modal->IsCapturing() ? modal : nullptr;
 		}
-	
+
 		if (ev.EventType == PointerEvent::Type::Down)
 		{
 			_setFocusSurface(modal);
 		}
-	
+
 		return true;
 	}
-	
+
 	auto Surface::_tryRouteToChild(PointerEvent& ev) -> bool
 	{
 		auto ordered = _orderedChildren();
@@ -1182,35 +1240,40 @@ namespace mocca
 			{
 				continue;
 			}
-	
-			Rectangle rect{.X=_desc.X, .Y=_desc.Y, .Width=_desc.Width, .Height=_desc.Height};
-			if (!rect.Contains({.X=ev.X, .Y=ev.Y}))
+
+			Rectangle rect{
+				.X = c->_desc.X,
+				.Y = c->_desc.Y,
+				.Width = c->_desc.Width,
+				.Height = c->_desc.Height,
+			};
+			if (!rect.Contains({.X = ev.X, .Y = ev.Y}))
 			{
 				continue;
 			}
-	
+
 			if (ev.EventType == PointerEvent::Type::Down)
 			{
 				NotifyOutsidePress(ev, c);
 			}
-	
+
 			ev.X -= c->_desc.X;
 			ev.Y -= c->_desc.Y;
-	
+
 			c->RoutePointer(ev);
 			_captureSurface = c->IsCapturing() ? c : nullptr;
-	
+
 			if (ev.EventType == PointerEvent::Type::Down)
 			{
 				_setFocusSurface(c);
 			}
-	
+
 			return true;
 		}
-	
+
 		return false;
 	}
-	
+
 	void Surface::_handleScroll(const PointerEvent& ev)
 	{
 		auto* scrollTarget = detail::Node::HitTest(_root.get(), ev.X, ev.Y);
@@ -1218,35 +1281,37 @@ namespace mocca
 		{
 			return;
 		}
-	
+
 		auto* scrollable = detail::findScrollableAncestor(scrollTarget);
 		if (scrollable == nullptr)
 		{
 			return;
 		}
-	
+
 		mc_profileScope("RouterPointer.Scroll");
 		scrollable->ScrollOffset.X += ev.ScrollX * mc_scrollStep;
 		scrollable->ScrollOffset.Y -= ev.ScrollY * mc_scrollStep;
-	
+
 		float cw = YGNodeLayoutGetWidth(scrollable->YogaNode);
 		float ch = YGNodeLayoutGetHeight(scrollable->YogaNode);
-	
+
 		float cmaxX = 0.0F;
 		float cmaxY = 0.0F;
 		detail::contentExtent(scrollable, cmaxX, cmaxY);
-	
+
 		float maxSx = std::max<float>(0.0F, cmaxX - (scrollable->GetX() + cw));
 		float maxSy = std::max<float>(0.0F, cmaxY - (scrollable->GetY() + ch));
-	
-		scrollable->ScrollOffset.X = std::clamp(scrollable->ScrollOffset.X, 0.0F, maxSx);
-		scrollable->ScrollOffset.Y = std::clamp(scrollable->ScrollOffset.Y, 0.0F, maxSy);
-	
+
+		scrollable->ScrollOffset.X =
+			std::clamp(scrollable->ScrollOffset.X, 0.0F, maxSx);
+		scrollable->ScrollOffset.Y =
+			std::clamp(scrollable->ScrollOffset.Y, 0.0F, maxSy);
+
 		// TODO: if we add scroll dependent stuff, mark it dirty
 		RequestRepaint();
 		MarkA11yDirty();
 	}
-	
+
 	auto Surface::_dispatchToTree(PointerEvent& ev) -> detail::Node*
 	{
 		return detail::dispatchPointerEvent(
@@ -1259,7 +1324,7 @@ namespace mocca
 				{
 					return;
 				}
-	
+
 				if (auto mapped = toNodeEventType(e.EventType))
 				{
 					n->Events->Call(*mapped, e);
@@ -1267,14 +1332,14 @@ namespace mocca
 			}
 		);
 	}
-	
+
 	void Surface::_handleDownFocus(detail::Node* target, const PointerEvent& ev)
 	{
 		if (ev.EventType != PointerEvent::Type::Down || ev.PreventDefault)
 		{
 			return;
 		}
-	
+
 		if (auto* focusTarget = NearestFocusable(target))
 		{
 			FocusNode(focusTarget->Id, FocusReason::Pointer);
@@ -1284,8 +1349,9 @@ namespace mocca
 			ClearFocus(FocusReason::Pointer);
 		}
 	}
-	
-	void Surface::_updateHoverForEvent(detail::Node* target, const PointerEvent& ev)
+
+	void
+	Surface::_updateHoverForEvent(detail::Node* target, const PointerEvent& ev)
 	{
 		bool updatesHover = ev.EventType == PointerEvent::Type::Move ||
 							ev.EventType == PointerEvent::Type::Down ||
@@ -1294,7 +1360,7 @@ namespace mocca
 		{
 			return;
 		}
-	
+
 		UpdateHover(_capturedNode == 0 ? target : nullptr, ev);
 	}
 
@@ -1309,7 +1375,7 @@ namespace mocca
 		{
 			if (auto* dismissible = FindTopmostDismissible())
 			{
-				dismissible->RequestClose();
+				dismissible->RequestClose(SurfaceCloseReason::Escape);
 				ev.PreventDefault = true;
 				return;
 			}
@@ -1471,10 +1537,10 @@ namespace mocca
 				consumed = true;
 			}
 
-			if (c->IsDismissible() && !c->IsModal() &&
+			if (c->DismissOnOutsidePress() && !c->IsModal() &&
 				c->GetState() == SurfaceState::Alive)
 			{
-				c->RequestClose();
+				c->RequestClose(SurfaceCloseReason::OutsidePress);
 				consumed = true;
 			}
 		}
@@ -1745,7 +1811,7 @@ namespace mocca
 				return;
 			}
 
-			surface->_focusSurface = next;
+			surface->_setFocusSurface(next);
 			surface = next;
 		}
 
@@ -2095,9 +2161,21 @@ namespace mocca
 
 	void Surface::RequestClose()
 	{
+		RequestClose(SurfaceCloseReason::Programmatic);
+	}
+
+	void Surface::RequestClose(SurfaceCloseReason reason)
+	{
 		if (_state != SurfaceState::Alive)
 		{
 			return;
+		}
+
+		_closeReason = reason;
+
+		if (_onClose)
+		{
+			_onClose(*this, reason);
 		}
 
 		if (Application::main != nullptr && !Application::main->EmitEvent(
@@ -2113,7 +2191,7 @@ namespace mocca
 
 		for (auto& c : _children)
 		{
-			c->RequestClose();
+			c->RequestClose(reason);
 		}
 	}
 
