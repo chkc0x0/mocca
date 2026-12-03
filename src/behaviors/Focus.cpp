@@ -104,7 +104,8 @@ namespace mocca::behaviors
 		return -1;
 	}
 
-	auto RovingFocus::FocusIndex(State& state, int index) -> bool
+	auto RovingFocus::FocusIndex(State& state, int index, FocusReason reason)
+		-> bool
 	{
 		if (index < 0 || std::cmp_greater_equal(index ,state.Items.size()))
 		{
@@ -127,11 +128,11 @@ namespace mocca::behaviors
 
 		if (state.Surface != nullptr)
 		{
-			state.Surface->FocusNode(id, FocusReason::Keyboard);
+			state.Surface->FocusNode(id, reason);
 		}
 		else
 		{
-			item.Ref->Focus();
+			item.Ref->Focus(reason);
 		}
 
 		if (state.OnFocusChange)
@@ -151,7 +152,7 @@ namespace mocca::behaviors
 			return false;
 		}
 
-		return FocusIndex(state, next);
+		return FocusIndex(state, next, FocusReason::Keyboard);
 	}
 
 	auto RovingFocus::Edge(State& state, bool last) -> bool
@@ -162,7 +163,7 @@ namespace mocca::behaviors
 			int index = last ? count - 1 - step : step;
 			if (!state.Items[static_cast<std::size_t>(index)].Disabled)
 			{
-				return FocusIndex(state, index);
+				return FocusIndex(state, index, FocusReason::Keyboard);
 			}
 		}
 
@@ -198,7 +199,7 @@ namespace mocca::behaviors
 			return false;
 		}
 
-		return FocusIndex(state, current);
+		return FocusIndex(state, current, FocusReason::Keyboard);
 	}
 
 	void RovingFocus::Key(State& state, KeyEvent& event)
@@ -327,27 +328,48 @@ namespace mocca::behaviors
 		return result;
 	}
 
-	void RovingFocus::FocusFirst()
+	void RovingFocus::FocusFirst(FocusReason reason)
 	{
-		if (_state != nullptr)
+		if (_state == nullptr)
 		{
-			Edge(*_state, false);
+			return;
+		}
+
+		auto count = static_cast<int>(_state->Items.size());
+		for (int step = 0; step < count; ++step)
+		{
+			if (!_state->Items[static_cast<std::size_t>(step)].Disabled)
+			{
+				FocusIndex(*_state, step, reason);
+				return;
+			}
 		}
 	}
 
-	void RovingFocus::FocusLast()
+	void RovingFocus::FocusLast(FocusReason reason)
 	{
-		if (_state != nullptr)
+		if (_state == nullptr)
 		{
-			Edge(*_state, true);
+			return;
+		}
+
+		auto count = static_cast<int>(_state->Items.size());
+		for (int step = 0; step < count; ++step)
+		{
+			int index = count - 1 - step;
+			if (!_state->Items[static_cast<std::size_t>(index)].Disabled)
+			{
+				FocusIndex(*_state, index, reason);
+				return;
+			}
 		}
 	}
 
-	void RovingFocus::FocusIndex(std::size_t index)
+	void RovingFocus::FocusIndex(std::size_t index, FocusReason reason)
 	{
 		if (_state != nullptr)
 		{
-			FocusIndex(*_state, static_cast<int>(index));
+			FocusIndex(*_state, static_cast<int>(index), reason);
 		}
 	}
 
@@ -632,17 +654,21 @@ namespace mocca::behaviors
 		bool backward = event.Mods.Shift;
 		auto focused = state.Surface->GetFocusedNode();
 
+		bool moved = false;
 		if (Contains(state, focused))
 		{
-			state.Surface->FocusNextWithin(root, backward, true);
+			moved = state.Surface->FocusNextWithin(root, backward, true);
 		}
 		else
 		{
-			state.Surface->FocusEdgeWithin(root, backward);
+			moved = state.Surface->FocusEdgeWithin(root, backward);
 		}
 
-		event.PreventDefault = true;
-		event.StopPropagation = true;
+		if (moved)
+		{
+			event.PreventDefault = true;
+			event.StopPropagation = true;
+		}
 	}
 
 	auto FocusScope::Events() const -> EventView

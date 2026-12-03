@@ -172,39 +172,7 @@ namespace mocca::behaviors
 						}
 
 						focused.Current = true;
-
-						auto* owner = surface->GetParent();
-						auto routeFocus =
-							[surface, owner](mocca::detail::NodeId id) -> void
-						{
-							if (id == 0)
-							{
-								return;
-							}
-
-							if (owner != nullptr)
-							{
-								owner->FocusNodeAnywhere(
-									id,
-									FocusReason::Keyboard
-								);
-							}
-							else
-							{
-								surface->FocusNode(id, FocusReason::Keyboard);
-							}
-						};
-
-						if (state->InitialFocus != nullptr &&
-							state->InitialFocus->Valid())
-						{
-							routeFocus(state->InitialFocus->Id());
-						}
-						else
-						{
-							surface->FocusNext(false);
-							routeFocus(surface->GetFocusedNode());
-						}
+						Popup::FocusContent(*state);
 					}
 				);
 
@@ -313,11 +281,22 @@ namespace mocca::behaviors
 		state->SurfaceRef = surface;
 
 		surface->OnClose(
-			[state](Surface& closing, SurfaceCloseReason reason) -> void
+			[state](Surface& closing, SurfaceCloseReason reason) -> bool
 			{
 				if (state->SurfaceRef == nullptr)
 				{
-					return;
+					return true;
+				}
+
+				if (state->Open.has_value() && state->Open->Value())
+				{
+					ChangeDetails details{.Reason = reasonToChange(reason)};
+					state->Open->Set(false, details);
+
+					if (details.Canceled)
+					{
+						return false;
+					}
 				}
 
 				if (state->ExitDuration > 0.0F)
@@ -325,13 +304,47 @@ namespace mocca::behaviors
 					closing.SetZombieTimeout(Surface::ZombieHold);
 				}
 
-				if (state->Open.has_value() && state->Open->Value())
-				{
-					ChangeDetails details{.Reason = reasonToChange(reason)};
-					state->Open->Set(false, details);
-				}
+				return true;
 			}
 		);
+	}
+
+	void Popup::FocusContent(State& state)
+	{
+		auto* surface = state.SurfaceRef;
+		if (surface == nullptr || !state.AutoFocus ||
+			surface->GetState() != SurfaceState::Alive)
+		{
+			return;
+		}
+
+		auto* owner = surface->GetParent();
+		auto routeFocus = [surface, owner](mocca::detail::NodeId id) -> void
+		{
+			if (id == 0)
+			{
+				return;
+			}
+
+			if (owner != nullptr)
+			{
+				owner->FocusNodeAnywhere(id, FocusReason::Keyboard);
+			}
+			else
+			{
+				surface->FocusNode(id, FocusReason::Keyboard);
+			}
+		};
+
+		if (state.InitialFocus != nullptr && state.InitialFocus->Valid())
+		{
+			routeFocus(state.InitialFocus->Id());
+		}
+		else
+		{
+			surface->FocusNext(false);
+			routeFocus(surface->GetFocusedNode());
+		}
 	}
 
 	void Popup::Open()
@@ -428,10 +441,58 @@ namespace mocca::behaviors
 		bool present = presence.IsPresent();
 
 		mocca::useEffect(
+			[state, present]() -> mocca::CleanupFn
+			{
+				Surface* created = nullptr;
+				if (present && state->SurfaceRef == nullptr)
+				{
+					Popup::CreateSurface(state);
+					created = state->SurfaceRef;
+				}
+
+				return [state, created]() -> void
+				{
+					if (created == nullptr || state->SurfaceRef != created)
+					{
+						return;
+					}
+
+					state->SurfaceRef = nullptr;
+
+					if (created->GetState() == SurfaceState::Zombie)
+					{
+						created->ReleaseClose();
+					}
+					else if (created->GetState() == SurfaceState::Alive)
+					{
+						created->RequestClose();
+					}
+				};
+			},
+			mocca::deps(present)
+		);
+
+		mocca::useEffect(
 			[state, open]() -> void
 			{
-				if (!open && state->SurfaceRef != nullptr &&
-					state->ExitDuration > 0.0F)
+				if (open)
+				{
+					if (state->SurfaceRef != nullptr &&
+						state->SurfaceRef->GetState() == SurfaceState::Zombie)
+					{
+						state->SurfaceRef->Revive();
+						Popup::FocusContent(*state);
+					}
+
+					if (state->SurfaceRef != nullptr)
+					{
+						state->SurfaceRef->MarkDirty();
+					}
+
+					return;
+				}
+
+				if (state->SurfaceRef != nullptr && state->ExitDuration > 0.0F)
 				{
 					state->SurfaceRef->SetZombieTimeout(Surface::ZombieHold);
 					state->SurfaceRef->RequestClose();
@@ -440,44 +501,17 @@ namespace mocca::behaviors
 			mocca::deps(open)
 		);
 
-		mocca::useEffect(
-			[state, present]() -> mocca::CleanupFn
-			{
-				if (present && state->SurfaceRef == nullptr)
-				{
-					Popup::CreateSurface(state);
-				}
-
-				return [state]() -> void
-				{
-					if (state->SurfaceRef == nullptr)
-					{
-						return;
-					}
-
-					if (state->SurfaceRef->GetState() == SurfaceState::Zombie)
-					{
-						state->SurfaceRef->ReleaseClose();
-					}
-					else
-					{
-						state->SurfaceRef->RequestClose();
-					}
-					state->SurfaceRef = nullptr;
-				};
-			},
-			mocca::deps(present)
-		);
-
 		mocca::useLayoutEffect(
 			[state]() -> void
 			{
-				if (state->SurfaceRef != nullptr)
+				if (state->SurfaceRef == nullptr)
 				{
-					state->SurfaceRef->MarkDirty();
+					return;
 				}
-			},
-			mocca::deps(state->Progress)
+
+				state->SurfaceRef->MarkRootComponentDirty();
+				state->SurfaceRef->RequestRepaint();
+			}
 		);
 
 		return popup;

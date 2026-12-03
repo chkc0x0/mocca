@@ -348,12 +348,11 @@ namespace mtest
 
 				return mocca::box(
 					mocca::BoxDescriptor{
-						.Children =
-							{
-								itemElement(first),
-								itemElement(second),
-								itemElement(third),
-							},
+						.Children = {
+							itemElement(first),
+							itemElement(second),
+							itemElement(third),
+						},
 					}
 				);
 			}
@@ -537,5 +536,50 @@ namespace mtest
 		Tick();
 
 		EXPECT_EQ(s->GetFocusedNode(), h.First->Id());
+	}
+
+	TEST_F(FocusBehaviorTest, ParentNodeNotFocusedWhileChildSurfaceHasFocus)
+	{
+		mocca::NodeRef* outside = nullptr;
+		mocca::NodeRef* inside = nullptr;
+
+		auto* parent = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "focus-parent"},
+			[&]() -> mocca::Element
+			{
+				outside = mocca::useNode();
+				return itemElement(outside);
+			}
+		);
+
+		(void)AddChildSurface(
+			parent,
+			{.Width = 100, .Height = 100, .Title = "focus-child"},
+			[&]() -> mocca::Element
+			{
+				inside = mocca::useNode();
+				return itemElement(inside);
+			}
+		);
+		Tick();
+
+		parent
+			->FocusNode(outside->Id(), mocca::FocusReason::Programmatic, true);
+		Tick();
+		EXPECT_TRUE(outside->IsFocused());
+
+		parent->FocusNodeAnywhere(
+			inside->Id(),
+			mocca::FocusReason::Keyboard,
+			true
+		);
+		Tick(2);
+
+		EXPECT_TRUE(inside->IsFocused());
+		EXPECT_FALSE(outside->IsFocused());
+
+		typeText(*parent, "a");
+		Tick();
+		EXPECT_FALSE(outside->IsFocusVisible());
 	}
 }

@@ -52,7 +52,15 @@ namespace mocca::behaviors
 		state->Progress = value;
 
 		constexpr float Epsilon = 0.001F;
-		state->Present = options.Present || std::abs(value) > Epsilon;
+
+		if (options.Present)
+		{
+			state->Present = true;
+		}
+		else if (state->Present && value <= Epsilon)
+		{
+			state->Present = false;
+		}
 
 		return Presence{state};
 	}

@@ -34,7 +34,7 @@ namespace mocca
 		void ScrollIntoView();
 		void ScrollRectIntoView(Rectangle target);
 
-		void Focus();
+		void Focus(FocusReason reason = FocusReason::Programmatic);
 		void Blur();
 		[[nodiscard]] auto IsFocused() const -> bool;
 		[[nodiscard]] auto IsFocusVisible() const -> bool;

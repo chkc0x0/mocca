@@ -98,11 +98,11 @@ namespace mocca
 		};
 	}
 
-	void NodeRef::Focus()
+	void NodeRef::Focus(FocusReason reason)
 	{
 		if (_surface != nullptr)
 		{
-			_surface->FocusNode(_id, FocusReason::Programmatic);
+			_surface->FocusNode(_id, reason);
 		}
 	}
 
@@ -121,7 +121,7 @@ namespace mocca
 			return false;
 		}
 
-		auto focusedId = _surface->GetFocusedNode();
+		auto focusedId = _surface->GetEffectiveFocus();
 		if (focusedId == 0)
 		{
 			return false;

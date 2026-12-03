@@ -108,13 +108,15 @@ namespace mocca::behaviors
 		template <class T> struct ControllableSetter
 		{
 			StateSetter<T> Internal;
-			T Current;
+
+			std::function<bool(const T&)> IsCurrent;
+			std::function<const T&()> ReadCurrent;
 			bool Controlled = false;
 			std::function<void(const T&, ChangeDetails&)> OnChange;
 
 			auto Set(T next, ChangeDetails& details) const -> bool
 			{
-				if (changeEquals(Current, next))
+				if (IsCurrent && IsCurrent(next))
 				{
 					return false;
 				}
@@ -182,7 +184,7 @@ namespace mocca::behaviors
 		auto Update(const std::function<T(const T&)>& updater) const -> bool
 		{
 			ChangeDetails details{};
-			return _setter.Set(updater(_value), details);
+			return Update(updater, details);
 		}
 
 		auto Update(
@@ -190,7 +192,8 @@ namespace mocca::behaviors
 			ChangeDetails& details
 		) const -> bool
 		{
-			return _setter.Set(updater(_value), details);
+			T next = updater(_setter.ReadCurrent());
+			return _setter.Set(std::move(next), details);
 		}
 
 	private:
@@ -218,12 +221,30 @@ namespace mocca::behaviors
 
 		const T& current = controlled ? *opts.Value : state;
 
+		std::function<bool(const T&)> isCurrent;
+		std::function<const T&()> readCurrent;
+		if (controlled)
+		{
+			readCurrent = [snapshot = current]() -> const T&
+			{ return snapshot; };
+			isCurrent = [readCurrent](const T& next) -> bool
+			{ return changeEquals(readCurrent(), next); };
+		}
+		else
+		{
+			readCurrent = [setState]() -> const T&
+			{ return setState.Current(); };
+			isCurrent = [readCurrent](const T& next) -> bool
+			{ return changeEquals(readCurrent(), next); };
+		}
+
 		return ControllableState<T>{
 			current,
 			controlled,
 			detail::ControllableSetter<T>{
 				.Internal = setState,
-				.Current = current,
+				.IsCurrent = std::move(isCurrent),
+				.ReadCurrent = std::move(readCurrent),
 				.Controlled = controlled,
 				.OnChange = std::move(opts.OnChange),
 			},

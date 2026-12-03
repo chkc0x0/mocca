@@ -41,7 +41,8 @@ namespace mocca
 		constexpr FlagType DismissOnEscape = 1 << 4;
 		constexpr FlagType DismissOnOutsidePress = 1 << 5;
 		constexpr FlagType DismissOnScroll = 1 << 6;
-		constexpr FlagType NoResize = 1 << 7; // for external windows, pretty obvious
+		constexpr FlagType NoResize =
+			1 << 7; // for external windows, pretty obvious
 	};
 
 	enum class SurfaceState : char
@@ -117,6 +118,11 @@ namespace mocca
 			{
 				_dirtyComponents.push_back(id);
 			}
+		}
+
+		void MarkRootComponentDirty()
+		{
+			MarkComponentDirty(_rootId);
 		}
 
 		void MarkAnimating()
@@ -250,7 +256,8 @@ namespace mocca
 		{
 			return _closeReason;
 		}
-		void OnClose(std::function<void(Surface&, SurfaceCloseReason)> cb)
+
+		void OnClose(std::function<bool(Surface&, SurfaceCloseReason)> cb)
 		{
 			_onClose = std::move(cb);
 		}
@@ -277,6 +284,20 @@ namespace mocca
 			{
 				_zombieRemaining = 0;
 			}
+		}
+
+		void Revive()
+		{
+			if (_state != SurfaceState::Zombie)
+			{
+				return;
+			}
+
+			_state = SurfaceState::Alive;
+			_zombieRemaining = 0;
+			_zombieTimeout = 0;
+			MarkDirty();
+			RequestRepaint();
 		}
 
 		[[nodiscard]] auto IsDirty() const -> bool
@@ -458,7 +479,7 @@ namespace mocca
 		detail::NodeId _hoveredNode = 0;
 
 		std::function<bool(Surface&, const PointerEvent&)> _onOutsidePress;
-		std::function<void(Surface&, SurfaceCloseReason)> _onClose;
+		std::function<bool(Surface&, SurfaceCloseReason)> _onClose;
 		SurfaceCloseReason _closeReason = SurfaceCloseReason::Programmatic;
 
 		Surface* _focusSurface = nullptr;

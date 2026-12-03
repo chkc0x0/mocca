@@ -25,6 +25,7 @@ namespace mocca::behaviors
 		SlotRegistry Slots;
 		SlotId OptionSlot{};
 		std::function<void(int, const CollectionItem*)> OnActiveChange;
+		std::function<void(std::uint64_t, ChangeDetails&)> OnCommit;
 	};
 
 	auto firstEnabled(const ::mocca::behaviors::Collection& items) -> int
@@ -245,7 +246,8 @@ namespace mocca::behaviors
 		return moved == 0 ? -1 : current;
 	}
 
-	void Listbox::Commit(State& state, std::uint64_t itemId)
+	void
+	Listbox::Commit(State& state, std::uint64_t itemId, ChangeSource source)
 	{
 		if (!state.Selection.has_value() || itemId == 0)
 		{
@@ -254,9 +256,19 @@ namespace mocca::behaviors
 
 		ChangeDetails details{
 			.Reason = ChangeReason::Select,
-			.Source = ChangeSource::Keyboard,
+			.Source = source,
 		};
 		state.Selection->Set(itemId, details);
+
+		if (details.Canceled)
+		{
+			return;
+		}
+
+		if (state.OnCommit)
+		{
+			state.OnCommit(itemId, details);
+		}
 	}
 
 	auto Listbox::Step(State& state, int delta) -> bool
@@ -288,7 +300,9 @@ namespace mocca::behaviors
 
 		if (state.SelectionFollowsFocus)
 		{
-			const auto* item = state.Items.ItemAt(static_cast<std::size_t>(index));
+			const auto* item = state.Items.ItemAt(
+				static_cast<std::size_t>(index)
+			);
 			if (item != nullptr)
 			{
 				Commit(state, item->Id);
@@ -482,9 +496,9 @@ namespace mocca::behaviors
 		out.Events.Add(
 			mocca::on(
 				mocca::events::PointerDown,
-				[state, itemId, disabled](PointerEvent&) -> void
+				[state, itemId, disabled](PointerEvent& ev) -> void
 				{
-					if (disabled)
+					if (disabled || ev.Button != 0)
 					{
 						return;
 					}
@@ -494,7 +508,7 @@ namespace mocca::behaviors
 					{
 						SetActiveIndex(*state, idx, false);
 					}
-					Commit(*state, itemId);
+					Commit(*state, itemId, ChangeSource::Pointer);
 				}
 			)
 		);
@@ -592,15 +606,29 @@ namespace mocca::behaviors
 		state->PageSize = options.PageSize;
 		state->Orientation = options.Orientation;
 		state->OnActiveChange = std::move(options.OnActiveChange);
+		state->OnCommit = std::move(options.OnCommit);
 
 		state->Items = std::move(options.Items);
 		state->Slots.Clear();
+
+		for (const auto& item : state->Items.Items())
+		{
+			if (item.Id == 0)
+			{
+				mc_warning(
+					"listbox: item '{}' uses id 0, which is reserved to mean "
+					"\"no selection\" and can never be selected",
+					item.Text
+				);
+				break;
+			}
+		}
 
 		auto [activeIndex, setActiveIndex] = mocca::useState(-1);
 		state->SetActiveIndex = setActiveIndex;
 		state->ActiveIndex = activeIndex;
 		if (state->ActiveIndex < -1 ||
-			std::cmp_greater_equal(state->ActiveIndex ,state->Items.Count()))
+			std::cmp_greater_equal(state->ActiveIndex, state->Items.Count()))
 		{
 			state->ActiveIndex = -1;
 		}
@@ -627,15 +655,15 @@ namespace mocca::behaviors
 			.TimeoutMs = options.TypeaheadTimeoutMs,
 			.Enabled = options.TypeaheadEnabled,
 			.OnMatch = [raw = state.get()](
-						  std::size_t index,
-						  const TypeaheadItem&
-					  ) -> void
+						   std::size_t index,
+						   const TypeaheadItem&
+					   ) -> void
 			{
 				Listbox::SetActiveIndex(*raw, static_cast<int>(index), false);
 				const auto* item = raw->Items.ItemAt(index);
 				if (raw->SelectionFollowsFocus && item != nullptr)
 				{
-					Listbox::Commit(*raw, item->Id);
+					Listbox::Commit(*raw, item->Id, ChangeSource::Text);
 				}
 			},
 		});

@@ -82,6 +82,11 @@ namespace mocca
 			T& current = _store->Get<T>(_id, _hook);
 			_store->Set<T>(_id, _hook, fn(current));
 		}
+
+		[[nodiscard]] auto Current() const -> const T&
+		{
+			return _store->Get<T>(_id, _hook);
+		}
 	};
 
 	template <typename T, typename U> struct StateDispatch

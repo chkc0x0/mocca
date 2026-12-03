@@ -73,6 +73,7 @@ namespace mocca::behaviors
 
 		static void Apply(class Surface* surface, State& state);
 		static void CreateSurface(const std::shared_ptr<State>& state);
+		static void FocusContent(State& state);
 
 		friend auto usePopup(PopupOptions options) -> Popup;
 

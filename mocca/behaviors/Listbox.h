@@ -18,6 +18,7 @@ namespace mocca::behaviors
 		std::optional<std::uint64_t> Value;
 		std::uint64_t DefaultValue = 0;
 		std::function<void(std::uint64_t, ChangeDetails&)> OnChange;
+		std::function<void(std::uint64_t, ChangeDetails&)> OnCommit;
 
 		Collection Items;
 		styles::Orientation Orientation = styles::Orientation::Vertical;
@@ -72,7 +73,8 @@ namespace mocca::behaviors
 	private:
 		struct State;
 
-		explicit Listbox(std::shared_ptr<State> state) : _state(std::move(state))
+		explicit Listbox(std::shared_ptr<State> state)
+			: _state(std::move(state))
 		{
 		}
 
@@ -82,7 +84,11 @@ namespace mocca::behaviors
 			-> int;
 		static auto Edge(const State& state, bool last) -> int;
 		static auto Page(const State& state, int count) -> int;
-		static void Commit(State& state, std::uint64_t itemId);
+		static void Commit(
+			State& state,
+			std::uint64_t itemId,
+			ChangeSource source = ChangeSource::Keyboard
+		);
 		static void Key(State& state, KeyEvent& event);
 		static auto Step(State& state, int delta) -> bool;
 

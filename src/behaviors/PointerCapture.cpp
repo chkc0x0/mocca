@@ -91,6 +91,11 @@ namespace mocca::behaviors
 
 		if (event.EventType == PointerEvent::Type::Up)
 		{
+			if (event.Button != 0)
+			{
+				return false;
+			}
+
 			_state.Current = {.X = event.X, .Y = event.Y};
 			_end(surface, node, false, event, handlers);
 			return true;

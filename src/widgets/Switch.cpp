@@ -63,6 +63,8 @@ namespace mocca::widgets
 							   : a11y({
 									 .Role = aria::Role::Switch,
 									 .Disabled = props.Disabled,
+									 .Toggled = value ? aria::Toggled::True
+													  : aria::Toggled::False,
 								 }),
 			.Style = style + props.Style,
 			.Events = std::move(press.Events),

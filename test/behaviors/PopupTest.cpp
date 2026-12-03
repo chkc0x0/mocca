@@ -616,4 +616,126 @@ namespace mtest
 		EXPECT_GT(*renders, before)
 			<< "content in the child surface must re-render on hover";
 	}
+
+	TEST_F(PopupTest, ReopenDuringExitRevivesSurface)
+	{
+		auto h = std::make_shared<PopupHarness>();
+		int enters = 0;
+
+		makePopupSurface(
+			*this,
+			h,
+			{
+				.Content = [&enters]() -> mocca::Element
+				{
+					auto* ref = mocca::useNode();
+					return mocca::box({
+						.Style =
+							{
+								mocca::styles::Width(mocca::styles::px(120)),
+								mocca::styles::Height(mocca::styles::px(80)),
+							},
+						.Events = {mocca::on(
+							mocca::events::PointerEnter,
+							[&enters](mocca::PointerEvent&) -> void
+							{ enters++; }
+						)},
+						.Ref = ref,
+						.Focus = mocca::FocusMode::Tab,
+					});
+				},
+				.AutoFocus = true,
+				.EnterDuration = 0.0F,
+				.ExitDuration = 0.5F,
+			}
+		);
+		Tick();
+
+		h->SetOpen(true);
+		Tick(3);
+		auto* surface = h->Popup.GetSurface();
+		ASSERT_NE(surface, nullptr);
+		ASSERT_EQ(surface->GetState(), mocca::SurfaceState::Alive);
+
+		h->SetOpen(false);
+		Tick(1);
+		ASSERT_EQ(surface->GetState(), mocca::SurfaceState::Zombie);
+
+		h->SetOpen(true);
+		Tick(3);
+		ASSERT_NE(h->Popup.GetSurface(), nullptr);
+		EXPECT_EQ(h->Popup.GetSurface(), surface);
+		EXPECT_EQ(
+			h->Popup.GetSurface()->GetState(),
+			mocca::SurfaceState::Alive
+		);
+		EXPECT_NE(h->Popup.GetSurface()->GetFocusedNode(), 0U);
+
+		InputSequence{}.Move(20.0F, 60.0F).Flush(*h->Popup.GetSurface());
+		Tick(1);
+		EXPECT_GT(enters, 0);
+	}
+
+	TEST_F(PopupTest, ContentRefreshesWhenOwnerRerenders)
+	{
+		auto value = std::make_shared<int>(0);
+		int renders = 0;
+		std::function<void()> rerender;
+
+		AddSurface(
+			{.Width = 400, .Height = 400, .Title = "refresh"},
+			[&]() -> mocca::Element
+			{
+				auto [n, setN] = mocca::useState(0);
+				rerender = [setN]() -> void
+				{ setN([](int v) -> int { return v + 1; }); };
+
+				auto* trigger = mocca::useNode();
+				mocca::behaviors::usePopup({
+					.Open = true,
+					.Trigger = trigger,
+					.Content = [&renders, value]() -> mocca::Element
+					{
+						renders++;
+						return mocca::box({
+							.Style = {
+								mocca::styles::Width(mocca::styles::px(120)),
+								mocca::styles::Height(mocca::styles::px(80)),
+								mocca::styles::BackgroundColor(
+									*value == 0 ? mocca::Color(0x111111)
+												: mocca::Color(0x222222)
+								),
+							},
+						});
+					},
+					.EnterDuration = 0.0F,
+					.ExitDuration = 0.0F,
+				});
+
+				return mocca::box({
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(400)),
+							mocca::styles::Height(mocca::styles::px(400)),
+						},
+					.Children = {mocca::box({
+						.Style =
+							{
+								mocca::styles::Width(mocca::styles::px(80)),
+								mocca::styles::Height(mocca::styles::px(24)),
+							},
+						.Ref = trigger,
+					})},
+				});
+			}
+		);
+		Tick(200);
+
+		int before = renders;
+		*value = 1;
+		rerender();
+		Tick(3);
+
+		EXPECT_GT(renders, before);
+	}
 }

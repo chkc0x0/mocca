@@ -57,47 +57,48 @@ namespace mtest
 								mocca::styles::Width(mocca::styles::px(100)),
 								mocca::styles::Height(mocca::styles::px(100)),
 							},
-						.Events = {
-							mocca::on(
-								mocca::events::PointerDown,
-								[&st, node](mocca::PointerEvent& ev) -> void
-								{
-									if (st.Capture.Begin(
-											st.SurfacePtr,
-											node->Id(),
-											ev,
-											{.Threshold = 4.0F}
-										))
+						.Events =
+							{
+								mocca::on(
+									mocca::events::PointerDown,
+									[&st, node](mocca::PointerEvent& ev) -> void
 									{
-										st.Node = node->Id();
+										if (st.Capture.Begin(
+												st.SurfacePtr,
+												node->Id(),
+												ev,
+												{.Threshold = 4.0F}
+											))
+										{
+											st.Node = node->Id();
+										}
 									}
-								}
-							),
-							mocca::on(
-								mocca::events::PointerMove,
-								[&st](mocca::PointerEvent& ev) -> void
-								{
-									st.Capture.Handle(
-										st.SurfacePtr,
-										st.Node,
-										ev,
-										handlersFor(st)
-									);
-								}
-							),
-							mocca::on(
-								mocca::events::PointerUp,
-								[&st](mocca::PointerEvent& ev) -> void
-								{
-									st.Capture.Handle(
-										st.SurfacePtr,
-										st.Node,
-										ev,
-										handlersFor(st)
-									);
-								}
-							),
-						},
+								),
+								mocca::on(
+									mocca::events::PointerMove,
+									[&st](mocca::PointerEvent& ev) -> void
+									{
+										st.Capture.Handle(
+											st.SurfacePtr,
+											st.Node,
+											ev,
+											handlersFor(st)
+										);
+									}
+								),
+								mocca::on(
+									mocca::events::PointerUp,
+									[&st](mocca::PointerEvent& ev) -> void
+									{
+										st.Capture.Handle(
+											st.SurfacePtr,
+											st.Node,
+											ev,
+											handlersFor(st)
+										);
+									}
+								),
+							},
 						.Ref = node,
 					}
 				);

@@ -2199,9 +2199,10 @@ namespace mocca
 
 		_closeReason = reason;
 
-		if (_onClose)
+		if (_onClose && !_onClose(*this, reason))
 		{
-			_onClose(*this, reason);
+
+			return;
 		}
 
 		if (Application::main != nullptr && !Application::main->EmitEvent(

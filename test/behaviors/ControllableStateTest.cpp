@@ -20,16 +20,15 @@ namespace mtest
 			{
 				auto state = useControllableState<int>({
 					.DefaultValue = 3,
-					.OnChange =
-						[&](const int& next, ChangeDetails& details) -> void
+					.OnChange = [&](const int& next,
+									ChangeDetails& details) -> void
 					{
 						observed.push_back(next);
 						lastReason.push_back(details.Reason);
 					},
 				});
 
-				request = [state](int v) -> bool
-				{ return state.Set(v); };
+				request = [state](int v) -> bool { return state.Set(v); };
 
 				return box(10, 10);
 			}
@@ -76,6 +75,67 @@ namespace mtest
 		EXPECT_EQ(changes, 1);
 	}
 
+	TEST_F(ControllableStateTest, MultipleSetsInOneFrameUseLiveValue)
+	{
+		std::function<bool(bool)> set;
+		bool seen = false;
+
+		(void)AddSurface(
+			{.Width = 100, .Height = 100, .Title = "rapid"},
+			[&]() -> mocca::Element
+			{
+				auto state = useControllableState<bool>(
+					{.DefaultValue = false}
+				);
+				seen = state.Value();
+				set = [state](bool v) -> bool { return state.Set(v); };
+				return box(10, 10);
+			}
+		);
+
+		Tick();
+		ASSERT_TRUE(set);
+
+		EXPECT_TRUE(set(true));
+		EXPECT_TRUE(set(false));
+		EXPECT_TRUE(set(true));
+
+		Tick();
+		EXPECT_TRUE(seen);
+	}
+
+	TEST_F(ControllableStateTest, UpdaterAppliesToLiveValue)
+	{
+		std::function<bool(bool)> set;
+		std::function<bool()> toggle;
+		bool seen = true;
+
+		(void)AddSurface(
+			{.Width = 100, .Height = 100, .Title = "toggle"},
+			[&]() -> mocca::Element
+			{
+				auto state = useControllableState<bool>(
+					{.DefaultValue = false}
+				);
+				seen = state.Value();
+				set = [state](bool v) -> bool { return state.Set(v); };
+				toggle = [state]() -> bool
+				{ return state.Update([](bool v) -> bool { return !v; }); };
+				return box(10, 10);
+			}
+		);
+
+		Tick();
+		ASSERT_TRUE(set);
+		ASSERT_TRUE(toggle);
+
+		EXPECT_TRUE(set(true));
+		EXPECT_TRUE(toggle());
+
+		Tick();
+		EXPECT_FALSE(seen);
+	}
+
 	TEST_F(ControllableStateTest, ChangeCallbackCancel)
 	{
 		std::function<bool(int, ChangeDetails&)> request;
@@ -88,8 +148,8 @@ namespace mtest
 			{
 				auto state = useControllableState<int>({
 					.DefaultValue = 0,
-					.OnChange =
-						[&](const int& next, ChangeDetails& details) -> void
+					.OnChange = [&](const int& next,
+									ChangeDetails& details) -> void
 					{
 						if (next > 5)
 						{
@@ -98,7 +158,8 @@ namespace mtest
 					},
 				});
 				value = state.Value();
-				request = [state, &canceledSeen](int v, ChangeDetails& d) -> bool
+				request = [state,
+						   &canceledSeen](int v, ChangeDetails& d) -> bool
 				{
 					bool accepted = state.Set(v, d);
 					canceledSeen = d.Canceled;
@@ -135,8 +196,7 @@ namespace mtest
 			{
 				auto state = useControllableState<int>({
 					.Value = 42,
-					.OnChange =
-						[&](const int& next, ChangeDetails&) -> void
+					.OnChange = [&](const int& next, ChangeDetails&) -> void
 					{ lastRequested = next; },
 				});
 				seenValue = state.Value();
@@ -168,8 +228,9 @@ namespace mtest
 			{
 				auto [tick, setTick] = mocca::useState(0);
 				redraw = [setTick, tick]() -> void { setTick(tick + 1); };
-				auto state =
-					useControllableState<int>({.Value = controlledValue});
+				auto state = useControllableState<int>(
+					{.Value = controlledValue}
+				);
 				seen = state.Value();
 				return box(10, 10);
 			}

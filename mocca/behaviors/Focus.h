@@ -35,9 +35,13 @@ namespace mocca::behaviors
 		[[nodiscard]] auto Events() const -> EventView;
 		auto Item(NodeRef* ref, bool disabled = false) -> RovingFocusItem;
 
-		void FocusFirst();
-		void FocusLast();
-		void FocusIndex(std::size_t index);
+		void
+		FocusFirst(FocusReason reason = FocusReason::Programmatic);
+		void FocusLast(FocusReason reason = FocusReason::Programmatic);
+		void FocusIndex(
+			std::size_t index,
+			FocusReason reason = FocusReason::Programmatic
+		);
 
 		[[nodiscard]] auto ActiveIndex() const -> int;
 		[[nodiscard]] auto ActiveNode() const -> ::mocca::detail::NodeId;
@@ -55,7 +59,8 @@ namespace mocca::behaviors
 		static auto
 		NextEnabled(const State& state, int current, int delta, bool wrap)
 			-> int;
-		static auto FocusIndex(State& state, int index) -> bool;
+		static auto
+		FocusIndex(State& state, int index, FocusReason reason) -> bool;
 		static auto Move(State& state, int delta, bool wrap) -> bool;
 		static auto Edge(State& state, bool last) -> bool;
 		static auto Page(State& state, int count) -> bool;

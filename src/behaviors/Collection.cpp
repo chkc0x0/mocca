@@ -1,6 +1,8 @@
 #include "behaviors/Collection.h"
 #include "behaviors/Utils.h"
+#include "core/Logger.h"
 #include <algorithm>
+#include <unordered_set>
 
 namespace mocca::behaviors
 {
@@ -42,8 +44,8 @@ namespace mocca::behaviors
 				streak = 0;
 			}
 
-			wasBoundary = textChar == ' ' || textChar == '-' || textChar == '_' ||
-						  textChar == '.';
+			wasBoundary = textChar == ' ' || textChar == '-' ||
+						  textChar == '_' || textChar == '.';
 		}
 
 		if (needleIndex < needle.size())
@@ -146,7 +148,8 @@ namespace mocca::behaviors
 					return false;
 				}
 
-				for (std::size_t i = 0; i + folded.size() <= item.Text.size(); ++i)
+				for (std::size_t i = 0; i + folded.size() <= item.Text.size();
+					 ++i)
 				{
 					bool match = true;
 					for (std::size_t j = 0; j < folded.size(); ++j)
@@ -189,7 +192,8 @@ namespace mocca::behaviors
 		std::stable_sort(
 			scored.begin(),
 			scored.end(),
-			[](const auto& a, const auto& b) -> bool { return a.first > b.first; }
+			[](const auto& a, const auto& b) -> bool
+			{ return a.first > b.first; }
 		);
 
 		std::vector<CollectionItem> kept;
@@ -209,8 +213,20 @@ namespace mocca::behaviors
 	{
 		std::vector<CollectionItem> items;
 		items.reserve(sources.size());
+		std::unordered_set<std::uint64_t> seen;
+		seen.reserve(sources.size());
 		for (auto& source : sources)
 		{
+			if (source.Id != 0 && !seen.insert(source.Id).second)
+			{
+				mc_warning(
+					"collection: duplicate item id {} (item '{}'); item ids "
+					"must be unique",
+					source.Id,
+					source.Text
+				);
+			}
+
 			items.push_back({
 				.Id = source.Id,
 				.Text = std::move(source.Text),
