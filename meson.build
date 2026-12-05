@@ -3,6 +3,8 @@ project('mocca', 'cpp', version: '0.0.1', default_options: ['cpp_std=c++23'])
 sources = [
     'src/core/Application.cpp',
     'src/core/Logger.cpp',
+    'src/core/async/Mailbox.cpp',
+    'src/core/async/ThreadPool.cpp',
     'src/utils/ThreadGuard.cpp',
     'src/core/Surface.cpp',
     'src/core/Node.cpp',
@@ -79,6 +81,7 @@ dependencies = [
     dependency('libunibreak'),
     dependency('libutf8proc'),
     dependency('simdutf'),
+    dependency('threads'),
 ]
 
 if get_option('debug')
@@ -157,6 +160,7 @@ if get_option('tests')
             'test/A11yTest.cpp',
             'test/AnimationTest.cpp',
             'test/ApplicationIdTest.cpp',
+            'test/ConcurrencyTest.cpp',
             'test/ContextTest.cpp',
             'test/EventBusTest.cpp',
             'test/EventViewTest.cpp',
@@ -196,3 +200,4 @@ if get_option('tests')
     )
     test('mocca', test_exe, timeout: 60)
 endif
+

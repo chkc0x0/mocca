@@ -6,6 +6,8 @@
 #include "utils/ScopedProfiler.h"
 #include "utils/TypeInterners.h"
 #include <algorithm>
+#include <cstdlib>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -69,6 +71,26 @@ namespace mocca
 		);
 
 		_interners = std::make_unique<detail::TypeInterners>();
+		if (auto* tcount = getenv("MC_THREADS"))
+		{
+			char* endptr;
+			_pool = std::make_unique<async::ThreadPool>(
+				strtoul(tcount, &endptr, 10)
+			);
+		}
+		else
+		{
+			_pool = std::make_unique<async::ThreadPool>();
+		}
+		async::detail::setWakeHandler(
+			[this]() -> void
+			{
+				if (_platform != nullptr)
+				{
+					_platform->Wake();
+				}
+			}
+		);
 		gfx::ImageDecoderRegistry::Register(
 			std::make_unique<gfx::StbImageDecoder>()
 		);
@@ -78,6 +100,9 @@ namespace mocca
 	{
 		_init = false;
 		_gfxDevice.reset();
+
+		async::detail::setWakeHandler({});
+		_pool.reset();
 
 		EmitEvent(ApplicationEvent::Shutdown, nullptr);
 
@@ -92,6 +117,18 @@ namespace mocca
 			main = nullptr;
 			detail::ThreadGuard::Unbind();
 		}
+	}
+
+	void Application::SetWorkerPoolOptions(const async::PoolOptions& options)
+	{
+		mc_assertUiThread("Application::SetWorkerPoolOptions");
+		_pool = std::make_unique<async::ThreadPool>(options);
+	}
+
+	void Application::DrainMailbox()
+	{
+		mc_assertUiThread("Application::_drainMailbox");
+		async::drainMainThread();
 	}
 
 	void Application::Tick()
@@ -153,6 +190,8 @@ namespace mocca
 		{
 			_platform->PumpEvents();
 		}
+
+		DrainMailbox();
 
 		_animationsActive = _context._store->FlushAnimations(dt);
 

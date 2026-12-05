@@ -2,6 +2,7 @@
 #include "Context.h"
 #include "Surface.h"
 #include "core/Logger.h"
+#include "core/async/ThreadPool.h"
 #include "utils/ThreadGuard.h"
 #include "gfx/RenderDevice.h"
 #include "gfx/TextureRegistry.h"
@@ -107,6 +108,18 @@ namespace mocca
 			return _textures;
 		}
 
+		auto Concurrency() -> async::ThreadPool&
+		{
+			return *_pool;
+		}
+		
+		void SetWorkerPoolOptions(const async::PoolOptions& options);
+
+		static void PostToMain(std::function<void()> fn)
+		{
+			async::postToMain(std::move(fn));
+		}
+
 		auto GetRenderDevice() -> gfx::RenderDevice*
 		{
 			return _gfxDevice.get();
@@ -130,6 +143,8 @@ namespace mocca
 	private:
 		void _createPendingSurfaces();
 		void _reparentPendingSurfaces();
+
+		static void DrainMailbox();
 
 		ApplicationID _id;
 
@@ -163,6 +178,7 @@ namespace mocca
 		std::vector<const gfx::Texture*> _textureScratch;
 		std::unique_ptr<gfx::RenderDevice> _gfxDevice;
 		std::unique_ptr<platform::PlatformInterface> _platform;
+		std::unique_ptr<async::ThreadPool> _pool;
 
 		struct
 		{
