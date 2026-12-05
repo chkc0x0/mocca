@@ -1,6 +1,7 @@
 #pragma once
 #include "gfx/Canvas.h"
 #include "core/Node.h"
+#include "utils/ThreadGuard.h"
 #include "Element.h"
 #include "a11y/Snapshot.h"
 #include "gfx/RenderDevice.h"
@@ -101,6 +102,7 @@ namespace mocca
 
 		void MarkDirty()
 		{
+			mc_assertUiThread("Surface::MarkDirty");
 			_dirty = true;
 			if (_desc.Parent != nullptr && !IsPlatformBacked())
 			{
@@ -110,6 +112,7 @@ namespace mocca
 
 		void MarkComponentDirty(detail::NodeId id)
 		{
+			mc_assertUiThread("Surface::MarkComponentDirty");
 			if (std::find(
 					_dirtyComponents.begin(),
 					_dirtyComponents.end(),
@@ -132,6 +135,7 @@ namespace mocca
 
 		void RequestRepaint()
 		{
+			mc_assertUiThread("Surface::RequestRepaint");
 			_repaint = true;
 			if (_desc.Parent != nullptr && !IsPlatformBacked())
 			{

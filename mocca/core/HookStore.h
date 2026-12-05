@@ -8,7 +8,7 @@
 
 namespace mocca
 {
-    class Surface;
+	class Surface;
 
 	using CleanupFn = std::function<void()>;
 	using EffectFn = std::function<CleanupFn()>;
@@ -22,13 +22,13 @@ namespace mocca::detail
 	concept EqualityComparable = requires(const T& a, const T& b) {
 		{ a == b } -> std::convertible_to<bool>;
 	};
-	
+
 	template <typename T>
 	struct StateComparable
 		: std::bool_constant<std::is_scalar_v<T> || std::is_enum_v<T>>
 	{
 	};
-	
+
 	struct HookKey
 	{
 		NodeId Id;
@@ -80,7 +80,7 @@ namespace mocca::detail
 			return Equals(other.Value);
 		}
 	};
-	
+
 	struct EffectSlot
 	{
 		std::vector<EffectDependency> LastDeps;
@@ -144,6 +144,7 @@ namespace mocca::detail
 				"expected hook to not exist prior to call"
 			);
 			it = _slots.emplace(key, std::any(std::move(initial))).first;
+			_indexHook(id, hook);
 			return any_cast<T&>(it->second);
 		}
 
@@ -207,7 +208,10 @@ namespace mocca::detail
 		auto LastDirty() const -> uint64_t;
 
 	private:
+		auto _indexHook(NodeId id, std::uint32_t hook) -> void;
+
 		std::unordered_map<HookKey, std::any, HookKeyHash> _slots;
+		std::unordered_map<NodeId, std::vector<std::uint32_t>> _hooksById;
 		std::vector<EffectFunction> _effectQueue;
 		std::vector<AnimationFunction> _animations;
 

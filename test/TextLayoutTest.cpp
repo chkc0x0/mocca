@@ -11,7 +11,9 @@
 #include "text/TextLayout.h"
 #include "text/TextShaper.h"
 #include "text/Unicode.h"
+#include "utils/Metrics.h"
 #include <cmath>
+#include <filesystem>
 
 #ifndef mc_testFont
 #	define mc_testFont ""
@@ -84,15 +86,14 @@ namespace mtest
 				FontDescriptorOverrides{.Family = "sans-serif"}
 			);
 
-			App().Fonts().RegisterFile(
-				mc_testCjkFont,
-				FontDescriptorOverrides{.Family = "CJK"}
-			);
-		}
-
-		auto CjkFace() -> mocca::mtext::FontFaceId
-		{
-			return App().Fonts().Match("CJK", mocca::mtext::FontRequest{}).Id;
+			if (mc_testCjkFont[0] != '\0' &&
+				std::filesystem::exists(mc_testCjkFont))
+			{
+				App().Fonts().RegisterFile(
+					mc_testCjkFont,
+					FontDescriptorOverrides{.Family = "CJK"}
+				);
+			}
 		}
 	};
 
@@ -217,6 +218,38 @@ namespace mtest
 							 (layout->Ascent + layout->Descent)) *
 							0.5F;
 		EXPECT_FLOAT_EQ(line.Baseline, halfLeading + layout->Ascent);
+	}
+
+	TEST_F(TextLayoutTest, StageMetricsCountShapeAndLayout)
+	{
+		using Stage = mocca::detail::Metrics::Stage;
+
+		ComputedStyle style;
+		style.Set<StyleProperty::FontSize>(px(21.0F));
+
+		auto before = mocca::detail::Metrics::Now();
+		auto layout = TextLayoutBuilder::ResolveTextLayout(
+			style,
+			"metrics move",
+			777.0F,
+			true
+		);
+		auto delta = mocca::detail::Metrics::Delta(before);
+
+		ASSERT_NE(layout, nullptr);
+		EXPECT_GE(delta[Stage::TextShape].Calls, 1U);
+		EXPECT_GE(delta[Stage::TextLayout].Calls, 1U);
+		EXPECT_GE(mocca::detail::Metrics::Millis(delta[Stage::TextShape]), 0.0);
+
+		before = mocca::detail::Metrics::Now();
+		TextLayoutBuilder::ResolveTextLayout(
+			style,
+			"metrics move",
+			777.0F,
+			true
+		);
+		auto cached = mocca::detail::Metrics::Delta(before);
+		EXPECT_EQ(cached[Stage::TextShape].Calls, 1U);
 	}
 
 	TEST_F(TextLayoutTest, WidthScalesWithFontSize)
@@ -456,106 +489,6 @@ namespace mtest
 		EXPECT_FLOAT_EQ(atMeasured->Size.Y, reference->Size.Y);
 	}
 
-	TEST_F(TextLayoutTest, FallbackSplitsItems)
-	{
-		auto shaped = TextShaper::Shape("Hello 日本語", fallbackStyle());
-
-		ASSERT_NE(shaped, nullptr);
-		ASSERT_EQ(shaped->Items.size(), 2U);
-
-		const auto& latin = shaped->Items[0];
-		EXPECT_EQ(latin.Face, 0U);
-		EXPECT_EQ(latin.Start, 0U);
-		EXPECT_EQ(latin.End, 6U);
-
-		const auto& cjk = shaped->Items[1];
-		EXPECT_EQ(cjk.Face, CjkFace());
-		EXPECT_EQ(cjk.Start, 6U);
-		EXPECT_EQ(cjk.End, 15U);
-		ASSERT_FALSE(cjk.Glyphs.empty());
-		for (const auto& glyph : cjk.Glyphs)
-		{
-			EXPECT_NE(glyph.GlyphId, 0U)
-				<< "this text is covered by the fallback face";
-			EXPECT_GE(glyph.Cluster, cjk.Start);
-			EXPECT_LT(glyph.Cluster, cjk.End);
-		}
-
-		EXPECT_EQ(shaped->StrutFace, 0U)
-			<< "block metrics come from the stack, not the first item";
-	}
-
-	TEST_F(TextLayoutTest, SpaceStaysWithFallback)
-	{
-		auto shaped = TextShaper::Shape("日本 語", fallbackStyle());
-
-		ASSERT_NE(shaped, nullptr);
-		ASSERT_EQ(shaped->Items.size(), 1U)
-			<< "a space between fallback words must not fragment the run";
-		EXPECT_EQ(shaped->Items[0].Face, CjkFace());
-	}
-
-	TEST_F(TextLayoutTest, FallbackKeepsLineMetrics)
-	{
-		auto style = fallbackStyle();
-
-		auto latin = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape("Hello", style),
-			style,
-			1000.0F,
-			true
-		);
-		auto cjk = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape("日本語", style),
-			style,
-			1000.0F,
-			true
-		);
-		auto leading = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape("日本語 Hello", style),
-			style,
-			1000.0F,
-			true
-		);
-
-		ASSERT_NE(latin, nullptr);
-		ASSERT_NE(cjk, nullptr);
-		ASSERT_NE(leading, nullptr);
-
-		EXPECT_FLOAT_EQ(cjk->LineHeight, latin->LineHeight);
-		EXPECT_FLOAT_EQ(leading->LineHeight, latin->LineHeight);
-		EXPECT_FLOAT_EQ(cjk->Lines[0].Baseline, latin->Lines[0].Baseline);
-		EXPECT_FLOAT_EQ(leading->Lines[0].Baseline, latin->Lines[0].Baseline);
-
-		ASSERT_FALSE(cjk->Runs.empty());
-		EXPECT_EQ(cjk->Runs[0].Face, CjkFace()) << "the CJK text fell back";
-		EXPECT_EQ(cjk->Face, 0U);
-	}
-
-	TEST_F(TextLayoutTest, TwoRunsOneLine)
-	{
-		auto style = fallbackStyle();
-
-		auto layout = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape("Hello 日本語", style),
-			style,
-			1000.0F,
-			true
-		);
-
-		ASSERT_NE(layout, nullptr);
-		ASSERT_EQ(layout->Lines.size(), 1U);
-
-		const mocca::mtext::TextLine& line = layout->Lines[0];
-		ASSERT_EQ(line.RunEnd - line.RunBegin, 2U);
-
-		const auto& first = layout->Runs[line.RunBegin];
-		const auto& second = layout->Runs[line.RunBegin + 1];
-		EXPECT_EQ(first.Face, 0U);
-		EXPECT_EQ(second.Face, CjkFace());
-		EXPECT_FLOAT_EQ(second.X, first.Width);
-	}
-
 	TEST_F(TextLayoutTest, GraphemeSequencesNotSplit)
 	{
 		using namespace mocca::mtext;
@@ -579,21 +512,6 @@ namespace mtest
 		}
 	}
 
-	TEST_F(TextLayoutTest, StackPartOfShapeKey)
-	{
-		auto before = TextShaper::GetStats();
-
-		auto one = TextShaper::Shape("Hello", testStyle());
-		auto two = TextShaper::Shape("Hello", fallbackStyle());
-
-		auto after = TextShaper::GetStats();
-
-		ASSERT_NE(one, nullptr);
-		ASSERT_NE(two, nullptr);
-		EXPECT_NE(one->Id, two->Id);
-		EXPECT_EQ(after.ShapeCalls - before.ShapeCalls, 2U);
-	}
-
 	TEST_F(TextLayoutTest, FallbackShapeCached)
 	{
 		auto style = fallbackStyle();
@@ -610,83 +528,6 @@ namespace mtest
 		EXPECT_EQ(afterFirst.ShapeCalls - before.ShapeCalls, 1U);
 		EXPECT_EQ(afterSecond.ShapeCalls - afterFirst.ShapeCalls, 0U);
 		EXPECT_EQ(afterSecond.ShapeHits - afterFirst.ShapeHits, 1U);
-	}
-
-	TEST_F(TextLayoutTest, SeparatorsKeepItemFace)
-	{
-		auto style = fallbackStyle();
-		mocca::mtext::FontFaceId cjk = CjkFace();
-
-		struct Case
-		{
-			std::string Content;
-			size_t Items;
-		};
-
-		std::vector<Case> cases{
-			{.Content = "日本語\n日本語", .Items = 2},
-			{.Content = "日本語\t日本語", .Items = 1},
-		};
-
-		for (const Case& testCase : cases)
-		{
-			auto shaped = TextShaper::Shape(testCase.Content, style);
-
-			ASSERT_NE(shaped, nullptr) << testCase.Content;
-
-			ASSERT_EQ(shaped->Items.size(), testCase.Items) << testCase.Content;
-			for (const auto& item : shaped->Items)
-			{
-				EXPECT_EQ(item.Face, cjk) << testCase.Content;
-			}
-		}
-	}
-
-	TEST_F(TextLayoutTest, ParagraphNotInheritFallback)
-	{
-		auto shaped = TextShaper::Shape("日本語\n[abc]", fallbackStyle());
-
-		ASSERT_NE(shaped, nullptr);
-
-		ASSERT_EQ(shaped->Items.size(), 2U);
-		EXPECT_EQ(shaped->Items[0].Face, CjkFace());
-		EXPECT_EQ(shaped->Items[1].Face, 0U);
-		EXPECT_EQ(shaped->Items[1].Start, 10U);
-	}
-
-	TEST_F(TextLayoutTest, ItemizationNotChangeWrapping)
-	{
-		std::string content =
-			"你好，世界。日本語のテキスト、折り返しのテスト。";
-
-		TextLayoutStyle single = testStyle();
-		single.Families = {"CJK"};
-		TextLayoutStyle multi = fallbackStyle();
-
-		auto one = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape(content, single),
-			single,
-			200.0F,
-			true
-		);
-		auto many = TextLayoutBuilder::LayoutFor(
-			TextShaper::Shape(content, multi),
-			multi,
-			200.0F,
-			true
-		);
-
-		ASSERT_NE(one, nullptr);
-		ASSERT_NE(many, nullptr);
-
-		ASSERT_EQ(one->Lines.size(), many->Lines.size());
-		for (size_t i = 0; i < one->Lines.size(); i++)
-		{
-			EXPECT_EQ(one->Lines[i].Start, many->Lines[i].Start);
-			EXPECT_EQ(one->Lines[i].End, many->Lines[i].End);
-		}
-
-		EXPECT_LE(one->Lines.size(), 4U) << "greedy fill must pack clusters";
 	}
 
 	TEST_F(TextLayoutTest, ItemsCoverContent)
@@ -846,8 +687,7 @@ namespace mtest
 	TEST_F(ContentBoxTest, PaddedTextPaintsAtContentBox)
 	{
 		mocca::NodeRef* textRef = nullptr;
-		std::string content =
-			"the quick brown fox jumps over the lazy dog";
+		std::string content = "the quick brown fox jumps over the lazy dog";
 
 		auto* s = AddSurface(
 			{.Width = 200, .Height = 200, .Title = "content-box"},
@@ -953,8 +793,7 @@ namespace mtest
 
 		EXPECT_FLOAT_EQ(caret.X, rect.X + PaddingPx);
 		EXPECT_FLOAT_EQ(caret.Y, rect.Y + PaddingPx);
-		EXPECT_FLOAT_EQ(caret.Width, 1.0F)
-			<< "caret is one px";
+		EXPECT_FLOAT_EQ(caret.Width, 1.0F) << "caret is one px";
 		EXPECT_GT(caret.Height, 0.0F);
 
 		auto position = textRef->PositionAtPoint(

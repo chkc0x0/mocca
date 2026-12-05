@@ -6,6 +6,11 @@
 
 namespace mocca::detail
 {
+	auto HookStore::_indexHook(NodeId id, std::uint32_t hook) -> void
+	{
+		_hooksById[id].push_back(hook);
+	}
+
 	auto HookStore::Has(NodeId id, std::uint32_t hook) -> bool
 	{
 		HookKey key{.Id = id, .Hook = hook};
@@ -19,6 +24,7 @@ namespace mocca::detail
 		if (it == _slots.end())
 		{
 			it = _slots.emplace(key, std::any(EffectSlot{})).first;
+			_indexHook(id, hook);
 		}
 		return std::any_cast<EffectSlot&>(it->second);
 	}
@@ -30,6 +36,7 @@ namespace mocca::detail
 		if (it == _slots.end())
 		{
 			it = _slots.emplace(key, std::any(MemoSlot{})).first;
+			_indexHook(id, hook);
 		}
 		return std::any_cast<MemoSlot&>(it->second);
 	}
@@ -228,18 +235,27 @@ namespace mocca::detail
 		);
 
 		std::vector<CleanupFn> cleanups;
-		for (auto& [Key, slot] : _slots)
+		for (const NodeId Id : ids)
 		{
-			if (!ids.contains(Key.Id))
+			auto bucketIt = _hooksById.find(Id);
+			if (bucketIt == _hooksById.end())
 			{
 				continue;
 			}
-			if (auto* eff = std::any_cast<EffectSlot>(&slot))
+			for (const std::uint32_t Hook : bucketIt->second)
 			{
-				if (eff->Cleanup)
+				auto it = _slots.find(HookKey{.Id = Id, .Hook = Hook});
+				if (it == _slots.end())
 				{
-					cleanups.push_back(std::move(eff->Cleanup));
-					eff->Cleanup = nullptr;
+					continue;
+				}
+				if (auto* eff = std::any_cast<EffectSlot>(&it->second))
+				{
+					if (eff->Cleanup)
+					{
+						cleanups.push_back(std::move(eff->Cleanup));
+						eff->Cleanup = nullptr;
+					}
 				}
 			}
 		}
@@ -267,11 +283,19 @@ namespace mocca::detail
 			}
 		}
 
-		std::erase_if(
-			_slots,
-			[&ids](const auto& entry) -> auto
-			{ return ids.contains(entry.first.Id); }
-		);
+		for (const NodeId Id : ids)
+		{
+			auto bucketIt = _hooksById.find(Id);
+			if (bucketIt == _hooksById.end())
+			{
+				continue;
+			}
+			for (const std::uint32_t Hook : bucketIt->second)
+			{
+				_slots.erase(HookKey{.Id = Id, .Hook = Hook});
+			}
+			_hooksById.erase(bucketIt);
+		}
 	}
 
 	void HookStore::PushEffect(const CleanupFn& fn, Surface* surface)

@@ -161,7 +161,8 @@ namespace mocca
 
 		if (provider == 0)
 		{
-			for (unsigned long & _reconcileAncestor : std::views::reverse(_reconcileAncestors))
+			for (unsigned long& _reconcileAncestor :
+				 std::views::reverse(_reconcileAncestors))
 			{
 				if (check(_reconcileAncestor))
 				{
@@ -172,7 +173,7 @@ namespace mocca
 
 		if (provider == 0)
 		{
-			for (auto & _render : std::views::reverse(_renders))
+			for (auto& _render : std::views::reverse(_renders))
 			{
 				if (check(_render.Component))
 				{

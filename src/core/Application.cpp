@@ -37,10 +37,12 @@ namespace mocca
 		);
 		_id = ApplicationID(appId);
 		main = this;
+		detail::ThreadGuard::Bind();
 
 		_context._store->SetMarkDirty(
 			[this](detail::NodeId id) -> void
 			{
+				mc_assertUiThread("setState");
 				_context._store->InsertDirty(id);
 
 				Surface* owner = nullptr;
@@ -88,6 +90,7 @@ namespace mocca
 		if (main == this)
 		{
 			main = nullptr;
+			detail::ThreadGuard::Unbind();
 		}
 	}
 
@@ -107,6 +110,7 @@ namespace mocca
 
 	void Application::Tick(double dt)
 	{
+		mc_assertUiThread("Application::Tick");
 		mc_profileFunction();
 		mc_profileFrame();
 		mocca::detail::plotMemory();
@@ -197,6 +201,7 @@ namespace mocca
 
 	void Application::Render()
 	{
+		mc_assertUiThread("Application::Render");
 		mc_profileFunction();
 
 		for (auto& surf : _surfaces)

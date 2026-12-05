@@ -2,6 +2,7 @@
 #include "Context.h"
 #include "Surface.h"
 #include "core/Logger.h"
+#include "utils/ThreadGuard.h"
 #include "gfx/RenderDevice.h"
 #include "gfx/TextureRegistry.h"
 #include "platform/PlatformInterface.h"
@@ -84,6 +85,11 @@ namespace mocca
 		auto IsRunning() const -> bool
 		{
 			return !_surfaces.empty();
+		}
+
+		[[nodiscard]] static auto IsMainThread() -> bool
+		{
+			return detail::ThreadGuard::IsUiThread();
 		}
 
 		auto GetInterners() const -> detail::TypeInterners*

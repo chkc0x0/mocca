@@ -1,6 +1,7 @@
 #include "text/TextShaper.h"
 #include "core/Application.h"
 #include "core/Logger.h"
+#include "utils/Metrics.h"
 #include "hb-ot.h"
 #include "style/StyleValue.h"
 #include "text/TextUtils.h"
@@ -243,6 +244,9 @@ namespace mocca::mtext::detail
 	) -> std::shared_ptr<const ShapedText>
 	{
 		mc_profileFunction();
+		mocca::detail::Metrics::Scoped stage{
+			mocca::detail::Metrics::Stage::TextShape
+		};
 
 		auto& registry = Application::main->Fonts();
 		auto stack = registry.MatchStack(style.Families, style.Request);

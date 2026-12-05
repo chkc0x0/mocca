@@ -3,6 +3,7 @@
 #include "text/LayoutCache.h"
 #include "text/TextShaper.h"
 #include "text/TextUtils.h"
+#include "utils/Metrics.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -19,6 +20,10 @@ namespace mocca::mtext::detail
 		bool wrap
 	) -> std::shared_ptr<const TextLayout>
 	{
+		mocca::detail::Metrics::Scoped stage{
+			mocca::detail::Metrics::Stage::TextLayout
+		};
+
 		auto layout = std::make_shared<TextLayout>();
 		layout->Face = shaped.StrutFace;
 		layout->FontSize = style.SizePx;

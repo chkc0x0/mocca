@@ -1,4 +1,5 @@
 #include "gfx/ImageDecoderRegistry.h"
+#include "utils/Metrics.h"
 #include "utils/ScopedProfiler.h"
 #include <fstream>
 
@@ -37,6 +38,9 @@ namespace mocca::gfx
 		{
 			if (decoder->Probe(data, info))
 			{
+				detail::Metrics::Scoped stage{
+					detail::Metrics::Stage::ImageDecode
+				};
 				return decoder->Decode(data, out);
 			}
 		}
