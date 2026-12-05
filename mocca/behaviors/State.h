@@ -165,6 +165,11 @@ namespace mocca::behaviors
 			return _value;
 		}
 
+		[[nodiscard]] auto Current() const -> const T&
+		{
+			return _setter.ReadCurrent();
+		}
+
 		[[nodiscard]] auto Controlled() const -> bool
 		{
 			return _controlled;
