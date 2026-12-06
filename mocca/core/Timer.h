@@ -52,7 +52,7 @@ namespace mocca
 		struct Entry
 		{
 			TimerId Id = 0;
-			Kind Kind = Kind::Timeout;
+			Kind Type = Kind::Timeout;
 			double DeadlineMs = 0.0;
 			double PeriodMs = 0.0;
 			Key Where;

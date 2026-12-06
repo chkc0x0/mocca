@@ -10,6 +10,7 @@
 #include "text/FontTypes.h"
 #include "utils/ScopedProfiler.h"
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -90,8 +91,7 @@ namespace mocca::mtext::detail
 		);
 
 		unsigned inputCount = 0;
-		hb_glyph_info_t* input =
-			hb_buffer_get_glyph_infos(buffer, &inputCount);
+		hb_glyph_info_t* input = hb_buffer_get_glyph_infos(buffer, &inputCount);
 		for (unsigned i = 0; i < inputCount; i++)
 		{
 			if (input[i].codepoint == '\t')
@@ -153,17 +153,16 @@ namespace mocca::mtext::detail
 		for (unsigned i = 0; i < count; i++)
 		{
 			uint32_t cluster = infos[i].cluster;
-			uint32_t codepoint =
-				(cluster < content.size())
-					? static_cast<uint8_t>(content[cluster])
-					: 0;
+			uint32_t codepoint = (cluster < content.size())
+									 ? static_cast<uint8_t>(content[cluster])
+									 : 0;
 			bool tab = codepoint == '\t' && tabAdvance != 0;
 			bool blank = codepoint == ' ' && spaceAdvance != 0;
 
 			out.Glyphs.push_back(
 				ShapeGlyph{
 					.GlyphId = infos[i].codepoint,
-					.XAdvance = tab	 ? tabAdvance
+					.XAdvance = tab		? tabAdvance
 								: blank ? spaceAdvance
 										: positions[i].x_advance,
 					.YAdvance = positions[i].y_advance,
@@ -199,6 +198,19 @@ namespace mocca::mtext::detail
 
 	auto buildFeatures(uint32_t handle) -> std::vector<hb_feature_t>;
 
+	auto TextShaper::ThreadFonts() -> struct ThreadFonts&
+	{
+		static thread_local struct ThreadFonts cache;
+
+		uint32_t generation = fontGeneration.load(std::memory_order_acquire);
+		if (cache.Generation != generation)
+		{
+			cache.Map.clear();
+			cache.Generation = generation;
+		}
+		return cache;
+	}
+
 	auto TextShaper::FontFor(
 		hb_face_t* face,
 		FontFaceId id,
@@ -206,6 +218,7 @@ namespace mocca::mtext::detail
 	) -> hb_font_t*
 	{
 		FontKey key{.Face = id, .Variations = hashVariations(variations)};
+		auto& fonts = ThreadFonts().Map;
 		if (auto it = fonts.find(key); it != fonts.end())
 		{
 			return it->second.get();
@@ -227,9 +240,8 @@ namespace mocca::mtext::detail
 
 	auto TextShaper::ReportNoFace() -> std::shared_ptr<const ShapedText>
 	{
-		if (!warnedNoFace)
+		if (!warnedNoFace.exchange(true, std::memory_order_acq_rel))
 		{
-			warnedNoFace = true;
 			mc_error(
 				ErrorCode::InvalidArgument,
 				"no font face resolved for the requested family stack"
@@ -285,16 +297,16 @@ namespace mocca::mtext::detail
 
 		if (auto hit = cache.Find(key))
 		{
-			stats.ShapeHits++;
+			shapeHits.fetch_add(1, std::memory_order_relaxed);
 			return hit;
 		}
 
-		stats.ShapeCalls++;
+		shapeCalls.fetch_add(1, std::memory_order_relaxed);
 
 		BidiResult bidi = resolveBidi(content, style.Base);
 		if (bidi.UsedEngine)
 		{
-			stats.BidiResolves++;
+			bidiResolves.fetch_add(1, std::memory_order_relaxed);
 		}
 
 		auto features = buildFeatures(style.Features);
@@ -313,7 +325,7 @@ namespace mocca::mtext::detail
 		}
 
 		auto shaped = std::make_shared<ShapedText>();
-		shaped->Id = nextShapedId++;
+		shaped->Id = nextShapedId.fetch_add(1, std::memory_order_relaxed);
 		shaped->Variations = style.Variations;
 		shaped->Features = style.Features;
 		shaped->Content = std::string(content);
@@ -350,15 +362,20 @@ namespace mocca::mtext::detail
 
 	auto TextShaper::GetStats() -> TextShaperStats
 	{
-		return stats;
+		return TextShaperStats{
+			.ShapeCalls = shapeCalls.load(std::memory_order_relaxed),
+			.ShapeHits = shapeHits.load(std::memory_order_relaxed),
+			.BidiResolves = bidiResolves.load(std::memory_order_relaxed),
+		};
 	}
 
 	void TextShaper::PurgeCache()
 	{
 		cache.Clear();
-		fonts.clear();
 		FontCoverage::Clear();
-		warnedNoFace = false;
+
+		fontGeneration.fetch_add(1, std::memory_order_acq_rel);
+		warnedNoFace.store(false, std::memory_order_relaxed);
 	}
 
 	auto findAxis(hb_face_t* face, hb_tag_t tag) -> std::optional<AxisRange>

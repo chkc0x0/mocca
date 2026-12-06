@@ -34,6 +34,7 @@ namespace mocca::mtext::detail
 	auto LayoutCache::Find(const LayoutKey& key)
 		-> std::shared_ptr<const TextLayout>
 	{
+		std::lock_guard lock{_mutex};
 		auto it = _index.find(key);
 		if (it == _index.end())
 		{
@@ -48,6 +49,7 @@ namespace mocca::mtext::detail
 		std::shared_ptr<const TextLayout> value
 	)
 	{
+		std::lock_guard lock{_mutex};
 		if (auto it = _index.find(key); it != _index.end())
 		{
 			it->second->Value = std::move(value);
@@ -67,6 +69,7 @@ namespace mocca::mtext::detail
 
 	void LayoutCache::Clear()
 	{
+		std::lock_guard lock{_mutex};
 		_entries.clear();
 		_index.clear();
 	}

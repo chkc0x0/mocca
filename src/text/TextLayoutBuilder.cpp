@@ -5,6 +5,7 @@
 #include "text/TextUtils.h"
 #include "utils/Metrics.h"
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 
@@ -168,12 +169,12 @@ namespace mocca::mtext::detail
 
 		if (auto hit = cache.Find(key))
 		{
-			stats.LayoutHits++;
+			layoutHits.fetch_add(1, std::memory_order_relaxed);
 			return hit;
 		}
 
 		auto layout = BuildLayout(*shaped, style, maxWidth, wrap);
-		stats.LayoutBuilds++;
+		layoutBuilds.fetch_add(1, std::memory_order_relaxed);
 		cache.Insert(key, layout);
 		return layout;
 	}
@@ -181,12 +182,16 @@ namespace mocca::mtext::detail
 	void TextLayoutBuilder::PurgeCache()
 	{
 		cache.Clear();
-		stats = LayoutStats{};
+		layoutBuilds.store(0, std::memory_order_relaxed);
+		layoutHits.store(0, std::memory_order_relaxed);
 	}
 
 	auto TextLayoutBuilder::GetStats() -> LayoutStats
 	{
-		return stats;
+		return LayoutStats{
+			.LayoutBuilds = layoutBuilds.load(std::memory_order_relaxed),
+			.LayoutHits = layoutHits.load(std::memory_order_relaxed),
+		};
 	}
 
 	auto TextLayoutBuilder::ResolveTextLayout(

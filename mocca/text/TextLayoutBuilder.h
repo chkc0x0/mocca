@@ -2,6 +2,7 @@
 #include "text/FontTypes.h"
 #include "text/LayoutCache.h"
 #include "text/TextLayout.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 
@@ -47,6 +48,7 @@ namespace mocca::mtext::detail
 
 	private:
 		inline static LayoutCache cache{64};
-		inline static LayoutStats stats;
+		inline static std::atomic<uint64_t> layoutBuilds{0};
+		inline static std::atomic<uint64_t> layoutHits{0};
 	};
 }

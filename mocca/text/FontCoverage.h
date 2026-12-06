@@ -3,6 +3,7 @@
 #include "text/FontTypes.h"
 #include <cstdint>
 #include <memory>
+#include <shared_mutex>
 #include <unordered_map>
 
 namespace mocca::mtext::detail
@@ -19,6 +20,7 @@ namespace mocca::mtext::detail
 
 	private:
 		static auto SetFor(FontFaceId face) -> const hb_set_t*;
+		inline static std::shared_mutex mutex;
 		inline static std::unordered_map<FontFaceId, SetPtr> sets;
 	};
 }

@@ -5,6 +5,7 @@
 #include "style/ComputedStyle.h"
 #include "anim/Curve.h"
 #include "anim/Spring.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -22,7 +23,7 @@ namespace mocca
 
 namespace mocca::detail
 {
-	inline NodeId nextNodeId = 1;
+	inline std::atomic<NodeId> nextNodeId = 1;
 
 	struct ActiveTransition
 	{
@@ -132,8 +133,7 @@ namespace mocca::detail
 		auto FindTransition(styles::StyleProperty prop) -> ActiveTransition*;
 		void RemoveTransition(styles::StyleProperty prop);
 
-		[[nodiscard]] auto ResolveStyle() const
-			-> const styles::ComputedStyle&;
+		[[nodiscard]] auto ResolveStyle() const -> const styles::ComputedStyle&;
 
 		[[nodiscard]] auto GetX() const -> float;
 		[[nodiscard]] auto GetY() const -> float;

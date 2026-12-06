@@ -179,6 +179,7 @@ if get_option('tests')
             'test/SurfaceLifecycleTest.cpp',
             'test/TextLayoutTest.cpp',
             'test/ThreadGuardTest.cpp',
+            'test/ThreadSafetyTest.cpp',
             'test/TimerTest.cpp',
             'test/behaviors/CollectionTest.cpp',
             'test/behaviors/ControllableStateTest.cpp',

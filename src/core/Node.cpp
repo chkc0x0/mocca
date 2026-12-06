@@ -745,7 +745,7 @@ namespace mocca::detail
 		mc_profileFunction();
 
 		auto node = std::make_unique<Node>();
-		node->Id = nextNodeId++;
+		node->Id = nextNodeId.fetch_add(1, std::memory_order_relaxed);
 		node->Key = element.Key;
 		node->Declared.Assign(element.Style);
 		node->DepGroups = node->Declared.DependentGroups();

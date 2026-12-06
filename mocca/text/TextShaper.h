@@ -4,6 +4,7 @@
 #include "TextLayout.h"
 #include "core/Identifiers.h"
 #include "hb.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string_view>
@@ -50,6 +51,14 @@ namespace mocca::mtext::detail
 		static auto GetStats() -> TextShaperStats;
 
 	private:
+		struct ThreadFonts
+		{
+			uint32_t Generation = ~uint32_t{0};
+			std::unordered_map<FontKey, FontPtr, FontKeyHash> Map;
+		};
+
+		static auto ThreadFonts() -> struct ThreadFonts&;
+
 		static auto ReportNoFace() -> std::shared_ptr<const ShapedText>;
 		static auto FontFor(
 			hb_face_t* face,
@@ -57,10 +66,12 @@ namespace mocca::mtext::detail
 			const std::vector<hb_variation_t>& variations
 		) -> hb_font_t*;
 
-		inline static TextShaperStats stats;
+		inline static std::atomic<uint64_t> shapeCalls{0};
+		inline static std::atomic<uint64_t> shapeHits{0};
+		inline static std::atomic<uint64_t> bidiResolves{0};
 		inline static ShapeCache cache{64};
-		inline static std::unordered_map<FontKey, FontPtr, FontKeyHash> fonts;
-		inline static uint64_t nextShapedId = 1;
-		inline static bool warnedNoFace = false;
+		inline static std::atomic<uint32_t> fontGeneration{0};
+		inline static std::atomic<uint64_t> nextShapedId{1};
+		inline static std::atomic<bool> warnedNoFace{false};
 	};
 }

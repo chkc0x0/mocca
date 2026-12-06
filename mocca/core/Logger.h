@@ -1,6 +1,8 @@
 #pragma once
+#include <atomic>
 #include <format>
 #include <functional>
+#include <mutex>
 #include <string_view>
 
 namespace mocca
@@ -20,7 +22,7 @@ namespace mocca
 		InvalidState = 2,
 		InvalidArgument = 3,
 		UserSide = 4,
-		Unknown = 255
+		Unknown = 255,
 	};
 
 	struct LogMessage
@@ -89,9 +91,11 @@ namespace mocca
 		}
 
 	private:
+
+		static inline std::mutex mutex;
 		static inline LogCallback callback{nullptr};
 		static inline void* logUserData{nullptr};
-		static inline ErrorCode lastError{ErrorCode::None};
+		static inline std::atomic<ErrorCode> lastError{ErrorCode::None};
 
 		static void LogImpl(
 			LogLevel severity,

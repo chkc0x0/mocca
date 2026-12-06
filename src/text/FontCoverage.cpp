@@ -3,6 +3,8 @@
 #include "hb.h"
 #include "text/FontRegistry.h"
 #include <memory>
+#include <mutex>
+#include <shared_mutex>
 #include <unordered_map>
 
 namespace mocca::mtext::detail
@@ -25,12 +27,22 @@ namespace mocca::mtext::detail
 
 	auto FontCoverage::Covers(FontFaceId face, uint32_t codepoint) -> bool
 	{
+		{
+			std::shared_lock lock{mutex};
+			if (auto it = sets.find(face); it != sets.end())
+			{
+				return hb_set_has(it->second.get(), codepoint) != 0;
+			}
+		}
+
+		std::unique_lock lock{mutex};
 		const hb_set_t* set = SetFor(face);
 		return (set != nullptr) && (hb_set_has(set, codepoint) != 0);
 	}
 
 	void FontCoverage::Clear()
 	{
+		std::unique_lock lock{mutex};
 		sets.clear();
 	}
 }

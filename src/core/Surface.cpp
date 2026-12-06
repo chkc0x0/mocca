@@ -472,7 +472,7 @@ namespace mocca
 
 		if (_root == nullptr)
 		{
-			_rootId = detail::nextNodeId;
+			_rootId = detail::nextNodeId.load(std::memory_order_relaxed);
 		}
 		std::shared_ptr<EventView> focusedEvents;
 		if (auto* focused =

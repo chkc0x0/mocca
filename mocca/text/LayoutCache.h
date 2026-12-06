@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <list>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 
 namespace mocca::mtext::detail
@@ -48,6 +49,7 @@ namespace mocca::mtext::detail
 		};
 
 		size_t _capacity;
+		mutable std::mutex _mutex;
 		std::list<Entry> _entries;
 		std::unordered_map<LayoutKey, std::list<Entry>::iterator, LayoutKeyHash>
 			_index;

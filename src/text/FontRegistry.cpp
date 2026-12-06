@@ -7,12 +7,14 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <utility>
 
 namespace mocca::mtext
 {
 	struct FontRegistry::LoadedFaces
 	{
+		std::mutex Mutex;
 		std::unordered_map<FontFaceId, detail::FacePtr> Faces;
 	};
 
@@ -24,8 +26,16 @@ namespace mocca::mtext
 
 	auto FontRegistry::Face(FontFaceId id) -> hb_face_t*
 	{
+		std::unique_lock lock{_loaded->Mutex};
+
+		if (auto it = _loaded->Faces.find(id); it != _loaded->Faces.end())
+		{
+			return it->second.get();
+		}
+
 		if (id >= _entries.size())
 		{
+			lock.unlock();
 			mc_error(
 				ErrorCode::InvalidArgument,
 				"font face id {} is not registered",
@@ -33,17 +43,13 @@ namespace mocca::mtext
 			);
 			return nullptr;
 		}
-		
-		if (auto it = _loaded->Faces.find(id); it != _loaded->Faces.end())
-		{
-			return it->second.get();
-		}
 
 		const auto& entry = _entries[id];
 
 		detail::BlobPtr blob = detail::makeBlob(entry.Source);
 		if ((blob == nullptr) || (hb_blob_get_length(blob.get()) == 0))
 		{
+			lock.unlock();
 			mc_error(
 				ErrorCode::InvalidArgument,
 				"font {} contains no readable data",
@@ -58,6 +64,7 @@ namespace mocca::mtext
 		};
 		if (face == nullptr)
 		{
+			lock.unlock();
 			mc_error(
 				ErrorCode::InvalidArgument,
 				"could not create face {} (index {})",
@@ -196,10 +203,13 @@ namespace mocca::mtext
 			family.push_back(entry.Id);
 			_entries.push_back(std::move(entry));
 
-			_loaded->Faces.emplace(
-				_entries.back().Id,
-				std::move(loaded.Face)
-			);
+			{
+				std::lock_guard lock{_loaded->Mutex};
+				_loaded->Faces.emplace(
+					_entries.back().Id,
+					std::move(loaded.Face)
+				);
+			}
 
 			mc_debug(
 				"added entry ({}) to font family {} from file",
@@ -242,7 +252,7 @@ namespace mocca::mtext
 	) const -> FontStack
 	{
 		mc_profileFunction();
-		
+
 		FontStack out;
 		out.Request = q;
 		out.Entries.reserve(families.size());

@@ -1,13 +1,23 @@
 #include "core/Application.h"
+#include <atomic>
 #include <csignal>
 #include <cstdio>
+#include <mutex>
 #include <print>
 
 namespace mocca
 {
 	void Logger::Log(LogMessage& message)
 	{
-		if (callback == nullptr)
+		LogCallback cb;
+		void* user = nullptr;
+		{
+			std::scoped_lock lock{mutex};
+			cb = callback;
+			user = logUserData;
+		}
+
+		if (cb == nullptr)
 		{
 			if (message.Severity == LogLevel::Error)
 			{
@@ -26,8 +36,8 @@ namespace mocca
 			return;
 		}
 
-		callback(message, logUserData);
-		lastError = message.Code;
+		cb(message, user);
+		lastError.store(message.Code, std::memory_order_relaxed);
 
 	fail:
 		if (message.Code == ErrorCode::AssertFailed)

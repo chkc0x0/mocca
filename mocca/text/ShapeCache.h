@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <list>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -44,6 +45,7 @@ namespace mocca::mtext::detail
 
 		void _evict(const ShapeKey& key);
 
+		mutable std::mutex _mutex;
 		size_t _capacity;
 		std::list<Entry> _entries;
 		std::unordered_multimap<size_t, std::list<Entry>::iterator> _index;

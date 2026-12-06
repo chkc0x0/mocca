@@ -22,6 +22,7 @@ namespace mocca::mtext::detail
 	auto ShapeCache::Find(const ShapeKey& key)
 		-> std::shared_ptr<const ShapedText>
 	{
+		std::lock_guard lock{_mutex};
 		auto range = _index.equal_range(hashShapeKey(key));
 		for (auto it = range.first; it != range.second; ++it)
 		{
@@ -39,6 +40,7 @@ namespace mocca::mtext::detail
 		std::shared_ptr<const ShapedText> value
 	)
 	{
+		std::lock_guard lock{_mutex};
 		_entries.push_front(Entry{.Key = key, .Value = std::move(value)});
 		_index.emplace(hashShapeKey(key), _entries.begin());
 
@@ -50,6 +52,7 @@ namespace mocca::mtext::detail
 
 	void ShapeCache::Clear()
 	{
+		std::lock_guard lock{_mutex};
 		_entries.clear();
 		_index.clear();
 	}

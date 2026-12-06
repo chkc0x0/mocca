@@ -44,7 +44,7 @@ namespace mocca
 
 		Entry entry;
 		entry.Id = _nextId++;
-		entry.Kind = kind;
+		entry.Type = kind;
 		entry.DeadlineMs = delayMs;
 		entry.PeriodMs = (kind == Kind::Interval) ? delayMs : 0.0;
 		entry.Fn = std::move(fn);
@@ -189,7 +189,7 @@ namespace mocca
 					entry.FiredSeq = seq;
 					fn = entry.Fn;
 
-					if (entry.Kind == Kind::Interval)
+					if (entry.Type == Kind::Interval)
 					{
 						_rearm(entry, nowMs);
 					}
