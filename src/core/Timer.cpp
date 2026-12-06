@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 namespace mocca
 {
@@ -134,46 +135,76 @@ namespace mocca
 	auto TimerQueue::FireDue(double nowMs, std::size_t cap) -> std::size_t
 	{
 		std::size_t fired = 0;
+		auto seq = ++_seq;
+		std::vector<TimerId> due;
 
 		while (fired < cap)
 		{
-			std::function<void()> fn;
+			due.clear();
 
 			{
 				std::scoped_lock lock{_mutex};
-				if (_deadlines.empty() ||
-					_deadlines.begin()->first.first > nowMs)
+
+				for (const auto& [Where, Id] : _deadlines)
+				{
+					if (Where.first > nowMs)
+					{
+						break;
+					}
+
+					auto it = _entries.find(Id);
+					if (it == _entries.end() || it->second.FiredSeq == seq)
+					{
+						continue;
+					}
+
+					due.push_back(Id);
+				}
+			}
+
+			if (due.empty())
+			{
+				break;
+			}
+
+			for (auto id : due)
+			{
+				if (fired >= cap)
 				{
 					break;
 				}
 
-				auto id = _deadlines.begin()->second;
-				auto it = _entries.find(id);
-				if (it == _entries.end())
-				{
-					_deadlines.erase(_deadlines.begin());
-					continue;
-				}
+				std::function<void()> fn;
 
-				auto& entry = it->second;
-				fn = std::move(entry.Fn);
-
-				if (entry.Kind == Kind::Interval)
 				{
+					std::scoped_lock lock{_mutex};
+
+					auto it = _entries.find(id);
+					if (it == _entries.end() || it->second.FiredSeq == seq)
+					{
+						continue;
+					}
+
+					auto& entry = it->second;
+					entry.FiredSeq = seq;
 					fn = entry.Fn;
-					_rearm(entry, nowMs);
-				}
-				else
-				{
-					fn = std::move(entry.Fn);
-					_erase(it);
-				}
-			}
 
-			fired++;
-			if (fn)
-			{
-				fn();
+					if (entry.Kind == Kind::Interval)
+					{
+						_rearm(entry, nowMs);
+					}
+					else
+					{
+						_erase(it);
+					}
+				}
+
+				fired++;
+
+				if (fn)
+				{
+					fn();
+				}
 			}
 		}
 

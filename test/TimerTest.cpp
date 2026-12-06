@@ -2,8 +2,12 @@
 #include "core/Timer.h"
 #include "core/Hooks.h"
 #include "core/async/Promise.h"
+#include "core/async/ThreadPool.h"
+#include <atomic>
+#include <chrono>
 #include <exception>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -76,6 +80,9 @@ namespace mtest
 		mocca::setTimeout(0.0, []() -> void { l().Order.emplace_back("a"); });
 		mocca::setTimeout(10.0, []() -> void { l().Order.emplace_back("b"); });
 
+		EXPECT_TRUE(l().Order.empty()) << "arming must not fire anything";
+
+		Tick();;
 		EXPECT_EQ(l().Order, (std::vector<std::string>{"a", "b"}));
 
 		Tick();
@@ -441,6 +448,479 @@ namespace mtest
 		Tick();
 		auto delay = App().NextWakeDelayMs();
 		EXPECT_DOUBLE_EQ(delay, 0.0);
+	}
+
+	template <class P>
+	auto pumpTicks(SurfaceTest& test, P& promise, int frames = 600) -> bool
+	{
+		for (int i = 0; i < frames; ++i)
+		{
+			test.Step();
+			if (!promise.Pending())
+			{
+				mocca::async::drainMainThread();
+				return true;
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		return !promise.Pending();
+	}
+
+	template <class Predicate>
+	auto drainUntil(Predicate reached, int spins = 4000) -> bool
+	{
+		for (int i = 0; i < spins; ++i)
+		{
+			mocca::async::drainMainThread();
+
+			if (reached())
+			{
+				return true;
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		return reached();
+	}
+
+	template <class Predicate>
+	auto pumpUntil(SurfaceTest& test, Predicate reached, int frames = 600)
+		-> bool
+	{
+		for (int i = 0; i < frames; ++i)
+		{
+			test.Step();
+
+			if (reached())
+			{
+				return true;
+			}
+
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		return reached();
+	}
+
+	TEST_F(TimerTest, BgTimeoutRunsOnWorkerThenMain)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(2);
+
+		std::atomic<bool> bodyOnUiThread{true};
+		auto workerId = std::thread::id{};
+		auto continuationOnUiThread = false;
+		auto value = 0;
+
+		auto promise = pool.Defer(
+			10.0,
+			[&bodyOnUiThread,
+			 &workerId](const mocca::async::CancelToken&) -> int
+			{
+				bodyOnUiThread = mocca::Application::IsMainThread();
+				workerId = std::this_thread::get_id();
+				return 21;
+			}
+		);
+
+		promise.Then(
+			[&continuationOnUiThread, &value](int v) -> void
+			{
+				continuationOnUiThread = mocca::Application::IsMainThread();
+				value = v;
+			}
+		);
+
+		EXPECT_EQ(l().Fires, 0);
+		ASSERT_TRUE(pumpTicks(*this, promise));
+
+		EXPECT_FALSE(bodyOnUiThread);
+		EXPECT_NE(workerId, std::this_thread::get_id());
+		EXPECT_TRUE(continuationOnUiThread);
+		EXPECT_EQ(value, 21);
+	}
+
+	TEST_F(TimerTest, BgTimeoutRespectsDeadline)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		auto ran = false;
+		auto promise = pool.Defer(
+			100.0,
+			[&ran](const mocca::async::CancelToken&) -> void { ran = true; }
+		);
+
+		Tick();
+		EXPECT_FALSE(ran);
+		EXPECT_TRUE(promise.Pending());
+
+		ASSERT_TRUE(pumpTicks(*this, promise));
+		EXPECT_TRUE(ran);
+	}
+
+	TEST_F(TimerTest, BgTimeoutCancelDropsJob)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<int> ran{0};
+		auto promise = pool.Defer(
+			10.0,
+			[&ran](const mocca::async::CancelToken&) -> void
+			{ ran.fetch_add(1); }
+		);
+
+		EXPECT_EQ(App().Timers().Count(), 1U);
+		promise.Cancel();
+		EXPECT_EQ(App().Timers().Count(), 0U);
+
+		Tick(4);
+		EXPECT_EQ(ran.load(), 0);
+	}
+
+	TEST_F(TimerTest, BgTimeoutSeesCancelInsideBody)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<bool> sawCancel{false};
+		auto promise = pool.Defer(
+			0.0,
+			[&sawCancel](const mocca::async::CancelToken& token) -> void
+			{
+				for (int i = 0; i < 4000; ++i)
+				{
+					if (token.Cancelled())
+					{
+						sawCancel = true;
+						return;
+					}
+
+					std::this_thread::sleep_for(std::chrono::microseconds(200));
+				}
+			}
+		);
+
+		Step();
+		promise.Cancel();
+
+		for (int i = 0; i < 400 && !sawCancel.load(); ++i)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			Step();
+		}
+
+		EXPECT_TRUE(sawCancel);
+	}
+
+	TEST_F(TimerTest, BgWorkDoesNotBlockUiTimers)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(2);
+
+		std::atomic<bool> workerStarted{false};
+		auto done = false;
+
+		auto job = pool.Submit(
+			[&workerStarted](const mocca::async::CancelToken&) -> void
+			{
+				workerStarted = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(120));
+			}
+		);
+
+		auto ticksWhileBusy = 0;
+		auto interval = mocca::setInterval(
+			16.0,
+			[&ticksWhileBusy]() -> void { ticksWhileBusy++; }
+		);
+
+		for (int i = 0; i < 200 && !workerStarted.load(); ++i)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+
+		for (int i = 0; i < 4; ++i)
+		{
+			Tick();
+		}
+
+		mocca::clearTimer(interval);
+		job.Then([&done]() -> void { done = true; });
+
+		ASSERT_TRUE(pumpUntil(*this, [&done]() -> bool { return done; }));
+		EXPECT_GE(ticksWhileBusy, 4);
+	}
+
+	TEST_F(TimerTest, BgTimeoutPropagatesBodyThrow)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::exception_ptr error;
+		auto promise = pool.Defer(
+			0.0,
+			[](const mocca::async::CancelToken&) -> int
+			{ throw std::runtime_error("boom"); }
+		);
+
+		promise.Catch(
+			[&error](std::exception_ptr e) -> int
+			{
+				error = std::move(e);
+				return 0;
+			}
+		);
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&error]() -> bool { return error != nullptr; })
+		);
+		ASSERT_NE(error, nullptr);
+
+		auto message = std::string{};
+		try
+		{
+			std::rethrow_exception(error);
+		}
+		catch (const std::exception& e)
+		{
+			message = e.what();
+		}
+		EXPECT_EQ(message, "boom");
+	}
+
+	TEST_F(TimerTest, BgTimeoutUsesAppPool)
+	{
+		reset();
+
+		std::atomic<bool> ran{false};
+		auto value = 0;
+
+		auto promise = mocca::async::setTimeoutBg(
+			0.0,
+			[&ran](const mocca::async::CancelToken&) -> int
+			{
+				ran = true;
+				return 3;
+			}
+		);
+
+		promise.Then([&value](int v) -> void { value = v; });
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&value]() -> bool { return value == 3; })
+		);
+		EXPECT_TRUE(ran);
+	}
+
+	TEST_F(TimerTest, BgIntervalRepeatsOnPool)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(2);
+
+		std::atomic<int> runs{0};
+		auto interval = pool.DeferInterval(
+			16.0,
+			[&runs](const mocca::async::CancelToken&) -> bool
+			{
+				runs.fetch_add(1);
+				return true;
+			}
+		);
+
+		EXPECT_NE(interval.Id, 0U);
+		EXPECT_EQ(App().Timers().Count(), 1U);
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&runs]() -> bool { return runs.load() >= 3; })
+		);
+
+		interval.Cancel();
+		EXPECT_EQ(App().Timers().Count(), 0U);
+		
+		ASSERT_TRUE(drainUntil(
+			[&pool]() -> bool
+			{ return pool.Running() == 0 && pool.Queued() == 0; }
+		));
+
+		auto after = runs.load();
+		Tick(3);
+		EXPECT_EQ(runs.load(), after);
+	}
+
+	TEST_F(TimerTest, BgIntervalSkipsTicksWhenBodyBusy)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<int> started{0};
+		std::atomic<bool> release{false};
+
+		auto interval = pool.DeferInterval(
+			16.0,
+			[&started, &release](const mocca::async::CancelToken&) -> bool
+			{
+				started.fetch_add(1);
+
+				while (!release.load())
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				}
+
+				return true;
+			}
+		);
+
+		Step();;
+		ASSERT_TRUE(pumpUntil(
+			*this,
+			[&started]() -> bool { return started.load() == 1; }
+		));
+
+		Tick(4);
+		EXPECT_EQ(started.load(), 1);
+
+		release = true;
+		ASSERT_TRUE(pumpUntil(
+			*this,
+			[&started]() -> bool { return started.load() >= 2; }
+		));
+
+		interval.Cancel();
+		Tick(2);
+	}
+
+	TEST_F(TimerTest, BgIntervalStopsAtReturnFalse)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<int> runs{0};
+		auto interval = pool.DeferInterval(
+			16.0,
+			[&runs](const mocca::async::CancelToken&) -> bool
+			{
+				runs.fetch_add(1);
+				return false;
+			}
+		);
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&runs]() -> bool { return runs.load() == 1; })
+		);
+
+		EXPECT_TRUE(pumpUntil(
+			*this,
+			[this]() -> bool { return App().Timers().Count() == 0; }
+		));
+
+		Tick(4);
+		EXPECT_EQ(runs.load(), 1);
+		EXPECT_FALSE(App().Timers().Has(interval.Id));
+	}
+
+	TEST_F(TimerTest, BgIntervalCancelFlipsToken)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<bool> sawCancel{false};
+		auto interval = pool.DeferInterval(
+			16.0,
+			[&sawCancel](const mocca::async::CancelToken& token) -> bool
+			{
+				for (int i = 0; i < 4000; ++i)
+				{
+					if (token.Cancelled())
+					{
+						sawCancel = true;
+						return false;
+					}
+
+					std::this_thread::sleep_for(std::chrono::microseconds(200));
+				}
+
+				return true;
+			}
+		);
+
+		Step();
+		interval.Cancel();
+
+		for (int i = 0; i < 400 && !sawCancel.load(); ++i)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			Step();
+		}
+
+		EXPECT_TRUE(sawCancel);
+	}
+
+	TEST_F(TimerTest, BgIntervalStopsWhenBodyThrows)
+	{
+		reset();
+
+		mocca::async::ThreadPool pool(1);
+
+		std::atomic<int> runs{0};
+		auto interval = pool.DeferInterval(
+			16.0,
+			[&runs](const mocca::async::CancelToken&) -> bool
+			{
+				runs.fetch_add(1);
+				throw std::runtime_error("poll failed");
+			}
+		);
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&runs]() -> bool { return runs.load() == 1; })
+		);
+
+		EXPECT_TRUE(pumpUntil(
+			*this,
+			[this]() -> bool { return App().Timers().Count() == 0; }
+		));
+
+		EXPECT_TRUE(Saw("background interval body threw"));
+	}
+
+	TEST_F(TimerTest, BgIntervalUsesAppPool)
+	{
+		reset();
+
+		std::atomic<int> runs{0};
+		auto interval = mocca::async::setIntervalBg(
+			16.0,
+			[&runs](const mocca::async::CancelToken&) -> bool
+			{
+				runs.fetch_add(1);
+				return runs.load() < 2;
+			}
+		);
+
+		EXPECT_NE(interval.Id, 0U);
+		Tick(2);
+
+		ASSERT_TRUE(
+			pumpUntil(*this, [&runs]() -> bool { return runs.load() >= 2; })
+		);
+		EXPECT_EQ(runs.load(), 2);
+
+		interval.Cancel();
 	}
 
 	TEST(TimerQueueUnit, StandaloneQueueOrdersAndRearms)

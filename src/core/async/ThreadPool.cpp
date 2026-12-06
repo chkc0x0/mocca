@@ -1,10 +1,93 @@
 #include "core/async/ThreadPool.h"
+#include "core/Application.h"
 #include "core/Logger.h"
 #include <algorithm>
 #include <atomic>
 
 namespace mocca::async
 {
+	auto defaultPool() -> ThreadPool*
+	{
+		if (Application::main == nullptr)
+		{
+			return nullptr;
+		}
+
+		return &Application::main->Concurrency();
+	}
+
+	auto ThreadPool::DeferInterval(
+		double ms,
+		std::function<bool(const CancelToken&)> fn
+	) -> DeferredInterval
+	{
+		if (fn == nullptr)
+		{
+			return {};
+		}
+
+		struct State
+		{
+			std::atomic<bool> Busy{false};
+			CancelToken Token;
+			mocca::TimerId Id = 0;
+		};
+
+		auto state = std::make_shared<State>();
+		auto* self = this;
+
+		state->Id = mocca::setInterval(
+			ms,
+			[state, self, fn = std::move(fn)]() -> void
+			{
+				if (state->Token.Cancelled())
+				{
+					return;
+				}
+
+				if (state->Busy.exchange(true))
+				{
+					return;
+				}
+
+				auto job = self->Submit(
+					[state, fn](const CancelToken&) -> bool
+					{ return fn(state->Token); }
+				);
+
+				job.Then(
+					   [state](bool keep) -> void
+					   {
+						   state->Busy = false;
+
+						   if (!keep)
+						   {
+							   state->Token.Cancel();
+							   mocca::clearTimer(state->Id);
+						   }
+					   }
+				)
+					.Catch(
+						[state](std::exception_ptr error) -> void
+						{
+							state->Busy = false;
+							state->Token.Cancel();
+							mocca::clearTimer(state->Id);
+
+							mc_error(
+								ErrorCode::UserSide,
+								"background interval body threw, interval "
+								"stopped: {}",
+								detail::describe(error)
+							);
+						}
+					);
+			}
+		);
+
+		return {.Id = state->Id, .Token = state->Token};
+	}
+
 	ThreadPool::ThreadPool() : ThreadPool(PoolOptions{})
 	{
 	}

@@ -71,6 +71,7 @@ namespace mocca
 		std::map<Key, TimerId> _deadlines;
 		TimerId _nextId = 1;
 		std::uint64_t _order = 0;
+		std::uint64_t _seq = 0;
 	};
 
 	auto setTimeout(double delayMs, std::function<void()> fn) -> TimerId;
