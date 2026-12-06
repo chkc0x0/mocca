@@ -76,10 +76,22 @@ namespace sandbox
 		}
 	}
 
-	void SDL3PlatformInterface::WaitEvents()
+	void SDL3PlatformInterface::WaitEvents(uint32_t timeout)
 	{
 		SDL_Event event;
-		if (SDL_WaitEvent(&event))
+		bool dispatched = false;
+
+		if (timeout != 1)
+		{
+			dispatched =
+				SDL_WaitEventTimeout(&event, static_cast<Sint32>(timeout));
+		}
+		else
+		{
+			dispatched = SDL_WaitEvent(&event);
+		}
+
+		if (dispatched)
 		{
 			_dispatch(event);
 		}
@@ -120,14 +132,8 @@ namespace sandbox
 			"sdl3 only supports gl"
 		);
 
-		SDL_GL_SetAttribute(
-			SDL_GL_CONTEXT_MAJOR_VERSION,
-			requirements.Major
-		);
-		SDL_GL_SetAttribute(
-			SDL_GL_CONTEXT_MINOR_VERSION,
-			requirements.Minor
-		);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, requirements.Major);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, requirements.Minor);
 		if ((requirements.Flags & mocca::gfx::GraphicsFlags::Core) != 0U)
 		{
 			SDL_GL_SetAttribute(

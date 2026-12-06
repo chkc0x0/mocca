@@ -1,6 +1,7 @@
 #pragma once
 #include "CancelToken.h"
 #include "Mailbox.h"
+#include "core/Timer.h"
 #include <atomic>
 #include <cstddef>
 #include <exception>
@@ -47,6 +48,17 @@ namespace mocca
 
 		template <class F, class T>
 		using PromiseThenResult = ThenResult<F, T>::Type;
+
+		template <class T, bool IsVoid = std::is_void_v<T>>
+		struct ResolveSignature
+		{
+			using Type = void(T);
+		};
+
+		template <class T> struct ResolveSignature<T, true>
+		{
+			using Type = void();
+		};
 
 		template <class T> struct PromiseState
 		{
@@ -136,12 +148,11 @@ namespace mocca
 		using ValueType = T;
 		using State = detail::PromiseState<T>;
 		using Stored = detail::PromiseStored<T>;
-		using Resolve = std::conditional_t<
-			std::is_void_v<T>,
-			std::function<void()>,
-			std::function<void(T)>>;
+		using Resolve =
+			std::function<typename detail::ResolveSignature<T>::Type>;
 		using Reject = std::function<void(std::exception_ptr)>;
-		using Body = std::function<void(Resolve, Reject, const async::CancelToken&)>;
+		using Body =
+			std::function<void(Resolve, Reject, const async::CancelToken&)>;
 
 		Promise() = default;
 
@@ -150,7 +161,7 @@ namespace mocca
 		{
 		}
 
-		static auto New(Body body) -> Promise<T>
+		static auto New(const Body& body) -> Promise<T>
 		{
 			auto state = std::make_shared<State>();
 			Invoke(state, std::move(body));
@@ -492,10 +503,57 @@ namespace mocca
 			return Promise<T>{out};
 		}
 
+		static auto Timeout(Promise<T> p, double ms) -> Promise<T>
+		{
+			auto out = std::make_shared<State>();
+			auto settled = std::make_shared<std::atomic<bool>>(false);
+			auto timer = std::make_shared<TimerId>(0);
+
+			*timer = mocca::setTimeout(
+				ms,
+				[settled, out]() -> void
+				{
+					if (settled->exchange(true))
+					{
+						return;
+					}
+
+					out->Reject(std::make_exception_ptr(async::TimeoutError{}));
+				}
+			);
+
+			auto state = p._state;
+			state->Handled->store(true, std::memory_order_relaxed);
+
+			Attach(
+				state,
+				[state, out, settled, timer]() -> void
+				{
+					if (settled->exchange(true))
+					{
+						return;
+					}
+
+					mocca::clearTimer(*timer);
+
+					if (state->Error != nullptr)
+					{
+						out->Reject(state->Error);
+					}
+					else
+					{
+						out->Fulfil(*state->Value);
+					}
+				}
+			);
+
+			return Promise<T>{out};
+		}
+
 	private:
 		template <class> friend class Promise;
 
-		static auto Invoke(const std::shared_ptr<State>& state, Body body)
+		static auto Invoke(const std::shared_ptr<State>& state, const Body& body)
 			-> void
 		{
 			if (body == nullptr)
@@ -665,4 +723,51 @@ namespace mocca
 
 		std::shared_ptr<State> _state;
 	};
+
+	namespace async
+	{
+		inline auto sleep(double ms) -> Promise<void>
+		{
+			struct Slot
+			{
+				TimerId Id = 0;
+				bool Dead = false;
+			};
+
+			return Promise<void>::New(
+				[ms](
+					const Promise<void>::Resolve& resolve,
+					const Promise<void>::Reject&,
+					const async::CancelToken& token
+				) -> void
+				{
+					async::CancelToken self = token;
+					auto slot = std::make_shared<Slot>();
+					slot->Id = mocca::setTimeout(
+						ms,
+						[resolve, slot]() -> void
+						{
+							if (!slot->Dead)
+							{
+								resolve();
+							}
+						}
+					);
+
+					self.OnCancel(
+						[slot]() -> void
+						{
+							slot->Dead = true;
+							mocca::clearTimer(slot->Id);
+						}
+					);
+				}
+			);
+		}
+
+		template <class T> auto timeout(Promise<T> p, double ms) -> Promise<T>
+		{
+			return Promise<T>::Timeout(std::move(p), ms);
+		}
+	}
 }

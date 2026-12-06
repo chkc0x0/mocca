@@ -18,7 +18,7 @@ namespace mocca::platform
 		) -> std::unique_ptr<PlatformSurface> = 0;
 
 		virtual void PumpEvents() = 0;
-		virtual void WaitEvents() = 0;
+		virtual void WaitEvents(uint32_t timeout = -1) = 0;
 		virtual void Wake() = 0;
 
 		auto Clipboard() -> PlatformClipboard*

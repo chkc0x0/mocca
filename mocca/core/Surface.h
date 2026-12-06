@@ -133,6 +133,24 @@ namespace mocca
 			_animating = true;
 		}
 
+		[[nodiscard]] auto IsAnimating() const -> bool
+		{
+			if (_animating)
+			{
+				return true;
+			}
+
+			for (const auto& child : _children)
+			{
+				if (child->IsAnimating())
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		void RequestRepaint()
 		{
 			mc_assertUiThread("Surface::RequestRepaint");

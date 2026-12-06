@@ -71,6 +71,7 @@ namespace mocca
 		);
 
 		_interners = std::make_unique<detail::TypeInterners>();
+		_timers = std::make_unique<TimerQueue>();
 		if (auto* tcount = getenv("MC_THREADS"))
 		{
 			char* endptr;
@@ -98,6 +99,11 @@ namespace mocca
 
 	Application::~Application()
 	{
+		if (_timers != nullptr)
+		{
+			_timers->ClearAll();
+		}
+
 		_init = false;
 		_gfxDevice.reset();
 
@@ -125,10 +131,46 @@ namespace mocca
 		_pool = std::make_unique<async::ThreadPool>(options);
 	}
 
-	void Application::DrainMailbox()
+	void Application::_drainMailbox()
 	{
 		mc_assertUiThread("Application::_drainMailbox");
+
 		async::drainMainThread();
+		_fireTimers();
+		async::drainMainThread();
+	}
+
+	void Application::_fireTimers()
+	{
+		mc_assertUiThread("Application::_fireTimers");
+		if (_timers != nullptr)
+		{
+			_timers->FireDue(_context._timeMs, TimerQueue::MaxPerDrain);
+		}
+	}
+
+	auto Application::NextWakeDelayMs() const -> double
+	{
+		if (_context._store->ActiveAnimationCount() > 0 ||
+			_context._store->DirtyCount() > 0)
+		{
+			return 0.0;
+		}
+
+		for (const auto& surface : _surfaces)
+		{
+			if (surface->IsAnimating())
+			{
+				return 0.0;
+			}
+		}
+
+		if (_timers == nullptr)
+		{
+			return -1;
+		}
+
+		return _timers->NextDelayMs(_context._timeMs);
 	}
 
 	void Application::Tick()
@@ -191,7 +233,7 @@ namespace mocca
 			_platform->PumpEvents();
 		}
 
-		DrainMailbox();
+		_drainMailbox();
 
 		_animationsActive = _context._store->FlushAnimations(dt);
 
@@ -426,7 +468,7 @@ namespace mocca
 
 	auto Application::EmitEvent(ApplicationEvent event, void* data) -> bool
 	{
-		auto it = _events.Events.find((uint64_t)event);
+		auto it = _events.Events.find(static_cast<uint64_t>(event));
 		if (it == _events.Events.end())
 		{
 			return true;

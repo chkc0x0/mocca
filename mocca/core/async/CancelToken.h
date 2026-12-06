@@ -17,6 +17,14 @@ namespace mocca::async
 		}
 	};
 
+	class TimeoutError : public std::runtime_error
+	{
+	public:
+		TimeoutError() : std::runtime_error("promise timed out")
+		{
+		}
+	};
+
 	class CancelToken
 	{
 	public:

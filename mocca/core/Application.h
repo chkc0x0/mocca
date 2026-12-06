@@ -2,6 +2,7 @@
 #include "Context.h"
 #include "Surface.h"
 #include "core/Logger.h"
+#include "core/Timer.h"
 #include "core/async/ThreadPool.h"
 #include "utils/ThreadGuard.h"
 #include "gfx/RenderDevice.h"
@@ -112,7 +113,14 @@ namespace mocca
 		{
 			return *_pool;
 		}
-		
+
+		auto Timers() -> TimerQueue&
+		{
+			return *_timers;
+		}
+
+		[[nodiscard]] auto NextWakeDelayMs() const -> double;
+
 		void SetWorkerPoolOptions(const async::PoolOptions& options);
 
 		static void PostToMain(std::function<void()> fn)
@@ -144,7 +152,8 @@ namespace mocca
 		void _createPendingSurfaces();
 		void _reparentPendingSurfaces();
 
-		static void DrainMailbox();
+		void _drainMailbox();
+		void _fireTimers();
 
 		ApplicationID _id;
 
@@ -179,6 +188,7 @@ namespace mocca
 		std::unique_ptr<gfx::RenderDevice> _gfxDevice;
 		std::unique_ptr<platform::PlatformInterface> _platform;
 		std::unique_ptr<async::ThreadPool> _pool;
+		std::unique_ptr<TimerQueue> _timers;
 
 		struct
 		{

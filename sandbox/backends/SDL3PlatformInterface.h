@@ -27,7 +27,7 @@ namespace sandbox
 		~SDL3PlatformInterface() override;
 
 		void PumpEvents() override;
-		void WaitEvents() override;
+		void WaitEvents(uint32_t timeout) override;
 		void Wake() override;
 
 		auto CreateSurface(
@@ -35,10 +35,8 @@ namespace sandbox
 			const mocca::gfx::GraphicsRequirements& requirements
 		) -> std::unique_ptr<mocca::PlatformSurface> override;
 
-		void RegisterSurface(
-			std::uint32_t windowId,
-			::SDL3PlatformSurface* surface
-		);
+		void
+		RegisterSurface(std::uint32_t windowId, ::SDL3PlatformSurface* surface);
 		void UnregisterSurface(std::uint32_t windowId);
 
 	private:
