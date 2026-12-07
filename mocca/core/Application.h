@@ -1,6 +1,7 @@
 #pragma once
 #include "Context.h"
 #include "Surface.h"
+#include "core/FramePipeline.h"
 #include "core/Logger.h"
 #include "core/Timer.h"
 #include "core/async/ThreadPool.h"
@@ -121,6 +122,13 @@ namespace mocca
 
 		[[nodiscard]] auto NextWakeDelayMs() const -> double;
 
+		auto Pipeline() -> FramePipeline&
+		{
+			return *_pipeline;
+		}
+
+		void FlushRender();
+
 		void SetWorkerPoolOptions(const async::PoolOptions& options);
 
 		static void PostToMain(std::function<void()> fn)
@@ -142,6 +150,7 @@ namespace mocca
 		void SetRenderDevice(Args&&... args)
 		{
 			_gfxDevice = std::make_unique<T>(std::forward<Args>(args)...);
+			_applyRenderThreading();
 		}
 
 		void SetPlatformInterface(
@@ -156,6 +165,10 @@ namespace mocca
 
 		void _drainMailbox();
 		void _fireTimers();
+
+		auto _buildFramePacket(Surface& surface) -> gfx::FramePacket;
+		void _consumeFrame(gfx::FramePacket& packet);
+		void _applyRenderThreading();
 
 		ApplicationID _id;
 
@@ -174,7 +187,6 @@ namespace mocca
 
 		bool _inTick = false;
 		bool _init = false;
-		uint64_t _reportedMissingFeatures = 0;
 		bool _stateOnEffectWarned = false;
 		bool _hasLast = false;
 		uint32_t _stateOnEffectStreak = 0;
@@ -191,6 +203,7 @@ namespace mocca
 		std::unique_ptr<platform::PlatformInterface> _platform;
 		std::unique_ptr<async::ThreadPool> _pool;
 		std::unique_ptr<TimerQueue> _timers;
+		std::unique_ptr<FramePipeline> _pipeline;
 
 		struct
 		{

@@ -2,6 +2,7 @@
 #include "core/HookStore.h"
 #include "core/Logger.h"
 #include "gfx/ImageDecoderRegistry.h"
+#include "gfx/RenderTarget.h"
 #include "utils/ScopedProfiler.h"
 #include "utils/TypeInterners.h"
 #include <algorithm>
@@ -82,6 +83,9 @@ namespace mocca
 		{
 			_pool = std::make_unique<async::ThreadPool>();
 		}
+		_pipeline = std::make_unique<FramePipeline>(
+			[this](gfx::FramePacket& packet) -> void { _consumeFrame(packet); }
+		);
 		async::detail::setWakeHandler(
 			[this]() -> void
 			{
@@ -132,7 +136,8 @@ namespace mocca
 		}
 
 		_init = false;
-		_gfxDevice.reset();
+
+		_pipeline->Flush();
 
 		async::detail::setWakeHandler({});
 		_pool.reset();
@@ -144,6 +149,8 @@ namespace mocca
 			Surface::AnnounceSubtreeDestroyed(s.get());
 			s.reset();
 		}
+
+		_gfxDevice.reset();
 
 		if (main == this)
 		{
@@ -319,50 +326,88 @@ namespace mocca
 
 		for (auto& surface : _platformSurfaces)
 		{
-			mc_profileScope("Surface::Render");
-			auto* plat = surface->GetPlatform();
-
-			plat->BeginFrame();
-
-			if (surface->_renderer == nullptr && _gfxDevice != nullptr)
+			if (surface->_target == nullptr)
 			{
-				surface->_renderer =
-					_gfxDevice->CreateRenderer(surface, plat->GfxHandle());
+				continue;
 			}
 
-			if (surface->_renderer != nullptr)
-			{
-				auto size = plat->Size();
-
-				surface->SyncTextureConsumers(_textures);
-				_textureScratch.clear();
-				_textures.CollectFor(surface, _textureScratch);
-
-				gfx::detail::reportMissingFeatures(
-					surface->GetDrawData(),
-					surface->_renderer->Capabilities(),
-					_reportedMissingFeatures
-				);
-
-				surface->_renderer->Render({
-					.Commands = surface->GetDrawData(),
-					.Textures = _textureScratch,
-					.ViewportSize =
-						{
-							.X = static_cast<float>(size.X),
-							.Y = static_cast<float>(size.Y),
-						},
-					.Scale = plat->Scale(),
-				});
-			}
-
-			{
-				mc_profileScope("EndFrame");
-				plat->EndFrame();
-			}
+			_pipeline->Submit(_buildFramePacket(*surface));
 		}
 
 		_textures.FlushReleases();
+	}
+
+	auto Application::_buildFramePacket(Surface& surface) -> gfx::FramePacket
+	{
+		auto* plat = surface.GetPlatform();
+		auto size = plat->Size();
+
+		surface.SyncTextureConsumers(_textures);
+		_textureScratch.clear();
+		_textures.CollectFor(&surface, _textureScratch);
+
+		return {
+			*surface._target,
+			surface.GetDrawData(),
+			_textureScratch,
+			{
+				.X = static_cast<float>(size.X),
+				.Y = static_cast<float>(size.Y),
+			},
+			plat->Scale(),
+		};
+	}
+
+	void Application::_consumeFrame(gfx::FramePacket& packet)
+	{
+		mc_profileScope("Surface::Render");
+
+		auto& target = *packet.Target;
+		auto* plat = &target.GetPlatform();
+
+		plat->BeginFrame();
+
+		if (_gfxDevice != nullptr)
+		{
+			if (auto* renderer = target.EnsureRenderer(*_gfxDevice))
+			{
+				gfx::detail::reportMissingFeatures(
+					packet.Commands,
+					renderer->Capabilities(),
+					target.ReportedFeatures
+				);
+
+				renderer->Render(packet);
+			}
+		}
+
+		{
+			mc_profileScope("EndFrame");
+			plat->EndFrame();
+		}
+	}
+
+	void Application::_applyRenderThreading()
+	{
+		auto features = _gfxDevice != nullptr
+							? _gfxDevice->Capabilities().Features
+							: 0;
+
+		if ((features & gfx::bits(gfx::Feature::RenderThread)) != 0)
+		{
+			mc_warning(
+				"render device wants a render thread of its own; frames are "
+				"consumed inline until one exists"
+			);
+		}
+
+		_pipeline->SetInline(true);
+	}
+
+	void Application::FlushRender()
+	{
+		mc_assertUiThread("Application::FlushRender");
+		_pipeline->Flush();
 	}
 
 	void Application::_createPendingSurfaces()
@@ -582,6 +627,11 @@ namespace mocca
 
 		if (surface->_platform != nullptr)
 		{
+			surface->_target = std::make_unique<gfx::RenderTarget>(
+				*ptr,
+				*surface->_platform,
+				_textures
+			);
 			surface->_a11y = surface->_platform->CreateA11yBridge(*surface);
 		}
 

@@ -456,10 +456,15 @@ namespace mocca
 			std::erase(Application::main->_platformSurfaces, this);
 		}
 
-		if (_renderer != nullptr && _platform != nullptr)
+		if (_target != nullptr)
 		{
-			_platform->BeginFrame();
-			_renderer.reset();
+
+			if (Application::main != nullptr)
+			{
+				Application::main->FlushRender();
+			}
+
+			_target.reset();
 		}
 
 		if (Application::main != nullptr)

@@ -12,7 +12,7 @@ namespace mocca::gfx
 	public:
 		TextureCache(
 			TextureRegistry& registry,
-			std::span<Surface* const> served
+			TextureRegistry::SubscriberId sub
 		);
 		virtual ~TextureCache();
 

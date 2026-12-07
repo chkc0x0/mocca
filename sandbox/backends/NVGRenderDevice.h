@@ -18,25 +18,20 @@ namespace sandbox
 		[[nodiscard]] auto Requirements() const
 			-> mocca::gfx::GraphicsRequirements override;
 
-		auto CreateRenderer(
-			mocca::Surface* surf,
-			const mocca::gfx::GraphicsHandle& handle
-		) -> std::unique_ptr<mocca::gfx::Renderer> override;
+		auto CreateRenderer(mocca::gfx::RenderTarget& target)
+			-> std::unique_ptr<mocca::gfx::Renderer> override;
 	};
 
 	class NVGRenderer : public mocca::gfx::Renderer
 	{
 	public:
-		NVGRenderer(
-			mocca::Surface* surface,
-			const mocca::gfx::GraphicsHandle& handle
-		);
+		explicit NVGRenderer(mocca::gfx::RenderTarget& target);
 		~NVGRenderer() override;
 
 		[[nodiscard]] auto Capabilities() const
 			-> const mocca::gfx::Capabilities& override;
 
-		void Render(const mocca::gfx::FrameInfo& frame) override;
+		void Render(const mocca::gfx::FramePacket& frame) override;
 
 	private:
 		auto _fontIdFor(mocca::mtext::FontFaceId id) -> int;

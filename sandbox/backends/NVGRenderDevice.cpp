@@ -128,21 +128,14 @@ namespace sandbox
 		};
 	}
 
-	auto NVGRenderDevice::CreateRenderer(
-		mocca::Surface* surf,
-		const mocca::gfx::GraphicsHandle& handle
-	) -> std::unique_ptr<mocca::gfx::Renderer>
+	auto NVGRenderDevice::CreateRenderer(mocca::gfx::RenderTarget& target)
+		-> std::unique_ptr<mocca::gfx::Renderer>
 	{
-		return std::make_unique<NVGRenderer>(surf, handle);
+		return std::make_unique<NVGRenderer>(target);
 	}
 
-	NVGRenderer::NVGRenderer(
-		mocca::Surface* surface,
-		const mocca::gfx::GraphicsHandle& handle
-	)
+	NVGRenderer::NVGRenderer(mocca::gfx::RenderTarget& target)
 	{
-		(void)handle;
-
 		_vg = nvgCreateGL3(NVG_ANTIALIAS | NVG_STENCIL_STROKES);
 		if (_vg == nullptr)
 		{
@@ -156,7 +149,7 @@ namespace sandbox
 		_texCache = std::make_unique<NVGTextureCache>(
 			mocca::Application::main->Textures(),
 			_vg,
-			std::span<mocca::Surface* const>(&surface, 1)
+			target.Textures()
 		);
 	}
 
@@ -203,7 +196,7 @@ namespace sandbox
 		return false;
 	}
 
-	void NVGRenderer::Render(const mocca::gfx::FrameInfo& frame)
+	void NVGRenderer::Render(const mocca::gfx::FramePacket& frame)
 	{
 		if (_vg == nullptr)
 		{

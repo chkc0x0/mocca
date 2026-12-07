@@ -1,19 +1,13 @@
 #pragma once
 #include "GfxTypes.h"
 #include "gfx/Capabilities.h"
-#include "gfx/DrawCommands.h"
-#include "utils/Math.h"
 #include <memory>
-#include <span>
-
-namespace mocca
-{
-	class Surface;
-}
 
 namespace mocca::gfx
 {
 	class Renderer;
+	class RenderTarget;
+	struct FramePacket;
 
 	class RenderDevice
 	{
@@ -29,17 +23,13 @@ namespace mocca::gfx
 			return true;
 		};
 
-		virtual auto CreateRenderer(Surface* surf, const GraphicsHandle& handle)
-			-> std::unique_ptr<Renderer> = 0;
-	};
+		[[nodiscard]] virtual auto Capabilities() const -> gfx::Capabilities
+		{
+			return {};
+		}
 
-	struct FrameInfo
-	{
-	public:
-		std::span<const cmds::DrawCommand> Commands;
-		std::span<const Texture* const> Textures;
-		Vector2 ViewportSize;
-		Vector2 Scale;
+		virtual auto CreateRenderer(RenderTarget& target)
+			-> std::unique_ptr<Renderer> = 0;
 	};
 
 	class Renderer
@@ -50,6 +40,6 @@ namespace mocca::gfx
 		[[nodiscard]] virtual auto Capabilities() const
 			-> const Capabilities& = 0;
 
-		virtual void Render(const FrameInfo& frame) = 0;
+		virtual void Render(const FramePacket& frame) = 0;
 	};
 }

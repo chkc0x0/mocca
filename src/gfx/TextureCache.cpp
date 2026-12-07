@@ -5,9 +5,9 @@ namespace mocca::gfx
 {
 	TextureCache::TextureCache(
 		TextureRegistry& registry,
-		std::span<Surface* const> served
+		TextureRegistry::SubscriberId sub
 	)
-		: _registry(registry), _sub(registry.Subscribe(served))
+		: _registry(registry), _sub(sub)
 	{
 	}
 
@@ -151,6 +151,5 @@ namespace mocca::gfx
 		_entries.clear();
 		_seen.clear();
 		_warned.clear();
-		_registry.Unsubscribe(_sub);
 	}
 }

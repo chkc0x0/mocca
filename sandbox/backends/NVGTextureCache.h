@@ -1,7 +1,6 @@
 #pragma once
 #include "gfx/TextureCache.h"
 #include "nanovg.h"
-#include <span>
 
 namespace sandbox
 {
@@ -11,9 +10,9 @@ namespace sandbox
 		NVGTextureCache(
 			mocca::gfx::TextureRegistry& registry,
 			NVGcontext* vg,
-			std::span<mocca::Surface* const> served
+			mocca::gfx::TextureRegistry::SubscriberId sub
 		)
-			: TextureCache(registry, served), _vg(vg)
+			: TextureCache(registry, sub), _vg(vg)
 		{
 		}
 

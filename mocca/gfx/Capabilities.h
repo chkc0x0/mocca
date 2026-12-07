@@ -20,6 +20,7 @@ namespace mocca::gfx
 		Opacity = 1ULL << 10,
 		StrokedPaths = 1ULL << 11,
 		Transforms = 1ULL << 12,
+		RenderThread = 1ULL << 13,
 	};
 
 	constexpr auto bits(Feature feature) -> uint64_t
@@ -44,9 +45,8 @@ namespace mocca::gfx
 												bits(Feature::Text) |
 												bits(Feature::Transforms);
 
-	[[nodiscard]] auto drawCmdRequiredFeatures(
-		const cmds::DrawCommand& command
-	) -> uint64_t;
+	[[nodiscard]] auto drawCmdRequiredFeatures(const cmds::DrawCommand& command)
+		-> uint64_t;
 
 	[[nodiscard]] inline auto drawCmdMissingFeatures(
 		std::span<const cmds::DrawCommand> commands,

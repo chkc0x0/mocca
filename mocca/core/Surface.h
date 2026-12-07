@@ -5,6 +5,7 @@
 #include "Element.h"
 #include "a11y/Snapshot.h"
 #include "gfx/RenderDevice.h"
+#include "gfx/RenderTarget.h"
 #include "gfx/Texture.h"
 #include "input/InputTypes.h"
 #include "platform/PlatformSurface.h"
@@ -510,7 +511,7 @@ namespace mocca
 		Surface* _focusSurface = nullptr;
 		Surface* _captureSurface = nullptr;
 
-		std::unique_ptr<gfx::Renderer> _renderer;
+		std::unique_ptr<gfx::RenderTarget> _target;
 
 		std::unique_ptr<aria::Bridge> _a11y;
 		mutable std::mutex _a11yMutex;
