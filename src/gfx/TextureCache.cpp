@@ -38,7 +38,11 @@ namespace mocca::gfx
 
 			if (tex->Pixels.Empty())
 			{
-				if (_warned.insert(tex->Id).second)
+
+				bool staged = !isDrawable(tex->State) ||
+							  (entry != _entries.end() &&
+							   entry->second.Revision == tex->Revision);
+				if (!staged && _warned.insert(tex->Id).second)
 				{
 					mc_warning(
 						"texture {} (rev {}) has no pixels, cannot upload",
@@ -68,10 +72,15 @@ namespace mocca::gfx
 						.Handle = handle,
 						.Desc = tex->Desc,
 						.Revision = tex->Revision,
+						.State = tex->State,
 					}
 				);
 			}
-			else if (entry->second.Desc != tex->Desc)
+			else if (
+				entry->second.Desc != tex->Desc ||
+				(RebuildOnReady() && tex->State == TextureState::Ready &&
+				 entry->second.State != TextureState::Ready)
+			)
 			{
 				DestroyImpl(entry->second.Handle);
 
@@ -86,12 +95,14 @@ namespace mocca::gfx
 					.Handle = handle,
 					.Desc = tex->Desc,
 					.Revision = tex->Revision,
+					.State = tex->State,
 				};
 			}
 			else
 			{
 				UpdateImpl(entry->second.Handle, *tex);
 				entry->second.Revision = tex->Revision;
+				entry->second.State = tex->State;
 			}
 
 			_warned.erase(tex->Id);

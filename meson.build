@@ -61,6 +61,7 @@ sources = [
     'src/behaviors/Motion.cpp',
     'src/behaviors/Placement.cpp',
     'src/behaviors/Popup.cpp',
+    'src/gfx/ImageDecoder.cpp',
 
     'src/widgets/Button.cpp',
     'src/widgets/Hooks.cpp',
@@ -203,4 +204,3 @@ if get_option('tests')
     )
     test('mocca', test_exe, timeout: 60)
 endif
-

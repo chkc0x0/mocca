@@ -84,7 +84,7 @@ namespace mocca::styles::detail
 	auto loadImageFile(std::string_view path, uint32_t flags) -> gfx::TextureId
 	{
 		std::string key(path);
-		return Application::main->Textures().LoadNamed(key, key, flags);
+		return Application::main->Textures().LoadNamedAsync(key, key, flags);
 	}
 
 	auto loadImageMemory(
@@ -93,6 +93,10 @@ namespace mocca::styles::detail
 		uint32_t flags
 	) -> gfx::TextureId
 	{
-		return Application::main->Textures().LoadNamed(std::string(name), data, flags);
+		return Application::main->Textures().LoadNamedAsync(
+			std::string(name),
+			data,
+			flags
+		);
 	}
 }

@@ -3,6 +3,7 @@
 #include "gfx/RenderDevice.h"
 #include "text/FontTypes.h"
 #include <memory>
+#include <span>
 #include <unordered_map>
 
 struct NVGcontext;
@@ -39,6 +40,10 @@ namespace sandbox
 
 	private:
 		auto _fontIdFor(mocca::mtext::FontFaceId id) -> int;
+
+		auto _isPending(const mocca::gfx::TextureId& id) const -> bool;
+
+		std::span<const mocca::gfx::Texture* const> _textures;
 
 		NVGcontext* _vg = nullptr;
 		std::unique_ptr<NVGTextureCache> _texCache;

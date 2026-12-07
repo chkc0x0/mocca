@@ -34,12 +34,13 @@ namespace sandbox
 				_vg,
 				static_cast<int>(src.Desc.Width),
 				static_cast<int>(src.Desc.Height),
-				0,
+				NVG_IMAGE_GENERATE_MIPMAPS,
 				reinterpret_cast<const unsigned char*>(src.Pixels.Data())
 			));
 		}
 
-		void UpdateImpl(uintptr_t handle, const mocca::gfx::Texture& src) override
+		void
+		UpdateImpl(uintptr_t handle, const mocca::gfx::Texture& src) override
 		{
 			nvgUpdateImage(
 				_vg,

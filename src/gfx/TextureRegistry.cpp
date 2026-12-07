@@ -1,12 +1,43 @@
 #include "gfx/TextureRegistry.h"
 #include "core/Logger.h"
+#include "core/async/ThreadPool.h"
 #include "gfx/ImageDecoder.h"
 #include "gfx/ImageDecoderRegistry.h"
 #include "utils/ScopedProfiler.h"
+#include "utils/ThreadGuard.h"
 #include <algorithm>
+#include <fstream>
 
 namespace mocca::gfx
 {
+	auto readFileBytes(const std::string& path)
+		-> std::shared_ptr<const std::vector<std::byte>>
+	{
+		std::ifstream file(path, std::ios::binary | std::ios::ate);
+		if (!file)
+		{
+			return nullptr;
+		}
+
+		auto size = file.tellg();
+		if (size <= 0)
+		{
+			return nullptr;
+		}
+
+		auto bytes = std::make_shared<std::vector<std::byte>>(
+			static_cast<std::size_t>(size)
+		);
+		file.seekg(0);
+		file.read(reinterpret_cast<char*>(bytes->data()), size);
+		if (!file)
+		{
+			return nullptr;
+		}
+
+		return bytes;
+	}
+
 	auto expectedSize(const TextureDesc& desc) -> std::size_t
 	{
 		return static_cast<std::size_t>(desc.Width) * desc.Height *
@@ -23,6 +54,24 @@ namespace mocca::gfx
 			[&consumers](mocca::Surface* s) -> auto
 			{ return std::ranges::contains(consumers, s); }
 		);
+	}
+
+	TextureRegistry::TextureRegistry() : _lifetime(std::make_shared<Lifetime>())
+	{
+		_lifetime->Owner = this;
+	}
+
+	TextureRegistry::~TextureRegistry()
+	{
+		_lifetime->Owner = nullptr;
+
+		for (auto& s : _slots)
+		{
+			if (s.Alive)
+			{
+				s.Decode.Cancel();
+			}
+		}
 	}
 
 	auto TextureRegistry::_slot(TextureId id) -> Slot*
@@ -73,7 +122,7 @@ namespace mocca::gfx
 	) -> TextureId
 	{
 		mc_profileFunction();
-		
+
 		auto wanted = expectedSize(desc);
 		if (!pixels.Empty() && pixels.Size() != wanted)
 		{
@@ -106,14 +155,141 @@ namespace mocca::gfx
 		s.Destroying = false;
 		s.Src = std::move(source);
 		s.HydrateFailedRev = 0;
+		s.Decode = async::CancelToken{};
 		s.Consumers.clear();
 		s.Acked.clear();
 		s.Data.Id = {.Id = index, .Gen = s.Gen};
 		s.Data.Desc = desc;
 		s.Data.Revision = 1;
+		s.Data.State = pixels.Empty() ? TextureState::Pending
+									  : TextureState::Ready;
 		s.Data.Pixels = std::move(pixels);
 
 		return s.Data.Id;
+	}
+
+	auto TextureRegistry::CreatePending(const TextureDesc& desc, uint32_t flags)
+		-> PendingTexture
+	{
+		mc_assertUiThread("TextureRegistry::CreatePending");
+
+		auto wanted = desc;
+		wanted.Flags = flags;
+
+		auto id = Create(wanted, PixelBuffer{}, Source{});
+		if (auto* s = _slot(id); s != nullptr)
+		{
+			s->Data.Revision = 0;
+			s->Data.State = TextureState::Pending;
+
+			return PendingTexture{.Id = id, .Token = s->Decode};
+		}
+
+		return {};
+	}
+
+	auto TextureRegistry::ApplyChunk(TextureId id, ImageChunk chunk) -> bool
+	{
+		mc_assertUiThread("TextureRegistry::ApplyChunk");
+
+		auto* s = _slot(id);
+		if (s == nullptr)
+		{
+			return false;
+		}
+
+		if (chunk.Pixels.Empty())
+		{
+			s->Data.State = TextureState::Failed;
+			s->HydrateFailedRev = s->Data.Revision;
+			return false;
+		}
+
+		TextureDesc next = s->Data.Desc;
+		next.Width = chunk.Width;
+		next.Height = chunk.Height;
+		next.Format = chunk.Format;
+
+		if (chunk.Pixels.Size() != expectedSize(next))
+		{
+			mc_error(
+				ErrorCode::InvalidArgument,
+				"image chunk {}x{} expects {} bytes, got {}",
+				chunk.Width,
+				chunk.Height,
+				expectedSize(next),
+				chunk.Pixels.Size()
+			);
+			s->Data.State = TextureState::Failed;
+			return false;
+		}
+
+		if (!chunk.Final && _awaitingUpload(*s))
+		{
+			_dropped.fetch_add(1, std::memory_order_relaxed);
+			return true;
+		}
+
+		auto retired = std::move(s->Data.Pixels);
+
+		s->Data.Desc = next;
+		s->Data.Pixels = std::move(chunk.Pixels);
+		s->Data.Revision++;
+		s->Data.State = chunk.Final ? TextureState::Ready
+									: TextureState::Loading;
+		s->HydrateFailedRev = 0;
+
+		Retire(std::move(retired));
+
+		return true;
+	}
+
+	void TextureRegistry::Retire(PixelBuffer buffer)
+	{
+		if (buffer.Empty())
+		{
+			return;
+		}
+
+		auto* pool = async::defaultPool();
+		if (pool == nullptr || pool->Inline())
+		{
+			return;
+		}
+
+		pool->Submit(
+				async::ThreadPool::Lane::Background,
+				[buffer = std::move(buffer)](const async::CancelToken&)
+					-> void {}
+		).Catch([](const std::exception_ptr&) -> void {});
+	}
+
+	auto TextureRegistry::_awaitingUpload(const Slot& s) const -> bool
+	{
+		if (s.Data.Revision == 0)
+		{
+			return false;
+		}
+
+		bool shared = (s.Data.Desc.Flags & TextureFlags::Shared) != 0;
+
+		return std::ranges::any_of(
+			_subs,
+			[&](const auto& pair) -> auto
+			{
+				const auto& [Sub, Subscriber] = pair;
+
+				if (!shared && !servesAny(Subscriber.Served, s.Consumers))
+				{
+					return false;
+				}
+
+				auto ack = s.Acked.find(Sub);
+				return ack == s.Acked.end() || ack->second != s.Data.Revision;
+			}
+		);
+
+		return false;
 	}
 
 	auto TextureRegistry::Update(
@@ -145,6 +321,7 @@ namespace mocca::gfx
 		s->Data.Desc = next;
 		s->Data.Pixels = PixelBuffer::Copy(pixels);
 		s->Data.Revision++;
+		s->Data.State = TextureState::Ready;
 		s->HydrateFailedRev = 0;
 
 		return true;
@@ -159,6 +336,7 @@ namespace mocca::gfx
 		}
 
 		s->Owned = false;
+		s->Decode.Cancel();
 		CheckDestroy(*s);
 	}
 
@@ -380,6 +558,8 @@ namespace mocca::gfx
 			s.Consumers.clear();
 			s.Acked.clear();
 			s.Data = {};
+			s.Decode.Cancel();
+			s.Decode = async::CancelToken{};
 			s.Gen++;
 			_free.push_back(i);
 		}
@@ -448,19 +628,21 @@ namespace mocca::gfx
 			return false;
 		}
 
-		for (const auto& [Sub, Subscriber] : _subs)
-		{
-			if (!std::ranges::contains(Subscriber.Served, surface))
+		return std::ranges::any_of(
+			_subs,
+			[&](const auto& pair) -> auto
 			{
-				continue;
-			}
+				const auto& [Sub, Subscriber] = pair;
 
-			auto ack = s.Acked.find(Sub);
-			if (ack == s.Acked.end() || ack->second != s.Data.Revision)
-			{
-				return true;
+				if (!std::ranges::contains(Subscriber.Served, surface))
+				{
+					return false;
+				}
+
+				auto ack = s.Acked.find(Sub);
+				return ack == s.Acked.end() || ack->second != s.Data.Revision;
 			}
-		}
+		);
 
 		return false;
 	}
@@ -488,13 +670,12 @@ namespace mocca::gfx
 		}
 
 		s.Data.Pixels = std::move(pixels);
+		s.Data.State = TextureState::Ready;
 		return true;
 	}
 
-	auto TextureRegistry::Load(
-		std::span<const std::byte> data,
-		uint32_t flags
-	) -> gfx::TextureId
+	auto TextureRegistry::Load(std::span<const std::byte> data, uint32_t flags)
+		-> gfx::TextureId
 	{
 		gfx::DecodedImage image;
 		if (!ImageDecoderRegistry::Decode(data, image))
@@ -514,11 +695,9 @@ namespace mocca::gfx
 			data.end()
 		);
 		auto encodedSize = bytes->size();
-		auto source = [bytes](
-						  const gfx::TextureDesc& wanted,
-						  PixelBuffer& out,
-						  void*
-					  ) -> bool
+		auto source =
+			[bytes](const gfx::TextureDesc& wanted, PixelBuffer& out, void*)
+			-> bool
 		{
 			gfx::DecodedImage decoded;
 			if (!ImageDecoderRegistry::Decode(*bytes, decoded))
@@ -534,11 +713,7 @@ namespace mocca::gfx
 			return true;
 		};
 
-		auto id = Create(
-			desc,
-			std::move(image.Pixels),
-			std::move(source)
-		);
+		auto id = Create(desc, std::move(image.Pixels), std::move(source));
 		mc_debug(
 			"created texture {} (gen {}) from data ({} bytes)",
 			id.Id,
@@ -565,11 +740,9 @@ namespace mocca::gfx
 			.Flags = flags,
 		};
 
-		auto source = [path](
-						  const gfx::TextureDesc& wanted,
-						  PixelBuffer& out,
-						  void*
-					  ) -> bool
+		auto source =
+			[path](const gfx::TextureDesc& wanted, PixelBuffer& out, void*)
+			-> bool
 		{
 			gfx::DecodedImage decoded;
 			if (!ImageDecoderRegistry::DecodeFile(path, decoded))
@@ -585,11 +758,7 @@ namespace mocca::gfx
 			return true;
 		};
 
-		auto id = Create(
-			desc,
-			std::move(image.Pixels),
-			std::move(source)
-		);
+		auto id = Create(desc, std::move(image.Pixels), std::move(source));
 		mc_debug(
 			"created texture {} (gen {}) from file {}",
 			id.Id,
@@ -606,9 +775,9 @@ namespace mocca::gfx
 		uint32_t flags
 	) -> gfx::TextureId
 	{
-		if (auto it = _named.find(key);
-			it != _named.end() && it->second.Flags == flags &&
-			_anySlot(it->second.Id) != nullptr)
+		if (auto it = _named.find(key); it != _named.end() &&
+										it->second.Flags == flags &&
+										_anySlot(it->second.Id) != nullptr)
 		{
 			return it->second.Id;
 		}
@@ -628,9 +797,9 @@ namespace mocca::gfx
 		uint32_t flags
 	) -> gfx::TextureId
 	{
-		if (auto it = _named.find(key);
-			it != _named.end() && it->second.Flags == flags &&
-			_anySlot(it->second.Id) != nullptr)
+		if (auto it = _named.find(key); it != _named.end() &&
+										it->second.Flags == flags &&
+										_anySlot(it->second.Id) != nullptr)
 		{
 			return it->second.Id;
 		}
@@ -642,5 +811,216 @@ namespace mocca::gfx
 		}
 
 		return id;
+	}
+
+	auto TextureRegistry::LoadAsync(
+		const std::string& key,
+		std::span<const std::byte> probePrefix,
+		FetchBytes fetch,
+		uint32_t flags
+	) -> gfx::TextureId
+	{
+		mc_assertUiThread("TextureRegistry::LoadAsync");
+
+		if (auto it = _named.find(key); it != _named.end() &&
+										it->second.Flags == flags &&
+										_anySlot(it->second.Id) != nullptr)
+		{
+			return it->second.Id;
+		}
+
+		ImageInfo info;
+		auto known = !probePrefix.empty() &&
+					 ImageDecoderRegistry::Probe(probePrefix, info);
+
+		auto pending = CreatePending(
+			TextureDesc{
+				.Width = info.Width,
+				.Height = info.Height,
+				.Format = TextureFormat::RGBA8,
+			},
+			flags
+		);
+		if (_anySlot(pending.Id) == nullptr)
+		{
+			return {};
+		}
+
+		_named[key] = Named{.Id = pending.Id, .Flags = flags};
+		_startDecode(pending, std::move(fetch), key);
+
+		if (!known)
+		{
+			mc_debug(
+				"image {} has no usable header, its size lands with the first "
+				"chunk",
+				key
+			);
+		}
+
+		return pending.Id;
+	}
+
+	auto TextureRegistry::LoadNamedAsync(
+		const std::string& key,
+		const std::string& path,
+		uint32_t flags
+	) -> gfx::TextureId
+	{
+		mc_assertUiThread("TextureRegistry::LoadNamedAsync");
+
+		if (auto it = _named.find(key); it != _named.end() &&
+										it->second.Flags == flags &&
+										_anySlot(it->second.Id) != nullptr)
+		{
+			return it->second.Id;
+		}
+
+		auto prefix = ImageDecoderRegistry::ReadFilePrefix(path);
+
+		return LoadAsync(
+			key,
+			prefix,
+			[path](const async::CancelToken&)
+				-> std::shared_ptr<const std::vector<std::byte>>
+			{ return readFileBytes(path); },
+			flags
+		);
+	}
+
+	auto TextureRegistry::LoadNamedAsync(
+		const std::string& key,
+		std::span<const std::byte> data,
+		uint32_t flags
+	) -> gfx::TextureId
+	{
+		mc_assertUiThread("TextureRegistry::LoadNamedAsync");
+
+		auto bytes = std::make_shared<const std::vector<std::byte>>(
+			data.begin(),
+			data.end()
+		);
+
+		return LoadAsync(
+			key,
+			data,
+			[bytes](const async::CancelToken&)
+				-> std::shared_ptr<const std::vector<std::byte>>
+			{ return bytes; },
+			flags
+		);
+	}
+
+	void TextureRegistry::_startDecode(
+		const PendingTexture& pending,
+		FetchBytes source,
+		std::string label
+	)
+	{
+		auto id = pending.Id;
+		auto token = pending.Token;
+		std::weak_ptr<Lifetime> guard = _lifetime;
+
+		auto body = [token, source = std::move(source), guard, id](
+						const async::CancelToken& job
+					) -> void
+		{
+			auto dead = [token, job]() -> bool
+			{ return job.Cancelled() || token.Cancelled(); };
+
+			auto fail = [guard, id]() -> void
+			{
+				async::postToMain(
+					[guard, id]() -> void
+					{
+						auto keep = guard.lock();
+						if (keep == nullptr || keep->Owner == nullptr)
+						{
+							return;
+						}
+
+						keep->Owner->ApplyChunk(id, ImageChunk{.Final = true});
+					}
+				);
+			};
+
+			if (dead())
+			{
+				return;
+			}
+
+			auto bytes = source(job);
+			if (bytes == nullptr || bytes->empty())
+			{
+				fail();
+				return;
+			}
+
+			auto last = std::make_shared<ImageChunk>();
+			auto sawFinal = std::make_shared<bool>(false);
+
+			auto sink =
+				[guard, id, dead, last, sawFinal](ImageChunk&& chunk) -> bool
+			{
+				if (dead())
+				{
+					return false;
+				}
+
+				if (chunk.Final)
+				{
+					*sawFinal = true;
+				}
+				else
+				{
+					*last = chunk;
+				}
+
+				async::postToMain(
+					[guard, id, chunk = std::move(chunk)]() mutable -> void
+					{
+						auto keep = guard.lock();
+						if (keep == nullptr || keep->Owner == nullptr)
+						{
+							return;
+						}
+
+						keep->Owner->ApplyChunk(id, std::move(chunk));
+					}
+				);
+
+				return true;
+			};
+
+			if (!ImageDecoderRegistry::DecodeProgressive(*bytes, sink) ||
+				!*sawFinal)
+			{
+				if (!last->Pixels.Empty())
+				{
+					last->Final = true;
+					last->Quality = 0;
+					sink(std::move(*last));
+				}
+				else
+				{
+					fail();
+				}
+			}
+		};
+
+		std::string name = std::move(label);
+
+		auto reject = [name](const std::exception_ptr&) -> void
+		{ mc_warning("image decode failed: {}", name); };
+
+		auto* pool = async::defaultPool();
+		if (pool != nullptr && !pool->Inline())
+		{
+			pool->Submit(async::ThreadPool::Lane::Background, body)
+				.Catch(reject);
+			return;
+		}
+
+		body(token);
 	}
 }

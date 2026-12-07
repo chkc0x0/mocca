@@ -180,8 +180,8 @@ namespace sandbox
 			.Features = bits(Feature::StrokedPaths) |
 						bits(Feature::RoundedRects) | bits(Feature::DRRects) |
 						bits(Feature::ClipRect) | bits(Feature::ImageSampling) |
-						bits(Feature::ImageRounded) |
-						bits(Feature::Text) | bits(Feature::Opacity),
+						bits(Feature::ImageRounded) | bits(Feature::Text) |
+						bits(Feature::Opacity),
 			.MaxTextureSize = 4096,
 			.MaxPathPoints = 0,
 			.TextureFormats =
@@ -190,12 +190,27 @@ namespace sandbox
 		return Caps;
 	}
 
+	auto NVGRenderer::_isPending(const mocca::gfx::TextureId& id) const -> bool
+	{
+		for (const auto* tex : _textures)
+		{
+			if (tex != nullptr && tex->Id == id)
+			{
+				return tex->State == mocca::gfx::TextureState::Pending;
+			}
+		}
+
+		return false;
+	}
+
 	void NVGRenderer::Render(const mocca::gfx::FrameInfo& frame)
 	{
 		if (_vg == nullptr)
 		{
 			return;
 		}
+
+		_textures = frame.Textures;
 
 		if (_texCache != nullptr)
 		{
@@ -216,7 +231,9 @@ namespace sandbox
 				[this](const auto& c) -> void
 				{
 					using T = std::decay_t<decltype(c)>;
-					if constexpr (std::is_same_v<T, mocca::gfx::cmds::DrawRectCmd>)
+					if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::DrawRectCmd>
+					)
 					{
 						drawShape(
 							_vg,
@@ -268,6 +285,23 @@ namespace sandbox
 						auto handle = _texCache->Handle(c.Texture);
 						if (handle == 0)
 						{
+							if (_isPending(c.Texture))
+							{
+								nvgBeginPath(_vg);
+								addRRect(_vg, c.Dst);
+								nvgFillColor(
+									_vg,
+									nvgRGBA(
+										128,
+										128,
+										128,
+										static_cast<unsigned char>(
+											80.0F * c.Paint.Opacity
+										)
+									)
+								);
+								nvgFill(_vg);
+							}
 							return;
 						}
 
@@ -381,7 +415,9 @@ namespace sandbox
 							}
 						}
 					}
-					else if constexpr (std::is_same_v<T, mocca::gfx::cmds::SaveCmd>)
+					else if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::SaveCmd>
+					)
 					{
 						nvgSave(_vg);
 					}
@@ -435,6 +471,7 @@ namespace sandbox
 		}
 
 		nvgEndFrame(_vg);
+		_textures = {};
 	}
 
 	auto NVGRenderer::_fontIdFor(mocca::mtext::FontFaceId id) -> int

@@ -62,12 +62,26 @@ namespace mocca::gfx
 		auto operator==(const TextureDesc&) const -> bool = default;
 	};
 
+	enum class TextureState : uint8_t
+	{
+		Pending,
+		Loading,
+		Ready,
+		Failed,
+	};
+
+	inline auto isDrawable(TextureState state) -> bool
+	{
+		return state != TextureState::Pending && state != TextureState::Failed;
+	}
+
 	struct Texture
 	{
 	public:
 		TextureId Id{};
 		TextureDesc Desc{};
 		uint32_t Revision = 0;
+		TextureState State = TextureState::Ready;
 		PixelBuffer Pixels;
 	};
 }

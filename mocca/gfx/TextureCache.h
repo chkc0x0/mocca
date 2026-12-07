@@ -10,7 +10,10 @@ namespace mocca::gfx
 	class TextureCache
 	{
 	public:
-		TextureCache(TextureRegistry& registry, std::span<Surface* const> served);
+		TextureCache(
+			TextureRegistry& registry,
+			std::span<Surface* const> served
+		);
 		virtual ~TextureCache();
 
 		void Sync(std::span<const Texture* const> textures);
@@ -24,12 +27,18 @@ namespace mocca::gfx
 		virtual void UpdateImpl(uintptr_t handle, const Texture& src) = 0;
 		virtual void DestroyImpl(uintptr_t handle) = 0;
 
+		virtual auto RebuildOnReady() const -> bool
+		{
+			return true;
+		}
+
 	private:
 		struct Entry
 		{
 			uintptr_t Handle;
 			TextureDesc Desc;
 			uint32_t Revision;
+			TextureState State;
 		};
 
 		TextureRegistry& _registry;

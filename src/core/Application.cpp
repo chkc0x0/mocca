@@ -1,7 +1,6 @@
 #include "core/Application.h"
 #include "core/HookStore.h"
 #include "core/Logger.h"
-#include "gfx/StbImageDecoder.h"
 #include "gfx/ImageDecoderRegistry.h"
 #include "utils/ScopedProfiler.h"
 #include "utils/TypeInterners.h"
@@ -92,9 +91,7 @@ namespace mocca
 				}
 			}
 		);
-		gfx::ImageDecoderRegistry::Register(
-			std::make_unique<gfx::StbImageDecoder>()
-		);
+		gfx::ImageDecoderRegistry::EnsureBuiltins();
 	}
 
 	Application::~Application()
