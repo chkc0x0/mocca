@@ -285,6 +285,11 @@ namespace mocca::detail
 
 		for (const NodeId Id : ids)
 		{
+			RunUnmount(Id);
+		}
+
+		for (const NodeId Id : ids)
+		{
 			auto bucketIt = _hooksById.find(Id);
 			if (bucketIt == _hooksById.end())
 			{
@@ -315,6 +320,59 @@ namespace mocca::detail
 	void HookStore::SetMarkDirty(std::function<void(NodeId)> fn)
 	{
 		_markDirty = std::move(fn);
+	}
+
+	void HookStore::PushUnmount(NodeId id, std::function<void()> fn)
+	{
+		if (fn == nullptr)
+		{
+			return;
+		}
+
+		_unmount[id].push_back(std::move(fn));
+	}
+
+	void HookStore::RunUnmount(NodeId id)
+	{
+		auto it = _unmount.find(id);
+		if (it == _unmount.end())
+		{
+			return;
+		}
+
+		auto hooks = std::move(it->second);
+		_unmount.erase(it);
+
+		for (auto& hook : hooks)
+		{
+			try
+			{
+				hook();
+			}
+			catch (const std::exception& e)
+			{
+				mc_error(
+					ErrorCode::UserSide,
+					"async hook teardown threw: {}",
+					e.what()
+				);
+			}
+			catch (...)
+			{
+				mc_error(
+					ErrorCode::UserSide,
+					"async hook teardown threw a non-std exception"
+				);
+			}
+		}
+	}
+
+	void HookStore::Touch(NodeId id)
+	{
+		if (_markDirty)
+		{
+			_markDirty(id);
+		}
 	}
 
 	void HookStore::ClearDirty()

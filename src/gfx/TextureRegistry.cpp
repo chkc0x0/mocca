@@ -847,6 +847,37 @@ namespace mocca::gfx
 		}
 
 		_named[key] = Named{.Id = pending.Id, .Flags = flags};
+
+		auto again = std::make_shared<FetchBytes>(fetch);
+		if (auto* slot = _slot(pending.Id); slot != nullptr)
+		{
+			slot->Src =
+				[again](const TextureDesc& wanted, PixelBuffer& out, void*)
+				-> bool
+			{
+				auto bytes = (*again)(async::CancelToken{});
+				if (bytes == nullptr || bytes->empty())
+				{
+					return false;
+				}
+
+				DecodedImage image;
+				if (!ImageDecoderRegistry::Decode(*bytes, image))
+				{
+					return false;
+				}
+
+				if (image.Width != wanted.Width ||
+					image.Height != wanted.Height)
+				{
+					return false;
+				}
+
+				out = std::move(image.Pixels);
+				return true;
+			};
+		}
+
 		_startDecode(pending, std::move(fetch), key);
 
 		if (!known)

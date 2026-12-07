@@ -1,4 +1,9 @@
-project('mocca', ['cpp', 'c'], version: '0.0.1', default_options: ['cpp_std=c++23'])
+project(
+    'mocca',
+    ['cpp', 'c'],
+    version: '0.0.1',
+    default_options: ['cpp_std=c++23'],
+)
 
 sources = [
     'src/core/Application.cpp',
@@ -165,6 +170,7 @@ if get_option('tests')
             'test/A11yTest.cpp',
             'test/AnimationTest.cpp',
             'test/ApplicationIdTest.cpp',
+            'test/AsyncHookTest.cpp',
             'test/ConcurrencyTest.cpp',
             'test/ContextTest.cpp',
             'test/EventBusTest.cpp',
@@ -182,6 +188,7 @@ if get_option('tests')
             'test/StyleStoreTest.cpp',
             'test/SurfaceLifecycleTest.cpp',
             'test/TextLayoutTest.cpp',
+            'test/TextureCacheTest.cpp',
             'test/ThreadGuardTest.cpp',
             'test/ThreadSafetyTest.cpp',
             'test/TimerTest.cpp',
@@ -200,10 +207,22 @@ if get_option('tests')
         include_directories: include_directories('test'),
         cpp_args: [
             '-Dmc_testFont="@0@"'.format(meson.project_source_root() / 'sandbox' / 'Inter.ttf'),
-            '-Dmc_testCjkFont="@0@"'.format(meson.project_source_root() / 'sandbox' / 'NotoSansTC.ttf'),
         ],
 
         override_options: ['unity=on', 'unity_size=8'],
     )
-    test('mocca', test_exe, timeout: 60)
+    tsan_env = []
+    if 'thread' in get_option('b_sanitize')
+        tsan_env += [
+            'TSAN_OPTIONS=suppressions='
+            + (meson.project_source_root() / 'assets' / 'tsan.supp'),
+        ]
+    endif
+
+    test(
+        'mocca',
+        test_exe,
+        timeout: 300,
+        env: tsan_env,
+    )
 endif

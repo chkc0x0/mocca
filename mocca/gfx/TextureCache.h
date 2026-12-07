@@ -32,6 +32,9 @@ namespace mocca::gfx
 			return true;
 		}
 
+	public:
+		static constexpr std::uint32_t GraceFrames = 120;
+
 	private:
 		struct Entry
 		{
@@ -39,6 +42,7 @@ namespace mocca::gfx
 			TextureDesc Desc;
 			uint32_t Revision;
 			TextureState State;
+			std::uint32_t Missed = 0;
 		};
 
 		TextureRegistry& _registry;

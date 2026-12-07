@@ -201,6 +201,12 @@ namespace mocca::detail
 		void RemoveComponent(Node* node);
 		void PushEffect(const CleanupFn& fn, Surface* surface);
 		void PushLayoutEffect(const CleanupFn& fn, Surface* surface);
+
+		void PushUnmount(NodeId id, std::function<void()> fn);
+		void RunUnmount(NodeId id);
+
+		void Touch(NodeId id);
+
 		void SetMarkDirty(std::function<void(NodeId)> fn);
 		void ClearDirty();
 		void InsertDirty(NodeId id);
@@ -212,6 +218,7 @@ namespace mocca::detail
 
 		std::unordered_map<HookKey, std::any, HookKeyHash> _slots;
 		std::unordered_map<NodeId, std::vector<std::uint32_t>> _hooksById;
+		std::unordered_map<NodeId, std::vector<std::function<void()>>> _unmount;
 		std::vector<EffectFunction> _effectQueue;
 		std::vector<AnimationFunction> _animations;
 

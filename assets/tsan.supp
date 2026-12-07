@@ -1,0 +1,9 @@
+# tsan rlly complains about everything
+called_from_lib:libaccesskit-c-0.23.so.0
+called_from_lib:libaccesskit-c-0.23.so.0.23.2
+
+
+called_from_lib:libharfbuzz.so.0
+
+race:libgallium
+race:crocus_

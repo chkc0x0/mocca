@@ -201,6 +201,11 @@ namespace mocca
 			return !_state->Settled;
 		}
 
+		[[nodiscard]] auto Same(const Promise& other) const -> bool
+		{
+			return _state == other._state;
+		}
+
 		[[nodiscard]] auto TryValue() const -> const Stored*
 		{
 			if (_state == nullptr)
@@ -553,8 +558,8 @@ namespace mocca
 	private:
 		template <class> friend class Promise;
 
-		static auto Invoke(const std::shared_ptr<State>& state, const Body& body)
-			-> void
+		static auto
+		Invoke(const std::shared_ptr<State>& state, const Body& body) -> void
 		{
 			if (body == nullptr)
 			{

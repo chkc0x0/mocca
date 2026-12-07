@@ -113,6 +113,16 @@ namespace mocca::gfx
 		{
 			if (_seen.contains(it->first))
 			{
+				it->second.Missed = 0;
+				++it;
+				continue;
+			}
+
+			bool alive = _registry.Get(it->first) != nullptr;
+			bool expired = ++it->second.Missed > GraceFrames;
+
+			if (alive && !expired)
+			{
 				++it;
 				continue;
 			}
