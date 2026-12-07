@@ -67,6 +67,7 @@ namespace mocca::detail
 		uint8_t ChangedGroups = 0;
 		bool StyleDirty = false;
 		bool YogaDirty = true;
+		uint64_t TextStamp = 0;
 		bool DecoDirty = true;
 		FocusMode Focus = FocusMode::None;
 

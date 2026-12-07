@@ -1,6 +1,7 @@
 #include "text/TextLayoutBuilder.h"
 #include "text/TextResolve.h"
 #include "text/LayoutCache.h"
+#include "text/TextPreflight.h"
 #include "text/TextShaper.h"
 #include "text/TextUtils.h"
 #include "utils/Metrics.h"
@@ -204,7 +205,12 @@ namespace mocca::mtext::detail
 		float snapped = std::floor(maxWidth);
 		TextLayoutStyle layoutStyle = detail::resolveTextLayoutStyle(style);
 
-		auto shaped = detail::TextShaper::Shape(content, layoutStyle);
+		auto shaped = TextPreflight::Take(TextPreflight::Stamp(content, style));
+		if (shaped == nullptr)
+		{
+			shaped = detail::TextShaper::Shape(content, layoutStyle);
+		}
+
 		if (!shaped)
 		{
 			auto empty = std::make_shared<TextLayout>();

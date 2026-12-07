@@ -13,6 +13,8 @@
 #include "style/ComputedStyle.h"
 #include "style/StyleProperty.h"
 #include "style/StyleStore.h"
+#include "text/TextPreflight.h"
+#include "text/TextResolve.h"
 #include "utils/ScopedProfiler.h"
 #include "yoga/YGNode.h"
 #include "yoga/YGNodeLayout.h"
@@ -483,6 +485,7 @@ namespace mocca
 
 		auto tree = Element::Render(_desc.Root, _rootId);
 		_root = detail::Node::Reconcile(std::move(_root), &tree);
+		_preflightWholeTree = true;
 
 		if (!_root)
 		{
@@ -551,6 +554,7 @@ namespace mocca
 				{
 					_rootId = _root->Id;
 				}
+				_preflightWholeTree = true;
 				continue;
 			}
 
@@ -571,9 +575,77 @@ namespace mocca
 				std::span<const mocca::Element>(&*produced, 1),
 				node
 			);
+
+			_preflightRoots.push_back(node->Id);
 		}
 
 		_advanceAnimations(dt);
+	}
+
+	void Surface::_preflightText()
+	{
+		if (_root == nullptr)
+		{
+			return;
+		}
+
+		std::vector<detail::NodeId> roots = std::move(_preflightRoots);
+		_preflightRoots.clear();
+
+		std::vector<detail::Node*> stack;
+		if (_preflightWholeTree)
+		{
+			_preflightWholeTree = false;
+			stack.push_back(_root.get());
+		}
+		for (detail::NodeId id : roots)
+		{
+			if (auto* node = detail::Node::FindNodeById(_root.get(), id))
+			{
+				stack.push_back(node);
+			}
+		}
+
+		std::vector<mtext::detail::PreflightRun> runs;
+
+		while (!stack.empty())
+		{
+			auto* node = stack.back();
+			stack.pop_back();
+
+			if (node->IsText())
+			{
+				const auto& content = std::get<TextElement>(node->Kind).Content;
+				const auto& style = node->ResolveStyle();
+				uint64_t stamp =
+					mtext::detail::TextPreflight::Stamp(content, style);
+
+				if (stamp != node->TextStamp && !content.empty() &&
+					!mtext::detail::TextPreflight::Known(stamp))
+				{
+					runs.push_back(
+						mtext::detail::PreflightRun{
+							.Stamp = stamp,
+							.Content = content,
+							.Style =
+								mtext::detail::resolveTextLayoutStyle(style),
+						}
+					);
+				}
+
+				node->TextStamp = stamp;
+			}
+
+			for (auto& child : node->Children)
+			{
+				stack.push_back(child.get());
+			}
+		}
+
+		if (!runs.empty())
+		{
+			mtext::detail::TextPreflight::Run(std::move(runs));
+		}
 	}
 
 	void Surface::_advanceAnimations(double dt)
@@ -609,6 +681,8 @@ namespace mocca
 			dt,
 			0
 		);
+
+		_preflightText();
 
 		if (_root->YogaNode == nullptr && _root->IsTransparent())
 		{

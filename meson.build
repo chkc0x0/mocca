@@ -47,6 +47,7 @@ sources = [
     'src/text/TextKeymap.cpp',
     'src/text/TextLayoutBuilder.cpp',
     'src/text/LayoutCache.cpp',
+    'src/text/TextPreflight.cpp',
     'src/text/Bidi.cpp',
     'src/utils/Math.cpp',
     'src/gfx/Capabilities.cpp',

@@ -458,6 +458,7 @@ namespace mocca
 		);
 		void _updateCursor(detail::Node* node);
 		void _advanceAnimations(double dt);
+		void _preflightText();
 		void _drainA11yActions();
 		void _handleLeave(PointerEvent ev);
 		auto _tryRouteToCapture(PointerEvent& ev) -> bool;
@@ -481,6 +482,8 @@ namespace mocca
 		bool _animating = false;
 		bool _repaint = true;
 		bool _relayout = false;
+		bool _preflightWholeTree = false;
+		std::vector<detail::NodeId> _preflightRoots;
 		CursorShapeType _cursor = CursorShapeType::Default;
 
 		int _zombieTimeout = 0;
