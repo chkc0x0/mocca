@@ -88,6 +88,7 @@ namespace mocca::mtext
 		std::string Requested;
 		std::string Resolved;
 		bool ViaAlias = false;
+		bool PendingLoading = false;
 		FontMatch Match;
 	};
 

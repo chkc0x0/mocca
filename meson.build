@@ -1,4 +1,4 @@
-project('mocca', 'cpp', version: '0.0.1', default_options: ['cpp_std=c++23'])
+project('mocca', ['cpp', 'c'], version: '0.0.1', default_options: ['cpp_std=c++23'])
 
 sources = [
     'src/core/Application.cpp',
@@ -120,6 +120,8 @@ dependencies += a11y_dep
 if a11y_dep.found()
     sources += ['src/a11y/AccessKitBridge.cpp']
 endif
+
+subdir('tools')
 
 mocca_lib = library(
     'mocca',

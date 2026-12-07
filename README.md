@@ -31,8 +31,6 @@ ninja -C build
 first you gotta write your own [PlatformInterface](mocca/platform/PlatformInterface.h),
 [PlatformSurface](mocca/platform/PlatformSurface.h), [RenderDevice](mocca/gfx/RenderDevice.h), and [Renderer](mocca/gfx/Renderer.h) implementations
 
-then you gotta find and register a font (remind me to embed one)
-
 (looking back at it it's a lot damn)
 
 then you can write your app like normal, a bit like so:
@@ -74,8 +72,6 @@ auto main(int argc, const char** argv) -> int
  auto app = Application("com.my.app");
  app.SetRenderDevice<MyRenderDevice>();
  app.SetPlatformInterface(createMyPlatformInterface());
-
- app.Fonts().RegisterFile("../path/to/myFont.ttf", {.Family = "My Font"});
 
  app.RegisterSurface({
   .Width = 800,

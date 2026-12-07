@@ -275,7 +275,13 @@ namespace mocca::mtext::detail
 
 		if (faces.empty())
 		{
-			return ReportNoFace();
+			auto fallback = registry.DefaultFace();
+			if (fallback == SIZE_MAX)
+			{
+				return ReportNoFace();
+			}
+
+			faces.push_back(fallback);
 		}
 
 		hb_face_t* strut = registry.Face(faces.front());

@@ -148,6 +148,8 @@ namespace mocca
 			std::unique_ptr<platform::PlatformInterface> plat
 		);
 
+		void InvalidateText();
+
 	private:
 		void _createPendingSurfaces();
 		void _reparentPendingSurfaces();

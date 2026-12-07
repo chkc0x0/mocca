@@ -15,6 +15,7 @@ namespace mocca::detail
 			TextShape,
 			TextLayout,
 			ImageDecode,
+			FontLoad,
 			Count,
 		};
 

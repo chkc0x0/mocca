@@ -102,7 +102,10 @@ namespace mtest
 		auto shaped = TextShaper::Shape("Hello", testStyle());
 
 		ASSERT_NE(shaped, nullptr);
-		EXPECT_EQ(shaped->StrutFace, 0U);
+		EXPECT_EQ(
+			shaped->StrutFace,
+			App().Fonts().Match("Test", mocca::mtext::FontRequest{}).Id
+		);
 		EXPECT_GT(shaped->StrutUpem, 0U);
 		ASSERT_EQ(shaped->Items.size(), 1U);
 		EXPECT_FALSE(shaped->Items[0].Glyphs.empty());
@@ -166,12 +169,18 @@ namespace mtest
 		EXPECT_NE(one->Id, two->Id);
 	}
 
-	TEST_F(TextLayoutTest, UnknownFamilyNoShape)
+	TEST_F(TextLayoutTest, UnknownFamilyShapesWithTheEmbeddedFallback)
 	{
 		auto style = testStyle();
 		style.Families = {"Not Registered"};
 
-		EXPECT_EQ(TextShaper::Shape("x", style), nullptr);
+		auto shaped = TextShaper::Shape("x", style);
+
+		ASSERT_NE(shaped, nullptr);
+		EXPECT_EQ(shaped->StrutFace, App().Fonts().DefaultFace());
+		ASSERT_EQ(shaped->Items.size(), 1U);
+		EXPECT_EQ(shaped->Items[0].Face, App().Fonts().DefaultFace());
+		EXPECT_FALSE(shaped->Items[0].Glyphs.empty());
 	}
 
 	TEST_F(TextLayoutTest, LineOffsetAlignment)

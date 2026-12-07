@@ -92,6 +92,36 @@ namespace mocca
 			}
 		);
 		gfx::ImageDecoderRegistry::EnsureBuiltins();
+
+		_fonts.SetInvalidateHook([this]() -> void { InvalidateText(); });
+	}
+
+	void Application::InvalidateText()
+	{
+		mc_assertUiThread("Application::InvalidateText");
+
+		std::vector<Surface*> stack;
+		stack.reserve(_surfaces.size());
+
+		for (auto& surface : _surfaces)
+		{
+			stack.push_back(surface.get());
+		}
+
+		while (!stack.empty())
+		{
+			auto* surface = stack.back();
+			stack.pop_back();
+
+			surface->MarkDirty();
+			surface->MarkRootComponentDirty();
+			surface->RequestRepaint();
+
+			for (auto& child : surface->_children)
+			{
+				stack.push_back(child.get());
+			}
+		}
 	}
 
 	Application::~Application()

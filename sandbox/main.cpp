@@ -117,13 +117,21 @@ auto main(int argc, const char** argv) -> int
 
 	mocca::Logger::SetLogCallback(logCallback);
 
-	app.Fonts().RegisterFile(
-		"../sandbox/Inter.ttf",
-		{
-			.Family = "Inter",
-			.Weight = Range<float>{100, 900},
-		}
-	);
+	app.Fonts()
+		.RegisterFileAsync(
+			"../sandbox/Inter.ttf",
+			{
+				.Family = "Inter",
+				.Weight = Range<float>{100, 900},
+			}
+		)
+		.Catch(
+			[](const std::exception_ptr& error) -> void
+			{
+				std::cerr << "could not load font: "
+						  << mocca::async::detail::describe(error) << "\n";
+			}
+		);
 
 	app.Fonts().SetAlias("sans-serif", "Inter");
 

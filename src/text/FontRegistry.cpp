@@ -1,28 +1,106 @@
 #include "text/FontRegistry.h"
-#include "text/FontMatcher.h"
 #include "core/Logger.h"
+#include "core/async/Mailbox.h"
+#include "core/async/ThreadPool.h"
+#include "text/EmbeddedFont.h"
+#include "text/FontMatcher.h"
 #include "text/HarfbuzzUtils.h"
+#include "text/TextLayoutBuilder.h"
+#include "text/TextShaper.h"
+#include "utils/Metrics.h"
 #include "utils/ScopedProfiler.h"
+#include "utils/ThreadGuard.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <stdexcept>
 #include <utility>
 
 namespace mocca::mtext
 {
+	using Bytes = std::vector<std::byte>;
+
+	auto readFileBytes(const std::string& path) -> std::shared_ptr<const Bytes>
+	{
+		std::ifstream file(path, std::ios::binary | std::ios::ate);
+		if (!file)
+		{
+			return nullptr;
+		}
+
+		auto size = file.tellg();
+		if (size <= 0)
+		{
+			return nullptr;
+		}
+
+		file.seekg(0);
+		auto bytes = std::make_shared<Bytes>(static_cast<size_t>(size));
+		if (!file.read(
+				reinterpret_cast<char*>(bytes->data()),
+				static_cast<std::streamsize>(size)
+			))
+		{
+			return nullptr;
+		}
+
+		return bytes;
+	}
+
+	auto appendRange(std::string& out, const mocca::Range<float>& range) -> void
+	{
+		out += '[';
+		out += std::to_string(range.Lo);
+		out += ',';
+		out += std::to_string(range.Hi);
+		out += ']';
+	}
+
 	struct FontRegistry::LoadedFaces
 	{
 		std::mutex Mutex;
 		std::unordered_map<FontFaceId, detail::FacePtr> Faces;
 	};
 
-	FontRegistry::FontRegistry() : _loaded(std::make_unique<LoadedFaces>())
+	struct FontRegistry::Lifetime
 	{
+		FontRegistry* Owner = nullptr;
+	};
+
+	struct FontRegistry::ParsedFaces
+	{
+		std::vector<detail::LoadedFace> Faces;
+	};
+
+	FontRegistry::FontRegistry()
+		: _loaded(std::make_unique<LoadedFaces>()),
+		  _lifetime(std::make_shared<Lifetime>())
+	{
+		_lifetime->Owner = this;
+
+		RegisterMemory(
+			detail::embeddedInterFont(),
+			false,
+			FontDescriptorOverrides{.Family = std::string(DefaultFamilyName)}
+		);
+
+		SetAlias("sans-serif", DefaultFamilyName);
+
+		if (auto match = Match(DefaultFamilyName, FontRequest{}))
+		{
+			_defaultFace = match.Id;
+		}
 	}
 
-	FontRegistry::~FontRegistry() = default;
+	FontRegistry::~FontRegistry()
+	{
+		if (_lifetime != nullptr)
+		{
+			_lifetime->Owner = nullptr;
+		}
+	}
 
 	auto FontRegistry::Face(FontFaceId id) -> hb_face_t*
 	{
@@ -85,9 +163,67 @@ namespace mocca::mtext
 			out.begin(),
 			out.end(),
 			out.begin(),
-			[](unsigned char c) -> char { return char(std::tolower(c)); }
+			[](unsigned char c) -> char { return static_cast<char>(std::tolower(c)); }
 		);
 		return out;
+	}
+
+	auto FontRegistry::ExpectedFamily(
+		const std::string& path,
+		const FontDescriptorOverrides& overrides
+	) -> std::string
+	{
+		if (overrides.Family)
+		{
+			return overrides.Family.value();
+		}
+
+		return std::filesystem::path(path).stem().string();
+	}
+
+	auto FontRegistry::AsyncKey(
+		const std::string& path,
+		const FontDescriptorOverrides& overrides
+	) -> std::string
+	{
+		std::string key = path;
+		key += '\x1f';
+
+		if (overrides.Family)
+		{
+			key += overrides.Family.value();
+		}
+
+		key += '\x1f';
+		key += std::to_string(overrides.FaceSelector.value_or(~uint32_t{0}));
+
+		if (overrides.Weight)
+		{
+			key += '\x1f';
+			appendRange(key, overrides.Weight.value());
+		}
+
+		if (overrides.Stretch)
+		{
+			key += '\x1f';
+			appendRange(key, overrides.Stretch.value());
+		}
+
+		if (overrides.Slant)
+		{
+			key += '\x1f';
+			appendRange(key, overrides.Slant.value());
+		}
+
+		if (overrides.Style)
+		{
+			key += '\x1f';
+			key += std::to_string(
+				static_cast<uint32_t>(overrides.Style.value())
+			);
+		}
+
+		return key;
 	}
 
 	void FontRegistry::RegisterFile(
@@ -95,6 +231,8 @@ namespace mocca::mtext
 		const FontDescriptorOverrides& overrides
 	)
 	{
+		mc_assertUiThread("FontRegistry::RegisterFile");
+
 		std::ifstream file(path, std::ios::binary);
 		if (!file)
 		{
@@ -108,7 +246,7 @@ namespace mocca::mtext
 
 		_registerSource(
 			FontSource{path},
-			std::filesystem::path(path).stem().string(),
+			ExpectedFamily(path, overrides),
 			path,
 			overrides
 		);
@@ -120,6 +258,8 @@ namespace mocca::mtext
 		const FontDescriptorOverrides& overrides
 	)
 	{
+		mc_assertUiThread("FontRegistry::RegisterMemory");
+
 		if (data.empty())
 		{
 			mc_error(ErrorCode::InvalidArgument, "font memory buffer is empty");
@@ -134,31 +274,96 @@ namespace mocca::mtext
 		);
 	}
 
+	void FontRegistry::RegisterMemory(
+		const std::shared_ptr<const std::vector<std::byte>>& data,
+		const FontDescriptorOverrides& overrides
+	)
+	{
+		mc_assertUiThread("FontRegistry::RegisterMemory");
+
+		if ((data == nullptr) || data->empty())
+		{
+			mc_error(ErrorCode::InvalidArgument, "font memory buffer is empty");
+			return;
+		}
+
+		_registerSource(
+			FontSource{
+				FontMemorySource{
+					.Data = std::span<const std::byte>(*data),
+					.Copy = false,
+				},
+			},
+			overrides.Family.value_or("<memory>"),
+			"<memory>",
+			overrides,
+			data
+		);
+	}
+
 	void FontRegistry::_registerSource(
 		const FontSource& source,
 		std::string_view fallbackFamily,
 		std::string_view label,
-		const FontDescriptorOverrides& overrides
+		const FontDescriptorOverrides& overrides,
+		std::shared_ptr<const std::vector<std::byte>> owner
 	)
 	{
 		mc_profileFunction();
-		auto faces = detail::loadFaces(
+		mocca::detail::Metrics::Scoped stage{
+			mocca::detail::Metrics::Stage::FontLoad
+		};
+
+		auto faces = ParseFaces(source, overrides, fallbackFamily);
+
+		_registerLoaded(source, std::move(owner), faces, overrides, label);
+	}
+
+	auto FontRegistry::ParseFaces(
+		const FontSource& source,
+		const FontDescriptorOverrides& overrides,
+		std::string_view fallbackFamily
+	) -> std::shared_ptr<ParsedFaces>
+	{
+		auto parsed = std::make_shared<ParsedFaces>();
+		parsed->Faces = detail::loadFaces(
 			source,
 			static_cast<int32_t>(overrides.FaceSelector.value_or(-1)),
 			fallbackFamily
 		);
 
-		if (faces.empty())
+		if (parsed->Faces.empty())
+		{
+			return nullptr;
+		}
+
+		return parsed;
+	}
+
+	auto FontRegistry::_registerLoaded(
+		const FontSource& source,
+		std::shared_ptr<const std::vector<std::byte>> owner,
+		const std::shared_ptr<ParsedFaces>& faces,
+		const FontDescriptorOverrides& overrides,
+		std::string_view label
+	) -> FontFaceIds
+	{
+		mc_assertUiThread("FontRegistry::_registerLoaded");
+
+		if ((faces == nullptr) || faces->Faces.empty())
 		{
 			mc_error(
 				ErrorCode::InvalidArgument,
 				"font {} contains no readable faces",
 				label
 			);
-			return;
+			return {};
 		}
 
-		for (auto& loaded : faces)
+		FontFaceIds ids;
+		ids.reserve(faces->Faces.size());
+
+		for (auto& loaded : faces->Faces)
 		{
 			FontDescriptor& descr = loaded.Desc;
 
@@ -202,6 +407,7 @@ namespace mocca::mtext
 
 			family.push_back(entry.Id);
 			_entries.push_back(std::move(entry));
+			ids.push_back(_entries.back().Id);
 
 			{
 				std::lock_guard lock{_loaded->Mutex};
@@ -216,6 +422,341 @@ namespace mocca::mtext
 				_entries.back().Id,
 				_entries.back().Desc.Family
 			);
+		}
+
+		if (ids.empty())
+		{
+			return ids;
+		}
+
+		if (owner != nullptr)
+		{
+			_buffers.push_back(std::move(owner));
+		}
+
+		_invalidate();
+		return ids;
+	}
+
+	auto FontRegistry::RegisterFileAsync(
+		const std::string& path,
+		const FontDescriptorOverrides& overrides
+	) -> Promise<FontFaceIds>
+	{
+		mc_assertUiThread("FontRegistry::RegisterFileAsync");
+
+		auto key = AsyncKey(path, overrides);
+		return _submitAsync(
+			key,
+			path,
+			ExpectedFamily(path, overrides),
+			[path](const async::CancelToken&) -> std::shared_ptr<const Bytes>
+			{ return readFileBytes(path); },
+			overrides
+		);
+	}
+
+	auto FontRegistry::RegisterMemoryAsync(
+		const std::shared_ptr<const std::vector<std::byte>>& data,
+		const FontDescriptorOverrides& overrides
+	) -> Promise<FontFaceIds>
+	{
+		mc_assertUiThread("FontRegistry::RegisterMemoryAsync");
+
+		if ((data == nullptr) || data->empty())
+		{
+			return Promise<FontFaceIds>::Rejected(
+				std::make_exception_ptr(
+					std::runtime_error("font memory buffer is empty")
+				)
+			);
+		}
+
+		auto key = std::string{"<memory>"} + '\x1f' +
+				   std::to_string(reinterpret_cast<uintptr_t>(data.get()));
+
+		return _submitAsync(
+			key,
+			"<memory>",
+			overrides.Family.value_or("<memory>"),
+			[data](const async::CancelToken&) -> std::shared_ptr<const Bytes>
+			{ return data; },
+			overrides
+		);
+	}
+
+	auto FontRegistry::_submitAsync(
+		const std::string& key,
+		std::string_view label,
+		std::string_view family,
+		std::function<std::shared_ptr<
+			const std::vector<std::byte>>(const async::CancelToken&)> fetch,
+		const FontDescriptorOverrides& overrides
+	) -> Promise<FontFaceIds>
+	{
+		mc_assertUiThread("FontRegistry::_submitAsync");
+
+		if (auto it = _inflight.find(key); it != _inflight.end())
+		{
+			return it->second;
+		}
+
+		_addPending(family);
+
+		auto guard = _lifetime;
+		std::string name{label};
+		std::string fallback{family};
+
+		auto promise = Promise<FontFaceIds>::New(
+			[guard, fallback, overrides, fetch = std::move(fetch), name](
+				const Promise<FontFaceIds>::Resolve& resolve,
+				const Promise<FontFaceIds>::Reject& reject,
+				const async::CancelToken& token
+			) -> void
+			{
+				auto body = [guard,
+							 fallback,
+							 overrides,
+							 fetch,
+							 name,
+							 token,
+							 resolve,
+							 reject](const async::CancelToken& job) -> void
+				{
+					if (token.Cancelled() || job.Cancelled())
+					{
+						return;
+					}
+
+					auto fail = [guard, reject](std::string reason) -> void
+					{
+						async::postToMain(
+							[guard,
+							 reject,
+							 reason = std::move(reason)]() -> void
+							{
+								if (guard->Owner == nullptr)
+								{
+									return;
+								}
+
+								reject(
+									std::make_exception_ptr(
+										std::runtime_error(reason)
+									)
+								);
+							}
+						);
+					};
+
+					std::shared_ptr<const std::vector<std::byte>> bytes;
+					std::shared_ptr<ParsedFaces> faces;
+
+					{
+						mocca::detail::Metrics::Scoped stage{
+							mocca::detail::Metrics::Stage::FontLoad
+						};
+
+						try
+						{
+							bytes = fetch(job);
+
+							if (bytes != nullptr && !bytes->empty())
+							{
+								faces = FontRegistry::ParseFaces(
+									FontSource{
+										FontMemorySource{
+											.Data = std::span<const std::byte>(
+												*bytes
+											),
+											.Copy = false,
+										},
+									},
+									overrides,
+									fallback
+								);
+							}
+						}
+						catch (...)
+						{
+							auto error = std::current_exception();
+							async::postToMain(
+								[guard, reject, error]() -> void
+								{
+									if (guard->Owner == nullptr)
+									{
+										return;
+									}
+
+									reject(error);
+								}
+							);
+							return;
+						}
+					}
+
+					if (bytes == nullptr || bytes->empty())
+					{
+						fail("font " + name + " could not be read");
+						return;
+					}
+
+					if (faces == nullptr)
+					{
+						fail("font " + name + " contains no readable faces");
+						return;
+					}
+
+					async::postToMain(
+						[guard,
+						 bytes,
+						 faces,
+						 overrides,
+						 name,
+						 token,
+						 resolve,
+						 reject]() mutable -> void
+						{
+							auto* self = guard->Owner;
+							if (self == nullptr)
+							{
+								return;
+							}
+
+							if (token.Cancelled())
+							{
+								reject(
+									std::make_exception_ptr(
+										async::CancelledError{}
+									)
+								);
+								return;
+							}
+
+							auto ids = self->_registerLoaded(
+								FontSource{
+									FontMemorySource{
+										.Data =
+											std::span<const std::byte>(*bytes),
+										.Copy = false,
+									},
+								},
+								std::move(bytes),
+								faces,
+								overrides,
+								name
+							);
+
+							if (ids.empty())
+							{
+								reject(
+									std::make_exception_ptr(
+										std::runtime_error(
+											"font " + name +
+											" adds no new faces (already "
+											"registered?)"
+										)
+									)
+								);
+								return;
+							}
+
+							resolve(std::move(ids));
+						}
+					);
+				};
+
+				auto* pool = async::defaultPool();
+				if (pool != nullptr && !pool->Inline())
+				{
+					pool->Submit(async::ThreadPool::Lane::Background, body)
+						.Catch(
+							[reject](std::exception_ptr error) -> void
+							{ reject(std::move(error)); }
+						);
+					return;
+				}
+
+				body(async::CancelToken{});
+			}
+		);
+
+		_inflight.emplace(key, promise);
+
+		promise
+			.Finally(
+				[guard, key, pending = std::string(family)]() -> void
+				{
+					auto* self = guard->Owner;
+					if (self == nullptr)
+					{
+						return;
+					}
+
+					self->_dropPending(pending);
+					self->_inflight.erase(key);
+				}
+			)
+			.Catch([](const std::exception_ptr&) -> void {});
+
+		return promise;
+	}
+
+	auto FontRegistry::Pending(std::string_view family) const -> bool
+	{
+		return _pending.contains(Normalize(family));
+	}
+
+	auto FontRegistry::PendingFamilies() const -> std::vector<std::string>
+	{
+		std::vector<std::string> out;
+		out.reserve(_pending.size());
+		for (const auto& [Family, Count] : _pending)
+		{
+			out.push_back(Family);
+		}
+
+		std::sort(out.begin(), out.end());
+		return out;
+	}
+
+	void FontRegistry::SetInvalidateHook(std::function<void()> hook)
+	{
+		mc_assertUiThread("FontRegistry::SetInvalidateHook");
+		_hook = std::move(hook);
+	}
+
+	void FontRegistry::_addPending(std::string_view family)
+	{
+		_pending[Normalize(family)]++;
+	}
+
+	void FontRegistry::_dropPending(std::string_view family)
+	{
+		auto it = _pending.find(Normalize(family));
+		if (it == _pending.end())
+		{
+			return;
+		}
+
+		if (--it->second == 0)
+		{
+			_pending.erase(it);
+		}
+	}
+
+	void FontRegistry::_invalidate()
+	{
+		mc_assertUiThread("FontRegistry::_invalidate");
+
+		_generation.fetch_add(1, std::memory_order_acq_rel);
+
+		detail::TextShaper::PurgeCache();
+		detail::TextLayoutBuilder::PurgeCache();
+
+		if (_hook != nullptr)
+		{
+			_hook();
 		}
 	}
 
@@ -273,6 +814,10 @@ namespace mocca::mtext
 			{
 				e.Match = MatchIn(it->second, q);
 			}
+			else
+			{
+				e.PendingLoading = _pending.contains(e.Resolved);
+			}
 
 			out.Entries.push_back(std::move(e));
 		}
@@ -291,6 +836,7 @@ namespace mocca::mtext
 
 	void FontRegistry::SetAlias(std::string_view alias, std::string_view family)
 	{
+		mc_assertUiThread("FontRegistry::SetAlias");
 		_aliases[Normalize(alias)] = Normalize(family);
 	}
 
@@ -301,7 +847,11 @@ namespace mocca::mtext
 		{
 			if (!e.Match)
 			{
-				mc_debug("  {:<14} -> not registered", e.Requested);
+				mc_debug(
+					"  {:<14} -> {}",
+					e.Requested,
+					e.PendingLoading ? "still loading" : "not registered"
+				);
 				continue;
 			}
 			const auto& d = _entries[e.Match.Id].Desc;
