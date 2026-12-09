@@ -2,6 +2,7 @@
 #include "core/Logger.h"
 #include "core/Node.h"
 #include "core/Part.h"
+#include "core/Surface.h"
 #include <cctype>
 
 namespace mocca
@@ -124,6 +125,27 @@ namespace mocca
 				if (text[i] == '#')
 				{
 					i++;
+
+					if (i < text.size() && text[i] == '#')
+					{
+						i++;
+						auto surface = readName(text, i);
+						if (surface.empty())
+						{
+							_fail("## needs a surface id");
+							return;
+						}
+
+						if (!compound.SurfaceId.empty())
+						{
+							_fail("more than one surface id in a compound");
+							return;
+						}
+
+						compound.SurfaceId = std::move(surface);
+						continue;
+					}
+
 					auto name = readName(text, i);
 					if (name.empty())
 					{
@@ -315,9 +337,9 @@ namespace mocca
 			}
 
 			if (compound.Kind.empty() && compound.Id.empty() &&
-				compound.Classes.empty() && compound.States.empty() &&
-				compound.StateBits == 0 && compound.Shape == 0 &&
-				compound.Part.empty())
+				compound.SurfaceId.empty() && compound.Classes.empty() &&
+				compound.States.empty() && compound.StateBits == 0 &&
+				compound.Shape == 0 && compound.Part.empty())
 			{
 				_fail("empty compound");
 				return;
@@ -382,6 +404,26 @@ namespace mocca
 		if (!compound.Id.empty() && node.ElementId != compound.Id)
 		{
 			return false;
+		}
+
+		if (!compound.SurfaceId.empty())
+		{
+			if (node.Surface == nullptr ||
+				node.Surface->GetId() != compound.SurfaceId)
+			{
+				return false;
+			}
+
+			bool bare = compound.Id.empty() && compound.Kind.empty() &&
+							  compound.Classes.empty() &&
+							  compound.States.empty() &&
+							  compound.StateBits == 0 && compound.Shape == 0 &&
+							  compound.Part.empty();
+
+			if (bare && node.Parent != nullptr)
+			{
+				return false;
+			}
 		}
 
 		if (!compound.Kind.empty() && compound.Kind != "*")

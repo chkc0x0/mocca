@@ -707,6 +707,77 @@ namespace mtest
 		EXPECT_TRUE(s->QuerySelector(mocca::Selector{":disabled"}).Valid());
 	}
 
+	TEST_F(SelectorTest, SurfaceIds)
+	{
+		auto* parent = AddSurface(
+			{
+				.Width = 200,
+				.Height = 200,
+				.Title = "parent",
+				.Id = "main",
+			},
+			[]() -> mocca::Element
+			{
+				return labelled(
+					"page",
+					"root",
+					{
+						labelled("row", "row"),
+					},
+					200.0F,
+					200.0F
+				);
+			}
+		);
+
+		ASSERT_NE(parent, nullptr);
+
+		auto* child = AddChildSurface(
+			parent,
+			{
+				.Width = 100,
+				.Height = 100,
+				.Title = "child",
+				.Id = "popover",
+			},
+			[]() -> mocca::Element
+			{
+				return labelled(
+					"pop",
+					"root",
+					{
+						labelled("tip", "tip"),
+					},
+					100.0F,
+					100.0F
+				);
+			}
+		);
+
+		ASSERT_NE(child, nullptr);
+		Tick();
+
+		EXPECT_EQ(parent->GetId(), "main");
+		EXPECT_EQ(child->GetId(), "popover");
+
+		auto root = parent->QuerySelector({"##main"});
+		ASSERT_TRUE(root.Valid());
+		EXPECT_EQ(root.ElementId(), "page");
+		EXPECT_EQ(child->QuerySelector({"##popover"}).ElementId(), "pop");
+
+		EXPECT_EQ(parent->QuerySelector({"##main .row"}).ElementId(), "row");
+		EXPECT_TRUE(root.Matches({"##main:root"}))
+			<< ":root and ##id agree on the root";
+
+		EXPECT_FALSE(parent->QuerySelector({"##popover"}).Valid());
+		EXPECT_FALSE(parent->QuerySelector({"##popover .tip"}).Valid());
+		EXPECT_FALSE(child->QuerySelector({"##main"}).Valid());
+		EXPECT_FALSE(child->QuerySelector({"##main .row"}).Valid());
+
+		EXPECT_FALSE(parent->QuerySelector({"##nope"}).Valid());
+		EXPECT_FALSE(parent->GetElementById("row").Matches({"##popover"}));
+	}
+
 	TEST_F(SelectorTest, ClassChangesOnRerender)
 	{
 		bool on = false;

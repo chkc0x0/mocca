@@ -77,6 +77,7 @@ namespace mocca
 		float X = -1;
 		float Y = -1;
 		std::string Title;
+		std::string Id;
 		uint64_t Flags = SurfaceFlags::None;
 		int Layer = 0;
 		Surface* Parent = nullptr;
@@ -174,6 +175,11 @@ namespace mocca
 		[[nodiscard]] auto GetDescriptor() const -> SurfaceDesc
 		{
 			return _desc;
+		}
+
+		[[nodiscard]] auto GetId() const -> std::string_view
+		{
+			return _desc.Id;
 		}
 
 		[[nodiscard]] auto GetContextAnchor() const

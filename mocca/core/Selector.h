@@ -84,6 +84,11 @@ namespace mocca
 			return _steps.empty() ? std::string_view{}
 								  : _steps.back().Match.Part;
 		}
+		[[nodiscard]] auto SurfaceId() const -> std::string_view
+		{
+			return _steps.empty() ? std::string_view{}
+								  : _steps.back().Match.SurfaceId;
+		}
 
 		[[nodiscard]] auto Matches(const detail::Node& node) const -> bool;
 
@@ -107,6 +112,7 @@ namespace mocca
 			std::uint32_t StateBits = 0;
 			std::uint32_t Shape = 0;
 			int Nth = 0;
+			std::string SurfaceId;
 			std::string Part;
 		};
 
