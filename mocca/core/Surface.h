@@ -466,6 +466,7 @@ namespace mocca
 			double dt
 		);
 		void _updateCursor(detail::Node* node);
+		void _syncStates();
 		void _advanceAnimations(double dt);
 		void _preflightText();
 		void _drainA11yActions();
@@ -511,6 +512,7 @@ namespace mocca
 		detail::NodeId _spaceActivateNode = 0;
 		detail::NodeId _capturedNode = 0;
 		detail::NodeId _hoveredNode = 0;
+		std::vector<detail::NodeId> _statefulNodes;
 
 		std::function<bool(Surface&, const PointerEvent&)> _onOutsidePress;
 		std::function<bool(Surface&, SurfaceCloseReason)> _onClose;

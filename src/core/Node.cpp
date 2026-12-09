@@ -778,6 +778,7 @@ namespace mocca::detail
 					node->Kind = ComponentElement{
 						.Fn = arm.Fn,
 						.Props = arm.Props,
+						.Name = arm.Name,
 					};
 				}
 				else if constexpr (std::is_same_v<T, FragmentElement>)
@@ -2099,6 +2100,164 @@ namespace mocca::detail
 	auto Node::Matches(const Selector& selector) const -> bool
 	{
 		return selector.Matches(*this);
+	}
+
+	auto Node::MatchesPart(const Part& part, const Selector& selector) const
+		-> bool
+	{
+		return selector.MatchesPart(*this, part);
+	}
+
+	auto Node::FindPart(ElementKey name) const -> const Part*
+	{
+		if (Parts == nullptr)
+		{
+			return nullptr;
+		}
+
+		for (const Part& part : *Parts)
+		{
+			if (part.Name == name)
+			{
+				return &part;
+			}
+
+			for (const Part& nested : part.Parts)
+			{
+				if (nested.Name == name)
+				{
+					return &nested;
+				}
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Node::HasState(std::string_view name) const -> bool
+	{
+		if (name.empty())
+		{
+			return false;
+		}
+
+		if (auto built = stateFromName(name); built != ElementState::None)
+		{
+			return HasStates(stateMask(built));
+		}
+
+		if (CustomStates.empty())
+		{
+			return false;
+		}
+
+		auto hash = detail::hashString(name);
+		return std::ranges::find(CustomStates, hash) != CustomStates.end();
+	}
+
+	void Node::SetState(ElementState state, bool on)
+	{
+		if (on)
+		{
+			States |= stateMask(state);
+			return;
+		}
+
+		States &= ~stateMask(state);
+	}
+
+	void Node::SetState(std::string_view name, bool on)
+	{
+		if (name.empty())
+		{
+			return;
+		}
+
+		if (auto built = stateFromName(name); built != ElementState::None)
+		{
+			SetState(built, on);
+			return;
+		}
+
+		auto hash = detail::hashString(name);
+		auto it = std::ranges::find(CustomStates, hash);
+
+		if (!on)
+		{
+			if (it != CustomStates.end())
+			{
+				CustomStates.erase(it);
+			}
+			return;
+		}
+
+		if (it == CustomStates.end())
+		{
+			CustomStates.push_back(hash);
+		}
+	}
+
+	auto Node::PreviousSibling() const -> Node*
+	{
+		if (Parent == nullptr)
+		{
+			return nullptr;
+		}
+
+		Node* previous = nullptr;
+		for (const auto& child : Parent->Children)
+		{
+			if (child.get() == this)
+			{
+				return previous;
+			}
+
+			previous = child.get();
+		}
+
+		return nullptr;
+	}
+
+	auto Node::NextSibling() const -> Node*
+	{
+		if (Parent == nullptr)
+		{
+			return nullptr;
+		}
+
+		bool found = false;
+		for (const auto& child : Parent->Children)
+		{
+			if (found)
+			{
+				return child.get();
+			}
+
+			found = child.get() == this;
+		}
+
+		return nullptr;
+	}
+
+	auto Node::SiblingIndex() const -> std::ptrdiff_t
+	{
+		if (Parent == nullptr)
+		{
+			return -1;
+		}
+
+		std::ptrdiff_t index = 0;
+		for (const auto& child : Parent->Children)
+		{
+			if (child.get() == this)
+			{
+				return index;
+			}
+
+			index++;
+		}
+
+		return -1;
 	}
 
 	auto Node::Closest(const Selector& selector) -> Node*

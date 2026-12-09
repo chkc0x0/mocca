@@ -48,6 +48,9 @@ namespace mocca::widgets
 			),
 		};
 
+		node->SetState(ElementState::Disabled, props.Disabled);
+		node->SetState(ElementState::Checked, value);
+
 		style.AddIf(
 			node->IsFocusVisible(),
 			{

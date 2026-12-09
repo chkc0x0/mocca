@@ -2,6 +2,7 @@
 #include "core/ElementEvents.h"
 #include "core/Selector.h"
 #include "Identifiers.h"
+#include "core/States.h"
 #include "utils/Math.h"
 #include <memory>
 #include <string_view>
@@ -39,6 +40,11 @@ namespace mocca
 		[[nodiscard]] auto ElementId() const -> std::string_view;
 		[[nodiscard]] auto Classes() const -> std::string_view;
 		[[nodiscard]] auto HasClass(std::string_view name) const -> bool;
+
+		[[nodiscard]] auto HasState(std::string_view name) const -> bool;
+		void SetState(std::string_view name, bool on = true);
+		void SetState(ElementState state, bool on = true);
+
 		[[nodiscard]] auto Matches(const Selector& selector) const -> bool;
 
 		[[nodiscard]] auto Closest(const Selector& selector) const -> NodeRef;

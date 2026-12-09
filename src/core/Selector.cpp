@@ -1,20 +1,71 @@
 #include "core/Selector.h"
 #include "core/Logger.h"
 #include "core/Node.h"
+#include "core/Part.h"
+#include <cctype>
 
 namespace mocca
 {
-	auto isNameByte(char c) -> bool
+	auto isSpace(char c) -> bool
 	{
-		return c != '#' && c != '.' && c != '*' && c != ' ' && c != '\t' &&
-			   c != '\n' && c != '>' && c != '+' && c != '~' && c != ':' &&
-			   c != '[' && c != ']' && c != '(' && c != ')' && c != ',';
+		return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 	}
 
-	auto isKindName(std::string_view kind) -> bool
+	auto isNameByte(char c) -> bool
 	{
-		return kind == "box" || kind == "text" || kind == "component" ||
-			   kind == "fragment";
+		if (static_cast<unsigned char>(c) >= 0x80)
+		{
+			return true;
+		}
+
+		return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ||
+			   c == '_';
+	}
+
+	auto componentNameMatches(std::string_view name, std::string_view wanted)
+		-> bool
+	{
+		if (name == wanted)
+		{
+			return true;
+		}
+
+		auto paren = name.find('(');
+		if (paren == std::string_view::npos)
+		{
+			return false;
+		}
+
+		name = name.substr(0, paren);
+
+		while (!name.empty() && isSpace(name.back()))
+		{
+			name.remove_suffix(1);
+		}
+
+		if (auto ns = name.rfind("::"); ns != std::string_view::npos)
+		{
+			name.remove_prefix(ns + 2);
+		}
+
+		return name == wanted;
+	}
+
+	auto readName(std::string_view text, std::size_t& i) -> std::string
+	{
+		std::size_t begin = i;
+		while (i < text.size() && isNameByte(text[i]))
+		{
+			i++;
+		}
+
+		return std::string(text.substr(begin, i - begin));
+	}
+
+	auto isShapeKeyword(std::string_view name) -> bool
+	{
+		return name == "first-child" || name == "last-child" ||
+			   name == "only-child" || name == "root" || name == "empty";
 	}
 
 	void Selector::_fail(std::string_view reason)
@@ -25,9 +76,7 @@ namespace mocca
 
 	void Selector::_parse()
 	{
-		_id.clear();
-		_kind.clear();
-		_classes.clear();
+		_steps.clear();
 		_valid = false;
 
 		if (_text.empty())
@@ -37,156 +86,350 @@ namespace mocca
 
 		std::string_view text{_text};
 		std::size_t i = 0;
-		bool any = false;
 
-		while (i < text.size())
+		while (i < text.size() && isSpace(text[i]))
 		{
-			char c = text[i];
-			switch (c)
-			{
-			case '#':
-			{
-				if (!_id.empty())
-				{
-					_fail("more than one id");
-					return;
-				}
-
-				std::size_t begin = ++i;
-				while (i < text.size() && isNameByte(text[i]))
-				{
-					i++;
-				}
-
-				if (i == begin)
-				{
-					_fail("an id needs a name");
-					return;
-				}
-
-				_id = text.substr(begin, i - begin);
-				any = true;
-				break;
-			}
-			case '.':
-			{
-				std::size_t begin = ++i;
-				while (i < text.size() && isNameByte(text[i]))
-				{
-					i++;
-				}
-
-				if (i == begin)
-				{
-					_fail("a class needs a name");
-					return;
-				}
-
-				_classes.emplace_back(text.substr(begin, i - begin));
-				any = true;
-				break;
-			}
-			case '*':
-			{
-				if (!_kind.empty())
-				{
-					_fail("more than one kind");
-					return;
-				}
-
-				_kind = "*";
-				i++;
-				any = true;
-				break;
-			}
-			default:
-			{
-				if (!isNameByte(c))
-				{
-					_fail(
-						"only #id, .class, a node kind or * is supported, "
-						"combinators are not"
-					);
-					return;
-				}
-
-				std::size_t begin = i;
-				while (i < text.size() && isNameByte(text[i]))
-				{
-					i++;
-				}
-
-				std::string_view kind = text.substr(begin, i - begin);
-				if (!isKindName(kind))
-				{
-					_fail("unknown node kind");
-					return;
-				}
-
-				if (!_kind.empty())
-				{
-					_fail("more than one kind");
-					return;
-				}
-
-				_kind = kind;
-				any = true;
-				break;
-			}
-			}
+			i++;
 		}
 
-		if (!any)
+		if (i >= text.size())
 		{
 			_fail("empty selector");
 			return;
 		}
 
+		Combinator op = Combinator::Descendant;
+
+		for (;;)
+		{
+			Compound compound;
+
+			if (text[i] == '*')
+			{
+				compound.Kind = "*";
+				i++;
+			}
+			else if (isNameByte(text[i]))
+			{
+				compound.Kind = readName(text, i);
+			}
+
+			for (;;)
+			{
+				if (i >= text.size())
+				{
+					break;
+				}
+
+				if (text[i] == '#')
+				{
+					i++;
+					auto name = readName(text, i);
+					if (name.empty())
+					{
+						_fail("an id needs a name");
+						return;
+					}
+
+					if (!compound.Id.empty())
+					{
+						_fail("more than one id in a compound");
+						return;
+					}
+
+					compound.Id = std::move(name);
+					continue;
+				}
+
+				if (text[i] == '.')
+				{
+					i++;
+					auto name = readName(text, i);
+					if (name.empty())
+					{
+						_fail("a class needs a name");
+						return;
+					}
+
+					compound.Classes.push_back(std::move(name));
+					continue;
+				}
+
+				if (text[i] != ':')
+				{
+					break;
+				}
+
+				i++;
+
+				if (i < text.size() && text[i] == ':')
+				{
+					i++;
+					if (readName(text, i) != "part")
+					{
+						_fail("only ::part() is a known pseudo element");
+						return;
+					}
+
+					if (!compound.Part.empty())
+					{
+						_fail("more than one part in a compound");
+						return;
+					}
+
+					if (i >= text.size() || text[i] != '(')
+					{
+						_fail("::part needs a name in parentheses");
+						return;
+					}
+
+					i++;
+
+					while (i < text.size() && isSpace(text[i]))
+					{
+						i++;
+					}
+
+					compound.Part = readName(text, i);
+					if (compound.Part.empty())
+					{
+						_fail("::part needs a name");
+						return;
+					}
+
+					while (i < text.size() && isSpace(text[i]))
+					{
+						i++;
+					}
+
+					if (i >= text.size() || text[i] != ')')
+					{
+						_fail("unclosed ::part()");
+						return;
+					}
+
+					i++;
+					continue;
+				}
+
+				auto name = readName(text, i);
+				if (name.empty())
+				{
+					_fail("a pseudo class needs a name");
+					return;
+				}
+
+				if (i < text.size() && text[i] == '(')
+				{
+					i++;
+
+					std::size_t begin = i;
+					while (i < text.size() && text[i] != ')')
+					{
+						i++;
+					}
+
+					if (i >= text.size())
+					{
+						_fail("unclosed pseudo class arguments");
+						return;
+					}
+
+					std::string_view arg = text.substr(begin, i - begin);
+					i++;
+
+					if (name != "nth-child")
+					{
+						_fail("unknown functional pseudo class");
+						return;
+					}
+
+					auto value = 0;
+					try
+					{
+						value = std::stoi(std::string(arg));
+					}
+					catch (const std::exception&)
+					{
+						_fail(":nth-child needs a number");
+						return;
+					}
+
+					if (value < 1)
+					{
+						_fail(":nth-child counts from 1");
+						return;
+					}
+
+					compound.Shape |= static_cast<std::uint32_t>(
+						detail::ShapeFlag::NthChild
+					);
+					compound.Nth = value;
+					continue;
+				}
+
+				if (auto state = detail::stateFromName(name);
+					state != ElementState::None)
+				{
+					compound.StateBits |= detail::stateMask(state);
+				}
+				else if (isShapeKeyword(name))
+				{
+					using detail::ShapeFlag;
+
+					if (name == "first-child")
+					{
+						compound.Shape |= static_cast<std::uint32_t>(
+							ShapeFlag::FirstChild
+						);
+					}
+					else if (name == "last-child")
+					{
+						compound.Shape |= static_cast<std::uint32_t>(
+							ShapeFlag::LastChild
+						);
+					}
+					else if (name == "only-child")
+					{
+						compound.Shape |= static_cast<std::uint32_t>(
+							ShapeFlag::OnlyChild
+						);
+					}
+					else if (name == "root")
+					{
+						compound.Shape |= static_cast<std::uint32_t>(
+							ShapeFlag::Root
+						);
+					}
+					else
+					{
+						compound.Shape |= static_cast<std::uint32_t>(
+							ShapeFlag::Empty
+						);
+					}
+				}
+				else
+				{
+					compound.States.push_back(std::move(name));
+				}
+			}
+
+			if (compound.Kind.empty() && compound.Id.empty() &&
+				compound.Classes.empty() && compound.States.empty() &&
+				compound.StateBits == 0 && compound.Shape == 0 &&
+				compound.Part.empty())
+			{
+				_fail("empty compound");
+				return;
+			}
+
+			_steps.push_back(Step{.Op = op, .Match = std::move(compound)});
+
+			std::size_t before = i;
+			while (i < text.size() && isSpace(text[i]))
+			{
+				i++;
+			}
+
+			bool hadSpace = i != before;
+
+			if (i >= text.size())
+			{
+				break;
+			}
+
+			if (!_steps.back().Match.Part.empty())
+			{
+				_fail("a part must be the last thing in a selector");
+				return;
+			}
+
+			if (text[i] == '>' || text[i] == '+' || text[i] == '~')
+			{
+				op = (text[i] == '>')	? Combinator::Child
+					 : (text[i] == '+') ? Combinator::NextSibling
+										: Combinator::LaterSibling;
+				i++;
+
+				while (i < text.size() && isSpace(text[i]))
+				{
+					i++;
+				}
+
+				if (i >= text.size())
+				{
+					_fail("a combinator needs something after it");
+					return;
+				}
+
+				continue;
+			}
+
+			if (!hadSpace)
+			{
+				_fail("unexpected character");
+				return;
+			}
+
+			op = Combinator::Descendant;
+		}
+
 		_valid = true;
 	}
 
-	auto Selector::Matches(const detail::Node& node) const -> bool
+	auto matchCompound(const auto& compound, const detail::Node& node) -> bool
 	{
-		if (!_valid)
+		if (!compound.Id.empty() && node.ElementId != compound.Id)
 		{
 			return false;
 		}
 
-		if (!_id.empty() && node.ElementId != _id)
+		if (!compound.Kind.empty() && compound.Kind != "*")
 		{
-			return false;
-		}
+			const std::string& kind = compound.Kind;
 
-		if (!_kind.empty() && _kind != "*")
-		{
-			if (_kind == "box")
+			if (kind == "box")
 			{
 				if (!node.IsBox())
 				{
 					return false;
 				}
 			}
-			else if (_kind == "text")
+			else if (kind == "text")
 			{
 				if (!node.IsText())
 				{
 					return false;
 				}
 			}
-			else if (_kind == "component")
+			else if (kind == "component")
 			{
 				if (!node.IsComponent())
 				{
 					return false;
 				}
 			}
-			else if (!node.IsFragment())
+			else if (kind == "fragment")
 			{
-				return false;
+				if (!node.IsFragment())
+				{
+					return false;
+				}
+			}
+			else
+			{
+				if (!node.IsComponent() ||
+					!componentNameMatches(
+						std::get<ComponentElement>(node.Kind).Name,
+						kind
+					))
+				{
+					return false;
+				}
 			}
 		}
 
-		for (const std::string& name : _classes)
+		for (const std::string& name : compound.Classes)
 		{
 			if (!node.HasClass(name))
 			{
@@ -194,6 +437,153 @@ namespace mocca
 			}
 		}
 
+		if ((node.States & compound.StateBits) != compound.StateBits)
+		{
+			return false;
+		}
+
+		for (const std::string& state : compound.States)
+		{
+			if (!node.HasState(state))
+			{
+				return false;
+			}
+		}
+
+		using detail::ShapeFlag;
+
+		auto flags = compound.Shape;
+		auto wants = [flags](ShapeFlag flag) -> bool
+		{ return (flags & static_cast<std::uint32_t>(flag)) != 0; };
+
+		if (wants(ShapeFlag::Root) && node.Parent != nullptr)
+		{
+			return false;
+		}
+
+		if (wants(ShapeFlag::Empty) && !node.Children.empty())
+		{
+			return false;
+		}
+
+		if (wants(ShapeFlag::FirstChild) || wants(ShapeFlag::LastChild) ||
+			wants(ShapeFlag::OnlyChild) || wants(ShapeFlag::NthChild))
+		{
+			bool hasPrevious = node.PreviousSibling() != nullptr;
+			bool hasNext = node.NextSibling() != nullptr;
+
+			if (wants(ShapeFlag::FirstChild) && hasPrevious)
+			{
+				return false;
+			}
+
+			if (wants(ShapeFlag::LastChild) && hasNext)
+			{
+				return false;
+			}
+
+			if (wants(ShapeFlag::OnlyChild) && (hasPrevious || hasNext))
+			{
+				return false;
+			}
+
+			if (wants(ShapeFlag::NthChild) &&
+				node.SiblingIndex() + 1 != compound.Nth)
+			{
+				return false;
+			}
+		}
+
 		return true;
+	}
+
+	auto Selector::_matchRelated(
+		const detail::Node& node,
+		std::size_t index,
+		Combinator op
+	) const -> bool
+	{
+		switch (op)
+		{
+		case Combinator::Child:
+			return node.Parent != nullptr && _matchStep(*node.Parent, index);
+		case Combinator::Descendant:
+			for (auto* parent = node.Parent; parent != nullptr;
+				 parent = parent->Parent)
+			{
+				if (_matchStep(*parent, index))
+				{
+					return true;
+				}
+			}
+			return false;
+		case Combinator::NextSibling:
+		{
+			auto* previous = node.PreviousSibling();
+			return previous != nullptr && _matchStep(*previous, index);
+		}
+		case Combinator::LaterSibling:
+			for (auto* previous = node.PreviousSibling(); previous != nullptr;
+				 previous = previous->PreviousSibling())
+			{
+				if (_matchStep(*previous, index))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		return false;
+	}
+
+	auto Selector::_matchStep(const detail::Node& node, std::size_t index) const
+		-> bool
+	{
+		if (!matchCompound(_steps[index].Match, node))
+		{
+			return false;
+		}
+
+		if (index == 0)
+		{
+			return true;
+		}
+
+		return _matchRelated(node, index - 1, _steps[index].Op);
+	}
+
+	auto Selector::Matches(const detail::Node& node) const -> bool
+	{
+		if (!_valid || _steps.empty())
+		{
+			return false;
+		}
+
+		if (!_steps.back().Match.Part.empty())
+		{
+			return false;
+		}
+
+		return _matchStep(node, _steps.size() - 1);
+	}
+
+	auto Selector::MatchesPart(
+		const detail::Node& host,
+		const struct Part& part
+	) const -> bool
+	{
+		if (!_valid || _steps.empty())
+		{
+			return false;
+		}
+
+		const auto& rightmost = _steps.back().Match;
+		if (rightmost.Part.empty() || ElementKey(rightmost.Part) != part.Name)
+		{
+			return false;
+		}
+
+		return _matchStep(host, _steps.size() - 1);
 	}
 }

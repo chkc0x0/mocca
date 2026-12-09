@@ -103,6 +103,28 @@ namespace mocca
 		return node != nullptr && node->HasClass(name);
 	}
 
+	auto NodeRef::HasState(std::string_view name) const -> bool
+	{
+		const auto* node = findNode(_id, _surface);
+		return node != nullptr && node->HasState(name);
+	}
+
+	void NodeRef::SetState(std::string_view name, bool on)
+	{
+		if (auto* node = findNode(_id, _surface); node != nullptr)
+		{
+			node->SetState(name, on);
+		}
+	}
+
+	void NodeRef::SetState(ElementState state, bool on)
+	{
+		if (auto* node = findNode(_id, _surface); node != nullptr)
+		{
+			node->SetState(state, on);
+		}
+	}
+
 	auto NodeRef::Matches(const Selector& selector) const -> bool
 	{
 		const auto* node = findNode(_id, _surface);

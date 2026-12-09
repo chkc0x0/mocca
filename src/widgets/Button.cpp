@@ -131,6 +131,8 @@ namespace mocca::widgets
 				}
 			);
 
+			node->SetState(ElementState::Disabled, props.Disabled);
+
 			base.AddIf(
 				node->IsFocusVisible(),
 				{

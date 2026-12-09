@@ -1,6 +1,7 @@
 #pragma once
 #include "Element.h"
 #include "Selector.h"
+#include "States.h"
 #include "gfx/Canvas.h"
 #include "yoga/YGNode.h"
 #include "style/ComputedStyle.h"
@@ -56,6 +57,9 @@ namespace mocca::detail
 		ElementKey Key = mc_keyNone;
 		std::string ElementId;
 		std::string Classes;
+
+		std::uint32_t States = 0;
+		std::vector<std::uint64_t> CustomStates;
 
 		Node* Parent = nullptr;
 		class Surface* Surface = nullptr;
@@ -118,7 +122,24 @@ namespace mocca::detail
 		[[nodiscard]] auto NodeKind() const -> std::string_view;
 
 		[[nodiscard]] auto HasClass(std::string_view name) const -> bool;
+
+		[[nodiscard]] auto HasState(std::string_view name) const -> bool;
+		[[nodiscard]] auto HasStates(std::uint32_t bits) const -> bool
+		{
+			return (States & bits) == bits;
+		}
+		void SetState(ElementState state, bool on = true);
+		void SetState(std::string_view name, bool on = true);
+
 		[[nodiscard]] auto Matches(const Selector& selector) const -> bool;
+		[[nodiscard]] auto
+		MatchesPart(const Part& part, const Selector& selector) const -> bool;
+
+		[[nodiscard]] auto FindPart(ElementKey name) const -> const Part*;
+
+		[[nodiscard]] auto PreviousSibling() const -> Node*;
+		[[nodiscard]] auto NextSibling() const -> Node*;
+		[[nodiscard]] auto SiblingIndex() const -> std::ptrdiff_t;
 
 		[[nodiscard]] auto Closest(const Selector& selector) -> Node*;
 

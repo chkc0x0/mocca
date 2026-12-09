@@ -827,6 +827,8 @@ namespace mocca
 			}
 		}
 
+		_syncStates();
+
 		if (IsDirty() || _animating || !_dirtyComponents.empty() || _relayout)
 		{
 			Update(dt);
@@ -1174,6 +1176,8 @@ namespace mocca
 		{
 			RouteText(ev);
 		}
+
+		_syncStates();
 	}
 
 	auto hoverChain(detail::Node* node) -> std::vector<detail::NodeId>
@@ -1186,6 +1190,84 @@ namespace mocca
 			chain.push_back(n->Id);
 		}
 		return chain;
+	}
+
+	void Surface::_syncStates()
+	{
+		mc_profileFunction();
+
+		constexpr auto FrameworkStates = detail::stateMask(ElementState::Hovered) |
+										 detail::stateMask(ElementState::Focused) |
+										 detail::stateMask(ElementState::FocusVisible) |
+										 detail::stateMask(ElementState::FocusWithin) |
+										 detail::stateMask(ElementState::Active);
+
+		auto* root = _root.get();
+		auto find = [root](detail::NodeId id) -> detail::Node*
+		{
+			if (root == nullptr || id == 0)
+			{
+				return nullptr;
+			}
+
+			return detail::Node::FindNodeById(root, id);
+		};
+
+		for (detail::NodeId id : _statefulNodes)
+		{
+			if (auto* node = find(id); node != nullptr)
+			{
+				node->States &= ~FrameworkStates;
+			}
+		}
+
+		_statefulNodes.clear();
+
+		if (root == nullptr)
+		{
+			return;
+		}
+
+		auto touch = [this](detail::Node* node) -> void
+		{
+			if (node != nullptr)
+			{
+				_statefulNodes.push_back(node->Id);
+			}
+		};
+
+		for (auto* node = find(_hoveredNode); node != nullptr;
+			 node = node->Parent)
+		{
+			node->SetState(ElementState::Hovered);
+			touch(node);
+		}
+
+		if (auto* focused = find(_focusedNode); focused != nullptr)
+		{
+			focused->SetState(ElementState::Focused);
+			focused->SetState(
+				ElementState::FocusVisible,
+				GetLastInputSource() != InputSource::Pointer
+			);
+			touch(focused);
+
+			for (auto* node = focused->Parent; node != nullptr;
+				 node = node->Parent)
+			{
+				node->SetState(ElementState::FocusWithin);
+				touch(node);
+			}
+		}
+
+		for (detail::NodeId id : {_capturedNode, _spaceActivateNode})
+		{
+			if (auto* node = find(id); node != nullptr)
+			{
+				node->SetState(ElementState::Active);
+				touch(node);
+			}
+		}
 	}
 
 	void Surface::UpdateHover(detail::Node* hit, const PointerEvent& ev)

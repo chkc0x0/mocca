@@ -1,14 +1,35 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace mocca
 {
+	struct Part;
+
 	namespace detail
 	{
 		struct Node;
+
+		enum class ShapeFlag : uint8_t
+		{
+			FirstChild = 1U << 0,
+			LastChild = 1U << 1,
+			OnlyChild = 1U << 2,
+			NthChild = 1U << 3,
+			Root = 1U << 4,
+			Empty = 1U << 5,
+		};
 	}
+
+	enum class Combinator : uint8_t
+	{
+		Descendant,	  // "a b"
+		Child,		  // "a > b"
+		NextSibling,  // "a + b"
+		LaterSibling, // "a ~ b"
+	};
 
 	class Selector
 	{
@@ -34,22 +55,42 @@ namespace mocca
 			return _text;
 		}
 
+		[[nodiscard]] auto Complex() const -> bool
+		{
+			return _steps.size() > 1;
+		}
+
 		[[nodiscard]] auto Id() const -> std::string_view
 		{
-			return _id;
+			return _steps.empty() ? std::string_view{} : _steps.back().Match.Id;
 		}
-
 		[[nodiscard]] auto Kind() const -> std::string_view
 		{
-			return _kind;
+			return _steps.empty() ? std::string_view{}
+								  : _steps.back().Match.Kind;
 		}
-
 		[[nodiscard]] auto Classes() const -> const std::vector<std::string>&
 		{
-			return _classes;
+			static const std::vector<std::string> None;
+			return _steps.empty() ? None : _steps.back().Match.Classes;
+		}
+		[[nodiscard]] auto States() const -> const std::vector<std::string>&
+		{
+			static const std::vector<std::string> None;
+			return _steps.empty() ? None : _steps.back().Match.States;
+		}
+		[[nodiscard]] auto Part() const -> std::string_view
+		{
+			return _steps.empty() ? std::string_view{}
+								  : _steps.back().Match.Part;
 		}
 
 		[[nodiscard]] auto Matches(const detail::Node& node) const -> bool;
+
+		[[nodiscard]] auto MatchesPart(
+			const detail::Node& host,
+			const struct Part& part
+		) const -> bool;
 
 		auto operator==(const Selector& other) const -> bool
 		{
@@ -57,13 +98,37 @@ namespace mocca
 		}
 
 	private:
+		struct Compound
+		{
+			std::string Id;
+			std::string Kind;
+			std::vector<std::string> Classes;
+			std::vector<std::string> States;
+			std::uint32_t StateBits = 0;
+			std::uint32_t Shape = 0;
+			int Nth = 0;
+			std::string Part;
+		};
+
+		struct Step
+		{
+			Combinator Op = Combinator::Descendant;
+			Compound Match;
+		};
+
 		void _parse();
 		void _fail(std::string_view reason);
 
+		[[nodiscard]] auto
+		_matchStep(const detail::Node& node, std::size_t index) const -> bool;
+		[[nodiscard]] auto _matchRelated(
+			const detail::Node& node,
+			std::size_t index,
+			Combinator op
+		) const -> bool;
+
 		std::string _text;
-		std::string _id;
-		std::string _kind;
-		std::vector<std::string> _classes;
+		std::vector<Step> _steps;
 		bool _valid = false;
 	};
 }
