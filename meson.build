@@ -70,6 +70,7 @@ sources = [
 	'src/behaviors/Placement.cpp',
 	'src/behaviors/Popup.cpp',
 	'src/gfx/ImageDecoder.cpp',
+	'src/core/Selector.cpp',
 
 	'src/widgets/Button.cpp',
 	'src/widgets/Hooks.cpp',
@@ -187,6 +188,7 @@ if get_option('tests')
 			'test/NodeRefTest.cpp',
 			'test/PartsTest.cpp',
 			'test/RenderTest.cpp',
+			'test/SelectorTest.cpp',
 			'test/StyleCacheTest.cpp',
 			'test/StyleStoreTest.cpp',
 			'test/SurfaceLifecycleTest.cpp',

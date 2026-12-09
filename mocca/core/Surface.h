@@ -1,6 +1,7 @@
 #pragma once
 #include "gfx/Canvas.h"
 #include "core/Node.h"
+#include "core/NodeRef.h"
 #include "utils/ThreadGuard.h"
 #include "Element.h"
 #include "a11y/Snapshot.h"
@@ -332,6 +333,13 @@ namespace mocca
 		{
 			return _root.get();
 		}
+
+		[[nodiscard]] auto QuerySelector(const Selector& selector) const
+			-> NodeRef;
+		[[nodiscard]] auto QuerySelectorAll(const Selector& selector) const
+			-> std::vector<NodeRef>;
+		[[nodiscard]] auto GetElementById(std::string_view elementId) const
+			-> NodeRef;
 
 		[[nodiscard]] auto FindSurfaceContaining(detail::NodeId id) -> Surface*;
 

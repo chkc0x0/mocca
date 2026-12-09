@@ -5,9 +5,11 @@
 #include "Identifiers.h"
 #include "style/StyleList.h"
 #include <any>
+#include <concepts>
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 #include <ranges>
@@ -63,6 +65,8 @@ namespace mocca
 		FocusMode Focus = FocusMode::None;
 		aria::A11y A11y = nullptr;
 		PartList Parts;
+		std::string Id;
+		std::string Class;
 
 		[[nodiscard]] auto IsBox() const -> bool
 		{
@@ -100,6 +104,8 @@ namespace mocca
 		std::vector<Part> Parts;
 		NodeRef* Ref = nullptr;
 		FocusMode Focus = FocusMode::None;
+		std::string Id;
+		std::string Class;
 	};
 
 	struct TextDescriptor
@@ -113,6 +119,22 @@ namespace mocca
 		std::vector<Part> Parts;
 		NodeRef* Ref = nullptr;
 		FocusMode Focus = FocusMode::None;
+		std::string Id;
+		std::string Class;
+	};
+
+	struct FragmentDescriptor
+	{
+	public:
+		aria::A11y A11y = nullptr;
+		ElementKey Key = mc_keyNone;
+		styles::StyleList Style;
+		EventView Events;
+		std::vector<Element> Children;
+		NodeRef* Ref = nullptr;
+		FocusMode Focus = FocusMode::None;
+		std::string Id;
+		std::string Class;
 	};
 
 	struct ComponentDescriptor
@@ -121,7 +143,34 @@ namespace mocca
 		ElementKey Key = mc_keyNone;
 		styles::StyleList Style;
 		ComponentFn Fn;
+		std::string Id;
+		std::string Class;
 	};
+
+	template <typename... Names>
+		requires(std::convertible_to<Names, std::string_view> && ...)
+	auto classes(Names&&... names) -> std::string
+	{
+		std::string out;
+
+		auto add = [&out](std::string_view name) -> void
+		{
+			if (name.empty())
+			{
+				return;
+			}
+
+			if (!out.empty())
+			{
+				out.push_back(' ');
+			}
+
+			out.append(name);
+		};
+		(add(std::string_view(names)), ...);
+
+		return out;
+	}
 
 	inline auto box(BoxDescriptor desc = {}) -> Element
 	{
@@ -134,6 +183,23 @@ namespace mocca
 			.Focus = desc.Focus,
 			.A11y = std::move(desc.A11y),
 			.Parts = partList(std::move(desc.Parts)),
+			.Id = std::move(desc.Id),
+			.Class = std::move(desc.Class),
+		};
+	}
+
+	inline auto fragment(FragmentDescriptor desc) -> Element
+	{
+		return Element{
+			.Node = FragmentElement{.Children = std::move(desc.Children)},
+			.Key = desc.Key,
+			.Style = desc.Style,
+			.Events = EventView::From(std::move(desc.Events)),
+			.Ref = desc.Ref,
+			.Focus = desc.Focus,
+			.A11y = std::move(desc.A11y),
+			.Id = std::move(desc.Id),
+			.Class = std::move(desc.Class),
 		};
 	}
 
@@ -168,6 +234,8 @@ namespace mocca
 			.Focus = desc.Focus,
 			.A11y = std::move(desc.A11y),
 			.Parts = partList(std::move(desc.Parts)),
+			.Id = std::move(desc.Id),
+			.Class = std::move(desc.Class),
 		};
 	}
 
@@ -191,6 +259,8 @@ namespace mocca
 			.Node = ComponentElement{.Fn = erased, .Name = name},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Id = std::move(desc.Id),
+			.Class = std::move(desc.Class),
 		};
 	}
 
@@ -220,9 +290,12 @@ namespace mocca
 		ComponentPropsFn erased = [fn](const std::any& boxed) -> auto
 		{ return fn(std::any_cast<const Props&>(boxed)); };
 		return Element{
-			.Node = ComponentElement{.Fn = erased, .Props = props, .Name = name},
+			.Node =
+				ComponentElement{.Fn = erased, .Props = props, .Name = name},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Id = desc.Id,
+			.Class = desc.Class,
 		};
 	}
 

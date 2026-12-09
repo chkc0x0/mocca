@@ -747,6 +747,8 @@ namespace mocca::detail
 		auto node = std::make_unique<Node>();
 		node->Id = nextNodeId.fetch_add(1, std::memory_order_relaxed);
 		node->Key = element.Key;
+		node->ElementId = element.Id;
+		node->Classes = element.Class;
 		node->Declared.Assign(element.Style);
 		node->DepGroups = node->Declared.DependentGroups();
 		node->Surface = useCtx()->_currentSurface;
@@ -1694,7 +1696,17 @@ namespace mocca::detail
 		std::string indent(static_cast<size_t>(depth * 2), ' ');
 		auto kind = NodeKind();
 
-		std::cout << indent << "<" << kind << " id=\"" << Id << "\"";
+		std::cout << indent << "<" << kind << " node=\"" << Id << "\"";
+
+		if (!ElementId.empty())
+		{
+			std::cout << " id=\"" << ElementId << "\"";
+		}
+
+		if (!Classes.empty())
+		{
+			std::cout << " class=\"" << Classes << "\"";
+		}
 
 		if (!IsTransparent())
 		{
@@ -1896,6 +1908,14 @@ namespace mocca::detail
 		oldNode->Events = newElement->Events;
 		oldNode->Focus = newElement->Focus;
 		oldNode->Parts = newElement->Parts;
+		if (oldNode->ElementId != newElement->Id)
+		{
+			oldNode->ElementId = newElement->Id;
+		}
+		if (oldNode->Classes != newElement->Class)
+		{
+			oldNode->Classes = newElement->Class;
+		}
 		if (!sameA11y(oldNode->A11y, newElement->A11y))
 		{
 			oldNode->A11y = newElement->A11y;
@@ -2042,5 +2062,125 @@ namespace mocca::detail
 		}
 
 		return useCtx()->FindNodeById(id);
+	}
+
+	auto Node::HasClass(std::string_view name) const -> bool
+	{
+		if (name.empty() || Classes.empty())
+		{
+			return false;
+		}
+
+		std::size_t pos = 0;
+		while (pos <= Classes.size())
+		{
+			std::size_t end = Classes.find(' ', pos);
+			if (end == std::string::npos)
+			{
+				end = Classes.size();
+			}
+
+			if (std::string_view(Classes).substr(pos, end - pos) == name)
+			{
+				return true;
+			}
+
+			if (end == Classes.size())
+			{
+				break;
+			}
+
+			pos = end + 1;
+		}
+
+		return false;
+	}
+
+	auto Node::Matches(const Selector& selector) const -> bool
+	{
+		return selector.Matches(*this);
+	}
+
+	auto Node::Closest(const Selector& selector) -> Node*
+	{
+		for (Node* node = this; node != nullptr; node = node->Parent)
+		{
+			if (node->Matches(selector))
+			{
+				return node;
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Node::QuerySelector(const Selector& selector) -> Node*
+	{
+		for (const auto& child : Children)
+		{
+			if (child == nullptr)
+			{
+				continue;
+			}
+
+			if (child->Matches(selector))
+			{
+				return child.get();
+			}
+
+			if (auto* found = child->QuerySelector(selector); found != nullptr)
+			{
+				return found;
+			}
+		}
+
+		return nullptr;
+	}
+
+	auto Node::QuerySelectorAll(const Selector& selector) const
+		-> std::vector<Node*>
+	{
+		std::vector<Node*> out;
+		for (const auto& child : Children)
+		{
+			if (child == nullptr)
+			{
+				continue;
+			}
+
+			if (child->Matches(selector))
+			{
+				out.push_back(child.get());
+			}
+
+			auto nested = child->QuerySelectorAll(selector);
+			out.insert(out.end(), nested.begin(), nested.end());
+		}
+
+		return out;
+	}
+
+	auto Node::FindById(Node* root, std::string_view elementId) -> Node*
+	{
+		if (root == nullptr || elementId.empty())
+		{
+			return nullptr;
+		}
+
+		if (root->ElementId == elementId)
+		{
+			return root;
+		}
+
+		for (const auto& child : root->Children)
+		{
+			if (auto* found = FindById(child.get(), elementId);
+				found != nullptr)
+			{
+				return found;
+			}
+		}
+
+		return nullptr;
 	}
 }

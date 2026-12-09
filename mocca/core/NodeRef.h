@@ -1,9 +1,12 @@
 #pragma once
 #include "core/ElementEvents.h"
+#include "core/Selector.h"
 #include "Identifiers.h"
 #include "utils/Math.h"
 #include <memory>
+#include <string_view>
 #include <typeinfo>
+#include <vector>
 
 namespace mocca
 {
@@ -24,12 +27,28 @@ namespace mocca
 	class NodeRef
 	{
 	public:
+		NodeRef() = default;
+
 		[[nodiscard]] auto Valid() const -> bool;
 		[[nodiscard]] auto Id() const -> detail::NodeId;
 		[[nodiscard]] auto Surface() -> class Surface*;
 
 		[[nodiscard]] auto Rect() const -> Rectangle;
 		[[nodiscard]] auto LayoutRect() const -> Rectangle;
+
+		[[nodiscard]] auto ElementId() const -> std::string_view;
+		[[nodiscard]] auto Classes() const -> std::string_view;
+		[[nodiscard]] auto HasClass(std::string_view name) const -> bool;
+		[[nodiscard]] auto Matches(const Selector& selector) const -> bool;
+
+		[[nodiscard]] auto Closest(const Selector& selector) const -> NodeRef;
+
+		[[nodiscard]] auto QuerySelector(const Selector& selector) const
+			-> NodeRef;
+		[[nodiscard]] auto QuerySelectorAll(const Selector& selector) const
+			-> std::vector<NodeRef>;
+
+		static auto FromNode(detail::Node* node) -> NodeRef;
 
 		void ScrollIntoView();
 		void ScrollRectIntoView(Rectangle target);
@@ -57,12 +76,20 @@ namespace mocca
 			-> std::shared_ptr<const mtext::TextLayout>;
 
 	private:
-		void _emitImpl(uint32_t id, const std::type_info& type, void* event) const;
+		NodeRef(detail::Node* node, class Surface* surface)
+			: _surface(surface), _node(node)
+		{
+		}
+
+		auto
+		_emitImpl(uint32_t id, const std::type_info& type, void* event) const
+			-> void;
 
 		detail::NodeId _id = 0;
 		class Surface* _surface = nullptr;
 		detail::Node* _node = nullptr;
 		friend struct detail::Node;
 		friend struct Element;
+		friend class Surface;
 	};
 }

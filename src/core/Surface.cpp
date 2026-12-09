@@ -1024,6 +1024,52 @@ namespace mocca
 		return false;
 	}
 
+	auto Surface::QuerySelector(const Selector& selector) const -> NodeRef
+	{
+		auto* root = _root.get();
+		if (root == nullptr)
+		{
+			return NodeRef::FromNode(nullptr);
+		}
+
+		if (root->Matches(selector))
+		{
+			return NodeRef::FromNode(root);
+		}
+
+		return NodeRef::FromNode(root->QuerySelector(selector));
+	}
+
+	auto Surface::QuerySelectorAll(const Selector& selector) const
+		-> std::vector<NodeRef>
+	{
+		std::vector<NodeRef> out;
+		auto* root = _root.get();
+		if (root == nullptr)
+		{
+			return out;
+		}
+
+		if (root->Matches(selector))
+		{
+			out.push_back(NodeRef::FromNode(root));
+		}
+
+		for (auto* match : root->QuerySelectorAll(selector))
+		{
+			out.push_back(NodeRef::FromNode(match));
+		}
+
+		return out;
+	}
+
+	auto Surface::GetElementById(std::string_view elementId) const -> NodeRef
+	{
+		return NodeRef::FromNode(
+			detail::Node::FindById(_root.get(), elementId)
+		);
+	}
+
 	auto Surface::FindSurfaceContaining(detail::NodeId id) -> Surface*
 	{
 		if (SubtreeContains(_root.get(), id))

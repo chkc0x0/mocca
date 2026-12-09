@@ -71,6 +71,76 @@ namespace mocca
 		return _surface;
 	}
 
+	auto NodeRef::FromNode(detail::Node* node) -> NodeRef
+	{
+		if (node == nullptr)
+		{
+			return NodeRef{};
+		}
+
+		NodeRef ref{node, node->Surface};
+		ref._id = node->Id;
+		return ref;
+	}
+
+	auto NodeRef::ElementId() const -> std::string_view
+	{
+		const auto* node = findNode(_id, _surface);
+		return (node == nullptr) ? std::string_view{}
+								 : std::string_view{node->ElementId};
+	}
+
+	auto NodeRef::Classes() const -> std::string_view
+	{
+		const auto* node = findNode(_id, _surface);
+		return (node == nullptr) ? std::string_view{}
+								 : std::string_view{node->Classes};
+	}
+
+	auto NodeRef::HasClass(std::string_view name) const -> bool
+	{
+		const auto* node = findNode(_id, _surface);
+		return node != nullptr && node->HasClass(name);
+	}
+
+	auto NodeRef::Matches(const Selector& selector) const -> bool
+	{
+		const auto* node = findNode(_id, _surface);
+		return node != nullptr && node->Matches(selector);
+	}
+
+	auto NodeRef::Closest(const Selector& selector) const -> NodeRef
+	{
+		auto* node = findNode(_id, _surface);
+		return FromNode(node == nullptr ? nullptr : node->Closest(selector));
+	}
+
+	auto NodeRef::QuerySelector(const Selector& selector) const -> NodeRef
+	{
+		auto* node = findNode(_id, _surface);
+		return FromNode(
+			node == nullptr ? nullptr : node->QuerySelector(selector)
+		);
+	}
+
+	auto NodeRef::QuerySelectorAll(const Selector& selector) const
+		-> std::vector<NodeRef>
+	{
+		std::vector<NodeRef> out;
+		auto* node = findNode(_id, _surface);
+		if (node == nullptr)
+		{
+			return out;
+		}
+
+		for (auto* match : node->QuerySelectorAll(selector))
+		{
+			out.push_back(FromNode(match));
+		}
+
+		return out;
+	}
+
 	auto NodeRef::Rect() const -> Rectangle
 	{
 		auto* node = findNode(_id, _surface);
@@ -155,11 +225,11 @@ namespace mocca
 		return _surface->GetLastInputSource() != InputSource::Pointer;
 	}
 
-	void NodeRef::_emitImpl(
+	auto NodeRef::_emitImpl(
 		uint32_t id,
 		const std::type_info& type,
 		void* event
-	) const
+	) const -> void
 	{
 		auto* node = findNode(_id, _surface);
 		if (node != nullptr && node->Events != nullptr)

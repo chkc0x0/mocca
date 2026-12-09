@@ -1,5 +1,6 @@
 #pragma once
 #include "Element.h"
+#include "Selector.h"
 #include "gfx/Canvas.h"
 #include "yoga/YGNode.h"
 #include "style/ComputedStyle.h"
@@ -53,6 +54,8 @@ namespace mocca::detail
 
 		NodeId Id;
 		ElementKey Key = mc_keyNone;
+		std::string ElementId;
+		std::string Classes;
 
 		Node* Parent = nullptr;
 		class Surface* Surface = nullptr;
@@ -114,6 +117,15 @@ namespace mocca::detail
 
 		[[nodiscard]] auto NodeKind() const -> std::string_view;
 
+		[[nodiscard]] auto HasClass(std::string_view name) const -> bool;
+		[[nodiscard]] auto Matches(const Selector& selector) const -> bool;
+
+		[[nodiscard]] auto Closest(const Selector& selector) -> Node*;
+
+		[[nodiscard]] auto QuerySelector(const Selector& selector) -> Node*;
+		auto QuerySelectorAll(const Selector& selector) const
+			-> std::vector<Node*>;
+
 		void SyncYogaChildren();
 		static auto BuildNodeTree(const Element& element)
 			-> std::unique_ptr<Node>;
@@ -160,6 +172,7 @@ namespace mocca::detail
 
 		static auto HitTest(Node* root, float x, float y) -> Node*;
 		static auto FindNodeById(Node* root, NodeId id) -> Node*;
+		static auto FindById(Node* root, std::string_view elementId) -> Node*;
 
 	private:
 		void _resolveDecoration(float w, float h);
