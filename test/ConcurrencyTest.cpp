@@ -193,6 +193,24 @@ namespace mtest
 		EXPECT_TRUE(ran);
 	}
 
+	TEST_F(ConcurrencyTest, DroppedPendingPromiseReleasesContinuations)
+	{
+		auto sentinel = std::make_shared<int>(1);
+		std::weak_ptr<int> watch = sentinel;
+
+		{
+			auto pending = mocca::Promise<int>::New(
+				[](auto, auto, const auto&) -> void {}
+			);
+
+			pending.Then([sentinel](int v) -> int { return v + *sentinel; });
+			sentinel.reset();
+			EXPECT_FALSE(watch.expired());
+		}
+
+		EXPECT_TRUE(watch.expired());
+	}
+
 	TEST_F(ConcurrencyTest, AllSettlesAcrossTicks)
 	{
 		Pool pool(2);
@@ -275,9 +293,6 @@ namespace mtest
 								   {
 									   sawCancel = true;
 								   }
-								   catch (...)
-								   {
-								   }
 								   return -1;
 							   }
 						   );
@@ -355,6 +370,7 @@ namespace mtest
 
 		std::vector<mocca::Promise<int>> jobs;
 
+		jobs.reserve(JobCount);
 		for (int i = 0; i < JobCount; ++i)
 		{
 			jobs.push_back(pool.Submit(
@@ -363,7 +379,7 @@ namespace mtest
 					started.fetch_add(1);
 
 					auto deadline = std::chrono::steady_clock::now() +
-										  std::chrono::seconds(5);
+									std::chrono::seconds(5);
 
 					while (started.load() < JobCount &&
 						   std::chrono::steady_clock::now() < deadline)
@@ -397,6 +413,7 @@ namespace mtest
 		std::atomic<std::size_t> peak{0};
 		std::vector<mocca::Promise<int>> jobs;
 
+		jobs.reserve(8);
 		for (int i = 0; i < 8; ++i)
 		{
 			jobs.push_back(pool.Submit(
@@ -433,6 +450,7 @@ namespace mtest
 
 		std::vector<mocca::Promise<int>> jobs;
 
+		jobs.reserve(4);
 		for (int i = 0; i < 4; ++i)
 		{
 			jobs.push_back(pool.Submit(
@@ -452,7 +470,7 @@ namespace mtest
 		EXPECT_GE(pool.Size(), 1U);
 
 		auto deadline = std::chrono::steady_clock::now() +
-							  std::chrono::seconds(5);
+						std::chrono::seconds(5);
 
 		while (pool.Size() > 1 && std::chrono::steady_clock::now() < deadline)
 		{
@@ -473,6 +491,7 @@ namespace mtest
 		std::vector<std::vector<mocca::Promise<int>>> sides(Submitters);
 		std::vector<std::thread> threads;
 
+		threads.reserve(Submitters);
 		for (int t = 0; t < Submitters; ++t)
 		{
 			threads.emplace_back(
@@ -521,7 +540,7 @@ namespace mtest
 		}
 
 		auto deadline = std::chrono::steady_clock::now() +
-							  std::chrono::seconds(10);
+						std::chrono::seconds(10);
 
 		while (seen.load() < Submitters * PerSide &&
 			   std::chrono::steady_clock::now() < deadline)
@@ -550,6 +569,7 @@ namespace mtest
 
 		std::vector<mocca::Promise<int>> promises;
 
+		promises.reserve(50);
 		for (int i = 0; i < 50; ++i)
 		{
 			promises.push_back(pool.Submit(

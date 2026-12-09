@@ -367,15 +367,25 @@ namespace mtest
 	{
 		ComputedStyle style;
 
-		float abWidth =
-			TextLayoutBuilder::ResolveTextLayout(style, "ab", 1000.0F, true)
+		auto measure = [&](std::string_view content) -> float
+		{
+			return TextLayoutBuilder::ResolveTextLayout(
+					   style,
+					   content,
+					   1000.0F,
+					   true
+			)
 				->Lines[0]
 				.Width;
+		};
+
+		float abWidth = measure("ab");
+		float widest = std::max(abWidth, measure("cd"));
 
 		auto layout = TextLayoutBuilder::ResolveTextLayout(
 			style,
 			"ab cd",
-			abWidth + 1.0F,
+			widest + 1.0F,
 			true
 		);
 

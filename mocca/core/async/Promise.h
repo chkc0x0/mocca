@@ -60,13 +60,17 @@ namespace mocca
 			using Type = void();
 		};
 
-		template <class T> struct PromiseState
+		template <class T>
+		struct PromiseState : std::enable_shared_from_this<PromiseState<T>>
 		{
+			using Self = std::shared_ptr<PromiseState<T>>;
+			using Continuation = std::function<void(const Self&)>;
+
 			mutable std::mutex Mutex;
 			std::optional<PromiseStored<T>> Value;
 			std::exception_ptr Error;
 			bool Settled = false;
-			std::vector<std::function<void()>> Continuations;
+			std::vector<Continuation> Continuations;
 			std::shared_ptr<std::atomic<bool>> Handled =
 				std::make_shared<std::atomic<bool>>(false);
 			async::CancelToken Token;
@@ -91,7 +95,7 @@ namespace mocca
 				std::exception_ptr error
 			) -> void
 			{
-				std::vector<std::function<void()>> continuations;
+				std::vector<Continuation> continuations;
 				std::string rejection;
 				bool report = false;
 
@@ -123,9 +127,17 @@ namespace mocca
 					async::detail::noteRejection(Handled, rejection);
 				}
 
-				for (auto& continuation : continuations)
+				if (!continuations.empty())
 				{
-					async::queueMicrotask(std::move(continuation));
+					Self self = this->shared_from_this();
+					for (auto& continuation : continuations)
+					{
+						async::queueMicrotask(
+							[self,
+							 c = std::move(continuation)]() mutable -> void
+							{ c(self); }
+						);
+					}
 				}
 			}
 		};
@@ -147,6 +159,7 @@ namespace mocca
 	public:
 		using ValueType = T;
 		using State = detail::PromiseState<T>;
+		using Self = std::shared_ptr<State>;
 		using Stored = detail::PromiseStored<T>;
 		using Resolve =
 			std::function<typename detail::ResolveSignature<T>::Type>;
@@ -262,7 +275,7 @@ namespace mocca
 			parent->Handled->store(true, std::memory_order_relaxed);
 
 			auto continuation =
-				[parent, child, f = std::move(f)]() mutable -> void
+				[child, f = std::move(f)](const Self& parent) mutable -> void
 			{
 				if (parent->Error == nullptr)
 				{
@@ -307,7 +320,7 @@ namespace mocca
 			parent->Handled->store(true, std::memory_order_relaxed);
 
 			auto continuation =
-				[parent, child, f = std::move(f)]() mutable -> void
+				[child, f = std::move(f)](const Self& parent) mutable -> void
 			{
 				try
 				{
@@ -364,7 +377,7 @@ namespace mocca
 				auto state = ps[i]._state;
 				state->Handled->store(true, std::memory_order_relaxed);
 
-				auto continuation = [join, state, i]() -> void
+				auto continuation = [join, i](const Self& state) -> void
 				{
 					if (state->Error != nullptr)
 					{
@@ -418,7 +431,7 @@ namespace mocca
 				auto state = ps[i]._state;
 				state->Handled->store(true, std::memory_order_relaxed);
 
-				auto continuation = [join, state, i]() -> void
+				auto continuation = [join, i](const Self& state) -> void
 				{
 					auto& slot = join->Values[i];
 					if (state->Error == nullptr)
@@ -450,7 +463,7 @@ namespace mocca
 				auto state = p._state;
 				state->Handled->store(true, std::memory_order_relaxed);
 
-				auto continuation = [state, out]() -> void
+				auto continuation = [out](const Self& state) -> void
 				{
 					if (state->Error != nullptr)
 					{
@@ -488,7 +501,7 @@ namespace mocca
 				auto state = p._state;
 				state->Handled->store(true, std::memory_order_relaxed);
 
-				auto continuation = [state, out, remaining]() -> void
+				auto continuation = [out, remaining](const Self& state) -> void
 				{
 					if (state->Error == nullptr)
 					{
@@ -532,7 +545,7 @@ namespace mocca
 
 			Attach(
 				state,
-				[state, out, settled, timer]() -> void
+				[out, settled, timer](const Self& state) -> void
 				{
 					if (settled->exchange(true))
 					{
@@ -601,7 +614,7 @@ namespace mocca
 
 		static auto Attach(
 			const std::shared_ptr<State>& state,
-			std::function<void()> continuation
+			State::Continuation continuation
 		) -> void
 		{
 			{
@@ -613,7 +626,10 @@ namespace mocca
 				}
 			}
 
-			async::queueMicrotask(std::move(continuation));
+			async::queueMicrotask(
+				[state, c = std::move(continuation)]() mutable -> void
+				{ c(state); }
+			);
 		}
 
 		template <class U, class F> auto _chain(F f) const -> Promise<U>
@@ -623,7 +639,7 @@ namespace mocca
 			parent->Handled->store(true, std::memory_order_relaxed);
 
 			auto continuation =
-				[parent, child, f = std::move(f)]() mutable -> void
+				[child, f = std::move(f)](const Self& parent) mutable -> void
 			{
 				if (parent->Error != nullptr)
 				{
@@ -675,7 +691,7 @@ namespace mocca
 			parent->Handled->store(true, std::memory_order_relaxed);
 
 			auto continuation =
-				[parent, child, f = std::move(f)]() mutable -> void
+				[child, f = std::move(f)](const Self& parent) mutable -> void
 			{
 				if (parent->Error != nullptr)
 				{
@@ -712,15 +728,16 @@ namespace mocca
 		{
 			Attach(
 				inner._state,
-				[inner, child]() -> void
+				[child](const std::shared_ptr<detail::PromiseState<U>>& state)
+					-> void
 				{
-					if (inner._state->Error != nullptr)
+					if (state->Error != nullptr)
 					{
-						child->Reject(inner._state->Error);
+						child->Reject(state->Error);
 					}
 					else
 					{
-						child->Fulfil(*inner._state->Value);
+						child->Fulfil(*state->Value);
 					}
 				}
 			);

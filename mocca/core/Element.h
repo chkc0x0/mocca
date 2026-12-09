@@ -4,7 +4,6 @@
 #include "core/Part.h"
 #include "Identifiers.h"
 #include "style/StyleList.h"
-#include "utils/ScopedProfiler.h"
 #include <any>
 #include <cstdint>
 #include <functional>
@@ -205,7 +204,7 @@ namespace mocca
 		{ return fn(); };
 		return Element{
 			.Node = ComponentElement{.Fn = erased, .Name = name},
-			.Key = key
+			.Key = key,
 		};
 	}
 
@@ -218,7 +217,6 @@ namespace mocca
 		std::string_view name = std::source_location::current().function_name()
 	) -> Element
 	{
-		mc_profilePlot("component");
 		ComponentPropsFn erased = [fn](const std::any& boxed) -> auto
 		{ return fn(std::any_cast<const Props&>(boxed)); };
 		return Element{

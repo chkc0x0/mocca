@@ -82,6 +82,9 @@ namespace mocca::mtext::detail
 			.Ascent = ascent,
 		};
 
+		bool endsWithHardBreak = shaped.Content.back() == '\n' ||
+								 shaped.Content.back() == '\r';
+
 		float maxLineWidth = 0;
 		float raw = 0;
 		float trim = 0;
@@ -95,18 +98,24 @@ namespace mocca::mtext::detail
 
 			if (opp == BreakFlag::Must && i > lineBegin)
 			{
+				if (i < n)
+				{
+					maxLineWidth =
+						std::max(maxLineWidth, emitter.Emit(lineBegin, i - 1));
+					lineBegin = i;
+					raw = 0;
+					trim = 0;
+					lastAllow = NoBreak;
+					continue;
+				}
+
 				maxLineWidth =
-					std::max(maxLineWidth, emitter.Emit(lineBegin, i - 1));
-				lineBegin = i;
-				if (i >= n)
+					std::max(maxLineWidth, emitter.Emit(lineBegin, n));
+				if (endsWithHardBreak)
 				{
 					maxLineWidth = std::max(maxLineWidth, emitter.Emit(n, n));
-					break;
 				}
-				raw = 0;
-				trim = 0;
-				lastAllow = NoBreak;
-				continue;
+				break;
 			}
 
 			if (i >= n)
