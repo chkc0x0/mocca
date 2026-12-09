@@ -2424,4 +2424,9 @@ namespace mocca
 			}
 		}
 	}
+
+	auto useSurface() -> Surface*
+	{
+		return useCtx()->CurrentSurface();
+	}
 }

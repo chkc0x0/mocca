@@ -166,6 +166,7 @@ namespace mtest
 	TEST_F(StyleCacheTest, RenderChangeNotDirtyYoga)
 	{
 		static std::optional<mocca::StateSetter<mocca::Color>> setColor;
+		setColor.reset();
 
 		auto* s = AddSurface(
 			{
@@ -210,6 +211,7 @@ namespace mtest
 	TEST_F(StyleCacheTest, LayoutChangeDirtiesYoga)
 	{
 		static std::optional<mocca::StateSetter<float>> setWidth;
+		setWidth.reset();
 
 		auto* s = AddSurface(
 			{
@@ -252,6 +254,7 @@ namespace mtest
 	TEST_F(StyleCacheTest, ChildFollowsExplicitInheritedBorder)
 	{
 		static std::optional<mocca::StateSetter<mocca::Color>> setColor;
+		setColor.reset();
 
 		auto* s = AddSurface(
 			{

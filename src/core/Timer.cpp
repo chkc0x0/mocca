@@ -4,12 +4,15 @@
 #include "core/async/Mailbox.h"
 #include "utils/ThreadGuard.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <utility>
 #include <vector>
 
 namespace mocca
 {
+	std::atomic<TimerId> nextTimerId{1};
+
 	auto TimerQueue::SetTimeout(double delayMs, std::function<void()> fn)
 		-> TimerId
 	{
@@ -43,7 +46,7 @@ namespace mocca
 		std::scoped_lock lock{_mutex};
 
 		Entry entry;
-		entry.Id = _nextId++;
+		entry.Id = nextTimerId.fetch_add(1, std::memory_order_relaxed);
 		entry.Type = kind;
 		entry.DeadlineMs = delayMs;
 		entry.PeriodMs = (kind == Kind::Interval) ? delayMs : 0.0;

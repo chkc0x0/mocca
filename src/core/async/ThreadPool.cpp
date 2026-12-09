@@ -29,6 +29,7 @@ namespace mocca::async
 		struct State
 		{
 			std::atomic<bool> Busy{false};
+			std::atomic<bool> Stop{false};
 			CancelToken Token;
 			mocca::TimerId Id = 0;
 		};
@@ -40,7 +41,8 @@ namespace mocca::async
 			ms,
 			[state, self, fn = std::move(fn)]() -> void
 			{
-				if (state->Token.Cancelled())
+				if (state->Stop.load(std::memory_order_relaxed) ||
+					state->Token.Cancelled())
 				{
 					return;
 				}
@@ -52,7 +54,20 @@ namespace mocca::async
 
 				auto job = self->Submit(
 					[state, fn](const CancelToken&) -> bool
-					{ return fn(state->Token); }
+					{
+						if (state->Stop.load(std::memory_order_relaxed))
+						{
+							return false;
+						}
+
+						bool keep = fn(state->Token);
+						if (!keep)
+						{
+							state->Stop.store(true, std::memory_order_relaxed);
+						}
+
+						return keep;
+					}
 				);
 
 				job.Then(
@@ -71,6 +86,7 @@ namespace mocca::async
 						[state](std::exception_ptr error) -> void
 						{
 							state->Busy = false;
+							state->Stop.store(true, std::memory_order_relaxed);
 							state->Token.Cancel();
 							mocca::clearTimer(state->Id);
 
@@ -149,6 +165,16 @@ namespace mocca::async
 				worker->Thread.join();
 			}
 		}
+	}
+
+	void ThreadPool::WaitIdle()
+	{
+		std::unique_lock lock{_mutex};
+		_idle.wait(
+			lock,
+			[this]() -> bool
+			{ return _running == 0 && _frame.empty() && _background.empty(); }
+		);
 	}
 
 	auto ThreadPool::Size() const -> std::size_t
@@ -330,6 +356,8 @@ namespace mocca::async
 				std::scoped_lock lock{_mutex};
 				_running--;
 			}
+
+			_idle.notify_all();
 		}
 	}
 }

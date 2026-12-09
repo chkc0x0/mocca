@@ -47,6 +47,7 @@ namespace mtest
 	TEST_F(EventBusTest, SurfaceCloseCancel)
 	{
 		static bool cancel = true;
+		cancel = true;
 
 		auto* s = App().RegisterSurface({
 			.Width = 100,

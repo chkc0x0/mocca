@@ -533,4 +533,6 @@ namespace mocca
 		friend class Application;
 		friend class aria::SnapshotBuilder;
 	};
+
+	auto useSurface() -> Surface*;
 }

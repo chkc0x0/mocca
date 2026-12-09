@@ -69,7 +69,6 @@ namespace mocca
 		mutable std::mutex _mutex;
 		std::unordered_map<TimerId, Entry> _entries;
 		std::map<Key, TimerId> _deadlines;
-		TimerId _nextId = 1;
 		std::uint64_t _order = 0;
 		std::uint64_t _seq = 0;
 	};

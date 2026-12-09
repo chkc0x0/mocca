@@ -82,7 +82,7 @@ namespace mtest
 
 		EXPECT_TRUE(l().Order.empty()) << "arming must not fire anything";
 
-		Tick();;
+		Tick();
 		EXPECT_EQ(l().Order, (std::vector<std::string>{"a", "b"}));
 
 		Tick();
@@ -619,6 +619,7 @@ namespace mtest
 		}
 
 		EXPECT_TRUE(sawCancel);
+		pool.WaitIdle();
 	}
 
 	TEST_F(TimerTest, BgWorkDoesNotBlockUiTimers)
@@ -748,11 +749,8 @@ namespace mtest
 
 		interval.Cancel();
 		EXPECT_EQ(App().Timers().Count(), 0U);
-		
-		ASSERT_TRUE(drainUntil(
-			[&pool]() -> bool
-			{ return pool.Running() == 0 && pool.Queued() == 0; }
-		));
+
+		pool.WaitIdle();
 
 		auto after = runs.load();
 		Tick(3);
@@ -783,7 +781,7 @@ namespace mtest
 			}
 		);
 
-		Step();;
+		Step();
 		ASSERT_TRUE(pumpUntil(
 			*this,
 			[&started]() -> bool { return started.load() == 1; }
@@ -800,6 +798,8 @@ namespace mtest
 
 		interval.Cancel();
 		Tick(2);
+
+		pool.WaitIdle();
 	}
 
 	TEST_F(TimerTest, BgIntervalStopsAtReturnFalse)
@@ -828,6 +828,7 @@ namespace mtest
 		));
 
 		Tick(4);
+		pool.WaitIdle();
 		EXPECT_EQ(runs.load(), 1);
 		EXPECT_FALSE(App().Timers().Has(interval.Id));
 	}
@@ -868,6 +869,7 @@ namespace mtest
 		}
 
 		EXPECT_TRUE(sawCancel);
+		pool.WaitIdle();
 	}
 
 	TEST_F(TimerTest, BgIntervalStopsWhenBodyThrows)
@@ -896,6 +898,7 @@ namespace mtest
 		));
 
 		EXPECT_TRUE(Saw("background interval body threw"));
+		pool.WaitIdle();
 	}
 
 	TEST_F(TimerTest, BgIntervalUsesAppPool)
@@ -921,6 +924,7 @@ namespace mtest
 		EXPECT_EQ(runs.load(), 2);
 
 		interval.Cancel();
+		App().Concurrency().WaitIdle();
 	}
 
 	TEST(TimerQueueUnit, StandaloneQueueOrdersAndRearms)

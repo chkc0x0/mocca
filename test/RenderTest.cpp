@@ -94,6 +94,7 @@ namespace mtest
 	TEST_F(RenderTest, ChildReachesParentInSameTick)
 	{
 		static std::optional<mocca::StateSetter<std::string>> setText;
+		setText.reset();
 
 		auto* parent = AddSurface(
 			{

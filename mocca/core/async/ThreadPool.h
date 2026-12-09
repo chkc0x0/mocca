@@ -136,6 +136,8 @@ namespace mocca::async
 			);
 		}
 
+		void WaitIdle();
+
 		[[nodiscard]] auto Size() const -> std::size_t;
 		[[nodiscard]] auto Max() const -> std::size_t;
 		[[nodiscard]] auto Queued() const -> std::size_t;
@@ -218,6 +220,7 @@ namespace mocca::async
 
 		mutable std::mutex _mutex;
 		std::condition_variable _cv;
+		std::condition_variable _idle;
 		std::deque<std::function<void()>> _frame;
 		std::deque<std::function<void()>> _background;
 		std::vector<std::shared_ptr<Worker>> _workers;

@@ -936,6 +936,7 @@ namespace mtest
 	TEST_F(PartsTest, TextChangeDirtiesLayout)
 	{
 		static std::string content = "hello";
+		content = "hello";
 
 		auto* s = AddSurface(
 			{.Width = 200, .Height = 200, .Title = "reconcile-text"},
