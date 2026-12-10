@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace sandbox
+namespace mocca::backends
 {
 	auto SDL3PlatformClipboard::Formats() -> std::vector<std::string>
 	{
@@ -111,7 +111,7 @@ namespace sandbox
 
 	void SDL3PlatformInterface::RegisterSurface(
 		std::uint32_t windowId,
-		::SDL3PlatformSurface* surface
+		SDL3PlatformSurface* surface
 	)
 	{
 		_surfaces[windowId] = surface;
@@ -142,7 +142,7 @@ namespace sandbox
 			);
 		}
 
-		return std::make_unique<::SDL3PlatformSurface>(*this, desc);
+		return std::make_unique<SDL3PlatformSurface>(*this, desc);
 	}
 
 	void SDL3PlatformInterface::_dispatch(const SDL_Event& event)

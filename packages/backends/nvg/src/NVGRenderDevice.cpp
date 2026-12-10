@@ -13,7 +13,7 @@
 #define NANOVG_GL3_IMPLEMENTATION 1
 #include "nanovg_gl.h"
 
-namespace sandbox
+namespace mocca::backends
 {
 	constexpr bool DebugRunBoxes = false;
 

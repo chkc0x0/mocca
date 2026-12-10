@@ -5,10 +5,10 @@
 
 union SDL_Event;
 
-class SDL3PlatformSurface;
-
-namespace sandbox
+namespace mocca::backends
 {
+	class SDL3PlatformSurface;
+	
 	class SDL3PlatformClipboard : public mocca::platform::PlatformClipboard
 	{
 	public:
@@ -36,13 +36,13 @@ namespace sandbox
 		) -> std::unique_ptr<mocca::PlatformSurface> override;
 
 		void
-		RegisterSurface(std::uint32_t windowId, ::SDL3PlatformSurface* surface);
+		RegisterSurface(std::uint32_t windowId, SDL3PlatformSurface* surface);
 		void UnregisterSurface(std::uint32_t windowId);
 
 	private:
 		void _dispatch(const SDL_Event& event);
 
-		std::unordered_map<std::uint32_t, ::SDL3PlatformSurface*> _surfaces;
+		std::unordered_map<std::uint32_t, SDL3PlatformSurface*> _surfaces;
 	};
 
 	auto createSDL3PlatformInterface()

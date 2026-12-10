@@ -2,7 +2,7 @@
 #include "gfx/TextureCache.h"
 #include "nanovg.h"
 
-namespace sandbox
+namespace mocca::backends
 {
 	class NVGTextureCache : public mocca::gfx::TextureCache
 	{

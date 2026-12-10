@@ -8,7 +8,7 @@
 
 struct NVGcontext;
 
-namespace sandbox
+namespace mocca::backends
 {
 	class NVGRenderDevice : public mocca::gfx::RenderDevice
 	{

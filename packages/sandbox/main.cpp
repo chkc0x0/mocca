@@ -112,8 +112,8 @@ void logCallback(const LogMessage& message, void* user)
 auto main(int argc, const char** argv) -> int
 {
 	auto app = Application("com.mocca.sandbox");
-	app.SetRenderDevice<sandbox::NVGRenderDevice>();
-	app.SetPlatformInterface(sandbox::createSDL3PlatformInterface());
+	app.SetRenderDevice<mocca::backends::NVGRenderDevice>();
+	app.SetPlatformInterface(mocca::backends::createSDL3PlatformInterface());
 
 	mocca::Logger::SetLogCallback(logCallback);
 
