@@ -57,7 +57,7 @@ namespace mocca::behaviors
 		};
 
 		NodeRef* Container = nullptr;
-		Surface* Surface = nullptr;
+		class Surface* Surface = nullptr;
 		PointerCapture Capture;
 		std::vector<ItemRef> Items;
 		std::vector<std::uint64_t> Hits;

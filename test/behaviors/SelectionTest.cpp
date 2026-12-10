@@ -13,7 +13,7 @@ namespace mtest
 
 	struct SelectionHarness
 	{
-		Selection<int> Selection;
+		class Selection<int> Selection;
 		std::vector<std::vector<int>> Changes;
 	};
 
@@ -236,8 +236,8 @@ namespace mtest
 
 	struct LassoHarness
 	{
-		Lasso Lasso;
-		Selection<std::uint64_t> Selection;
+		class Lasso Lasso;
+		class Selection<std::uint64_t> Selection;
 		mocca::NodeRef* Container = nullptr;
 		std::vector<mocca::NodeRef*> Items;
 		std::vector<std::vector<std::uint64_t>> Commits;
@@ -466,7 +466,7 @@ namespace mtest
 
 	struct ScrollLassoHarness
 	{
-		Lasso Lasso;
+		class Lasso Lasso;
 		mocca::NodeRef* Container = nullptr;
 		std::vector<mocca::NodeRef*> Items;
 	};

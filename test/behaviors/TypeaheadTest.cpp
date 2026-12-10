@@ -12,7 +12,7 @@ namespace mtest
 
 	struct TypeaheadHarness
 	{
-		Typeahead Typeahead;
+		class Typeahead Typeahead;
 		mocca::NodeRef* Container = nullptr;
 		int Matches = 0;
 		std::size_t LastIndex = 0;

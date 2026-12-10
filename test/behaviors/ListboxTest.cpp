@@ -13,7 +13,7 @@ namespace mtest
 
 	struct ListboxHarness
 	{
-		Listbox Listbox;
+		class Listbox Listbox;
 		mocca::NodeRef* Container = nullptr;
 		std::vector<mocca::NodeRef*> Options;
 		std::vector<std::uint64_t> ObservedChanges;

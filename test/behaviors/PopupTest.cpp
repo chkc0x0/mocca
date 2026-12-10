@@ -15,7 +15,7 @@ namespace mtest
 
 	struct PopupHarness
 	{
-		Popup Popup;
+		class Popup Popup;
 		mocca::NodeRef* Trigger = nullptr;
 		std::function<void(bool)> SetOpen;
 		std::vector<bool> OpenChanges;

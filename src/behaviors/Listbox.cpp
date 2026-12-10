@@ -21,7 +21,7 @@ namespace mocca::behaviors
 		int PageSize = 10;
 		styles::Orientation Orientation = styles::Orientation::Vertical;
 		class Surface* Surface = nullptr;
-		Typeahead Typeahead;
+		class Typeahead Typeahead;
 		SlotRegistry Slots;
 		SlotId OptionSlot{};
 		std::function<void(int, const CollectionItem*)> OnActiveChange;

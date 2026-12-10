@@ -27,7 +27,7 @@
     mc_styleProperty(MarginTop, EnumValue<Length>, false, (EnumValue<Length>{0})) \
     mc_styleProperty(MarginLeft, EnumValue<Length>, false, (EnumValue<Length>{0})) \
     mc_styleProperty(MarginBottom, EnumValue<Length>, false, (EnumValue<Length>{0})) \
-    mc_styleProperty(MarginRight, EnumValue<Length>, false, (EnumValue<Length>{0})) 
+    mc_styleProperty(MarginRight, EnumValue<Length>, false, (EnumValue<Length>{0}))
 
 #define mc_layoutFlexProps \
     mc_styleProperty(AlignContent, Alignment, false, Alignment::Stretch) \
@@ -105,7 +105,7 @@
 #define mc_textProperties mc_textPropertiesInh
 #define mc_miscProperties mc_miscPropertiesInh
 #define mc_inheritProperties mc_textPropertiesInh mc_layoutPropertiesInh mc_miscPropertiesInh
-    
+
 #define mc_propertyEdges \
     mc_stylePropertyEdge(Padding, Length) \
     mc_stylePropertyEdge(Margin, EnumValue<Length>) \
