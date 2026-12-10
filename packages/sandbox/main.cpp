@@ -1,7 +1,7 @@
-#include "SDL3PlatformInterface.h"
+#include "sdl3/SDL3PlatformInterface.h"
 #include "core/Application.h"
 #include "core/Element.h"
-#include "NVGRenderDevice.h"
+#include "nvg/NVGRenderDevice.h"
 #include <iostream>
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"

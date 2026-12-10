@@ -1,5 +1,5 @@
-#include "SDL3PlatformInterface.h"
-#include "SDL3PlatformSurface.h"
+#include "sdl3/SDL3PlatformInterface.h"
+#include "sdl3/SDL3PlatformSurface.h"
 #include "core/Logger.h"
 #include "gfx/GfxTypes.h"
 #include <SDL3/SDL.h>

@@ -14,7 +14,7 @@ endif
 
 mocca_skia_lib = static_library(
 	'mocca-backend-skia',
-	sources: files('src/'),
+	sources: files('src/SkiaRenderDevice.cpp'),
 	dependencies: [dependency('mocca'), skia_dep],
 	include_directories: include_directories('.'),
 )

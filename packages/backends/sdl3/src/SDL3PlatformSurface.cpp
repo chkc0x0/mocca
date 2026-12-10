@@ -1,5 +1,5 @@
-#include "SDL3PlatformSurface.h"
-#include "SDL3PlatformInterface.h"
+#include "sdl3/SDL3PlatformSurface.h"
+#include "sdl3/SDL3PlatformInterface.h"
 #include "a11y/AccessKitBridge.h"
 #include "core/Logger.h"
 #include "core/Surface.h"
