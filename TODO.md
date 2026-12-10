@@ -13,9 +13,11 @@
 - [ ] make color space a choice in anim (currently only oklab)
 - [ ] flip for properties without anim
 - [ ] widgets
+- [ ] error boundaries
 
 ## Done
 
+- [x] selectors
 - [x] decouple platform and renderer
 - [x] added PlatformInterface to make platform surface creation (and platform in general) not so awkward
 - [x] add texture support (freetype kinda depends on this)

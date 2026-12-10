@@ -147,6 +147,24 @@ namespace mocca
 		std::string Class;
 	};
 
+	inline auto componentPropsTarget(Element& element) -> Element*
+	{
+		Element* current = &element;
+
+		while (current->IsFragment())
+		{
+			auto* fragment = std::get_if<FragmentElement>(&current->Node);
+			if (fragment == nullptr || fragment->Children.empty())
+			{
+				return nullptr;
+			}
+
+			current = &fragment->Children.front();
+		}
+
+		return (current->IsBox() || current->IsText()) ? current : nullptr;
+	}
+
 	template <typename... Names>
 		requires(std::convertible_to<Names, std::string_view> && ...)
 	auto classes(Names&&... names) -> std::string
@@ -287,8 +305,35 @@ namespace mocca
 		std::string_view name = std::source_location::current().function_name()
 	) -> Element
 	{
-		ComponentPropsFn erased = [fn](const std::any& boxed) -> auto
-		{ return fn(std::any_cast<const Props&>(boxed)); };
+		ComponentPropsFn erased = [fn](const std::any& boxed) -> Element
+		{
+			const auto& componentProps = std::any_cast<const Props&>(boxed);
+			auto produced = fn(componentProps);
+
+			auto* target = componentPropsTarget(produced);
+			if (target == nullptr)
+			{
+				return produced;
+			}
+
+			if constexpr (requires { componentProps.Style; })
+			{
+				if (!componentProps.Style.Empty())
+				{
+					target->Style = target->Style + componentProps.Style;
+				}
+			}
+
+			if constexpr (requires { componentProps.Ref; })
+			{
+				if (componentProps.Ref != nullptr)
+				{
+					target->Ref = componentProps.Ref;
+				}
+			}
+
+			return produced;
+		};
 		return Element{
 			.Node =
 				ComponentElement{.Fn = erased, .Props = props, .Name = name},

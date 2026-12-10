@@ -12,7 +12,8 @@ namespace mocca::widgets
 {
 	auto Button_t::_render(const ButtonProps& props) const -> Element
 	{
-		auto* node = useNode();
+		auto* hookNode = useNode();
+		auto* node = props.Ref != nullptr ? props.Ref : hookNode;
 
 		auto press = usePress(
 			{.Ref = node, .Disabled = props.Disabled, .OnPress = props.OnPress}

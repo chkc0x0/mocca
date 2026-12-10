@@ -3,8 +3,6 @@
 
 namespace mocca::widgets
 {
-	// TODO: figure out how to hook ref into first non-component/fragment child
-	// TODO: pass Style down to first non-component/fragment child, merging if needed
 #define mc_baseComponentProps                                                  \
 	ElementKey Key = mc_keyNone;                                               \
 	NodeRef* Ref = nullptr;                                                    \
@@ -70,7 +68,7 @@ namespace mocca::widgets
 
 			if (name.starts_with("class "))
 			{
-				 name.remove_prefix(6);
+				name.remove_prefix(6);
 			}
 			else if (name.starts_with("struct "))
 			{

@@ -174,6 +174,7 @@ if get_option('tests')
 			'test/A11yTest.cpp',
 			'test/AnimationTest.cpp',
 			'test/ApplicationIdTest.cpp',
+			'test/ComponentTest.cpp',
 			'test/ConcurrencyTest.cpp',
 			'test/ContextTest.cpp',
 			'test/EventBusTest.cpp',

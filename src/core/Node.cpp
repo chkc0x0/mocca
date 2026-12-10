@@ -1859,6 +1859,19 @@ namespace mocca::detail
 		return ReconcileChildrenSlow(std::move(old), kids, parent);
 	}
 
+	auto sameComponentType(const Node& node, const Element& element) -> bool
+	{
+		const auto* current = std::get_if<ComponentElement>(&node.Kind);
+		const auto* incoming = std::get_if<ComponentElement>(&element.Node);
+
+		if (current == nullptr || incoming == nullptr)
+		{
+			return true;
+		}
+
+		return current->Fn.target_type() == incoming->Fn.target_type();
+	}
+
 	auto Node::Reconcile(
 		std::unique_ptr<Node> oldNode,
 		const Element* newElement
@@ -1881,7 +1894,8 @@ namespace mocca::detail
 		}
 		else if (
 			oldNode->Kind.index() != newElement->Node.index() ||
-			oldNode->Key != newElement->Key
+			oldNode->Key != newElement->Key ||
+			!sameComponentType(*oldNode, *newElement)
 		)
 		{
 			// TODO zombie later on

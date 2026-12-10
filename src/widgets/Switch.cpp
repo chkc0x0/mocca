@@ -10,7 +10,8 @@ namespace mocca::widgets
 	{
 		auto [value, setValue] = useState(props.DefaultValue);
 
-		auto* node = useNode();
+		auto* hookNode = useNode();
+		auto* node = props.Ref != nullptr ? props.Ref : hookNode;
 
 		auto press = usePress({
 			.Ref = node,
@@ -69,7 +70,7 @@ namespace mocca::widgets
 									 .Toggled = value ? aria::Toggled::True
 													  : aria::Toggled::False,
 								 }),
-			.Style = style + props.Style,
+			.Style = style,
 			.Events = std::move(press.Events),
 			.Parts =
 				{

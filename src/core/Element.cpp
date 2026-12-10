@@ -1,7 +1,7 @@
 #include "core/Element.h"
 #include "core/Context.h"
-#include "core/HookFrame.h"
 #include "utils/ScopedProfiler.h"
+#include <any>
 
 namespace mocca
 {
@@ -22,7 +22,19 @@ namespace mocca
 	) -> Element
 	{
 		auto scope = useCtx()->_beginComponent(id);
-		auto produced = fn(props);
-		return produced;
+
+		try
+		{
+			return fn(props);
+		}
+		catch (const std::bad_any_cast&)
+		{
+			mc_error(
+				ErrorCode::UserSide,
+				"component props do not match the component that renders them, "
+				"rendering nothing"
+			);
+			return Element{};
+		}
 	}
 }
