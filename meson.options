@@ -1,0 +1,45 @@
+option(
+	'tracy',
+	type: 'boolean',
+	value: false,
+	description: 'build with Tracy profiling instrumentation',
+)
+option(
+	'a11y',
+	type: 'feature',
+	value: 'disabled',
+	description: 'a11y bridge through accesskit-c (requires rust)',
+)
+
+option(
+	'tests',
+	type: 'boolean',
+	value: true,
+	description: 'build the tests',
+)
+
+option(
+	'sandbox',
+	type: 'feature',
+	value: 'enabled',
+	description: 'build the sandbox demo app',
+)
+
+option(
+	'sdl3',
+	type: 'feature',
+	value: 'enabled',
+	description: 'SDL3 reference backend',
+)
+option(
+	'nanovg',
+	type: 'feature',
+	value: 'enabled',
+	description: 'NanoVG mini-reference backend',
+)
+option(
+	'skia',
+	type: 'feature',
+	value: 'disabled',
+	description: 'Skia reference backend',
+)

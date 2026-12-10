@@ -1,7 +1,7 @@
-#include "backends/SDL3PlatformInterface.h"
+#include "SDL3PlatformInterface.h"
 #include "core/Application.h"
 #include "core/Element.h"
-#include "backends/NVGRenderDevice.h"
+#include "NVGRenderDevice.h"
 #include <iostream>
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
@@ -119,7 +119,7 @@ auto main(int argc, const char** argv) -> int
 
 	app.Fonts()
 		.RegisterFileAsync(
-			"../sandbox/Inter.ttf",
+			MC_SANDBOX_FONT,
 			{
 				.Family = "Inter",
 				.Weight = Range<float>{100, 900},

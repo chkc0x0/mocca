@@ -3,7 +3,6 @@
 #include "core/Node.h"
 #include "core/NodeRef.h"
 #include "utils/ThreadGuard.h"
-#include "Element.h"
 #include "a11y/Snapshot.h"
 #include "gfx/RenderDevice.h"
 #include "gfx/RenderTarget.h"

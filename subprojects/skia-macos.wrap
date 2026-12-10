@@ -1,0 +1,5 @@
+[wrap-file]
+directory = skia-lean-gl-macos-arm64
+source_url = https://github.com/EclipseLinux/Skia/releases/download/canary-48200268104/skia-lean-gl-macos-arm64.tar.gz
+source_filename = skia-lean-gl-macos-arm64.tar.gz
+source_hash = 2249f49a7ce0e9f41e5990d46aff7c5783c68d4b7e9f7eed369f8387cf3a26ed

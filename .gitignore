@@ -1,10 +1,11 @@
 .cache
 .vscode
 build
-skia
-skia.zip
+/skia
+/skia.zip
 .wraplock
 subprojects/*-*
+!subprojects/skia-*.wrap
 packagecache
 .clangd
 !accesskit-c.wrap

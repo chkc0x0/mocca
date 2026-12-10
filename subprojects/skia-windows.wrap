@@ -1,0 +1,5 @@
+[wrap-file]
+directory = skia-lean-gl-windows-x64
+source_url = https://github.com/EclipseLinux/Skia/releases/download/canary-48200268104/skia-lean-gl-windows-x64.tar.gz
+source_filename = skia-lean-gl-windows-x64.tar.gz
+source_hash = 896863abb3f534223bcd47a71a2bfe6452e772fb1534e8397d417c0bc2885085

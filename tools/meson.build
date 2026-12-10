@@ -21,7 +21,7 @@ embedded_font = custom_target(
 	],
 )
 
-sources += embedded_font
+mocca_sources += embedded_font
 
 svg2font = executable(
 	'svg2font',
