@@ -10,7 +10,7 @@ namespace mocca
 
 	void FramePipeline::SetInline(bool inlineConsume)
 	{
-		_inline.store(inlineConsume, std::memory_order_relaxed);
+		_isInline.store(inlineConsume, std::memory_order_relaxed);
 	}
 
 	void FramePipeline::Submit(gfx::FramePacket packet)

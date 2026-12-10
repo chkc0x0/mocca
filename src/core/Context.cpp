@@ -161,7 +161,7 @@ namespace mocca
 
 		if (provider == 0)
 		{
-			for (unsigned long& _reconcileAncestor :
+			for (auto& _reconcileAncestor :
 				 std::views::reverse(_reconcileAncestors))
 			{
 				if (check(_reconcileAncestor))

@@ -19,7 +19,7 @@ namespace mocca
 		void SetInline(bool inlineConsume);
 		[[nodiscard]] auto Inline() const -> bool
 		{
-			return _inline.load(std::memory_order_relaxed);
+			return _isInline.load(std::memory_order_relaxed);
 		}
 
 		void Submit(gfx::FramePacket packet);
@@ -46,7 +46,7 @@ namespace mocca
 		std::mutex _mutex;
 		std::condition_variable _idle;
 		std::optional<gfx::FramePacket> _slot;
-		std::atomic<bool> _inline {true};
+		std::atomic<bool> _isInline {true};
 		std::atomic<std::uint64_t> _submitted{0};
 		std::atomic<std::uint64_t> _consumed{0};
 		std::atomic<std::uint64_t> _dropped{0};
