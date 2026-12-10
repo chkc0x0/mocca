@@ -128,21 +128,34 @@ namespace mocca::backends
 	) -> std::unique_ptr<mocca::PlatformSurface>
 	{
 		mc_assert(
-			requirements.Api == mocca::gfx::GraphicsApi::OpenGL,
-			"sdl3 only supports gl"
+			requirements.Api == mocca::gfx::GraphicsApi::OpenGL ||
+				requirements.Api == mocca::gfx::GraphicsApi::Software,
+			"sdl3 only supports gl and software surfaces"
 		);
 
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, requirements.Major);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, requirements.Minor);
-		if ((requirements.Flags & mocca::gfx::GraphicsFlags::Core) != 0U)
+		bool software =
+			requirements.Api == mocca::gfx::GraphicsApi::Software;
+
+		if (!software)
 		{
 			SDL_GL_SetAttribute(
-				SDL_GL_CONTEXT_PROFILE_MASK,
-				SDL_GL_CONTEXT_PROFILE_CORE
+				SDL_GL_CONTEXT_MAJOR_VERSION,
+				requirements.Major
 			);
+			SDL_GL_SetAttribute(
+				SDL_GL_CONTEXT_MINOR_VERSION,
+				requirements.Minor
+			);
+			if ((requirements.Flags & mocca::gfx::GraphicsFlags::Core) != 0U)
+			{
+				SDL_GL_SetAttribute(
+					SDL_GL_CONTEXT_PROFILE_MASK,
+					SDL_GL_CONTEXT_PROFILE_CORE
+				);
+			}
 		}
 
-		return std::make_unique<SDL3PlatformSurface>(*this, desc);
+		return std::make_unique<SDL3PlatformSurface>(*this, desc, software);
 	}
 
 	void SDL3PlatformInterface::_dispatch(const SDL_Event& event)

@@ -7,9 +7,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 
 struct SDL_Window;
 struct SDL_Cursor;
+struct SDL_Renderer;
+struct SDL_Texture;
 union SDL_Event;
 
 namespace mocca::backends
@@ -21,7 +24,8 @@ namespace mocca::backends
 	public:
 		SDL3PlatformSurface(
 			SDL3PlatformInterface& owner,
-			const mocca::SurfaceDesc& desc
+			const mocca::SurfaceDesc& desc,
+			bool software = false
 		);
 		~SDL3PlatformSurface() override;
 
@@ -38,6 +42,13 @@ namespace mocca::backends
 		auto Scale() -> mocca::Vector2 override;
 
 		auto GfxHandle() -> mocca::gfx::GraphicsHandle override;
+
+		auto PresentRaster(
+			std::span<const std::byte> rgba,
+			int width,
+			int height,
+			int stride
+		) -> bool override;
 
 		void SetCursor(mocca::CursorShapeType shape) override;
 		void SetImeCursorRect(mocca::Rectangle rect) override;
@@ -58,6 +69,11 @@ namespace mocca::backends
 		SDL3PlatformInterface& _owner;
 		SDL_Window* _window = nullptr;
 		void* _glContext = nullptr;
+		SDL_Renderer* _renderer = nullptr;
+		SDL_Texture* _rasterTexture = nullptr;
+		int _rasterWidth = 0;
+		int _rasterHeight = 0;
+		bool _software = false;
 		std::uint32_t _windowId = 0;
 		bool _shouldClose = false;
 

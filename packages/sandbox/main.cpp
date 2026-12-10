@@ -1,7 +1,8 @@
 #include "sdl3/SDL3PlatformInterface.h"
 #include "core/Application.h"
 #include "core/Element.h"
-#include "nvg/NVGRenderDevice.h"
+#include "skia/SkiaRenderDevice.h"
+#include <cstdlib>
 #include <iostream>
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
@@ -112,7 +113,13 @@ void logCallback(const LogMessage& message, void* user)
 auto main(int argc, const char** argv) -> int
 {
 	auto app = Application("com.mocca.sandbox");
-	app.SetRenderDevice(mocca::backends::createNVGRenderDevice());
+
+	mocca::backends::SkiaDeviceDesc gfxDesc{};
+	if (std::getenv("MC_RASTER") != nullptr)
+	{
+		gfxDesc.Surface = mocca::backends::SkiaSurfaceKind::Raster;
+	}
+	app.SetRenderDevice(mocca::backends::createSkiaRenderDevice(gfxDesc));
 	app.SetPlatformInterface(mocca::backends::createSDL3PlatformInterface());
 
 	mocca::Logger::SetLogCallback(logCallback);

@@ -14,14 +14,22 @@ namespace mocca::backends
 
 	SDL3PlatformSurface::SDL3PlatformSurface(
 		SDL3PlatformInterface& owner,
-		const mocca::SurfaceDesc& desc
+		const mocca::SurfaceDesc& desc,
+		bool software
 	)
-		: _owner(owner)
+		: _owner(owner), _software(software)
 	{
-		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+		if (!_software)
+		{
+			SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+		}
 
-		SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE |
+		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE |
 								SDL_WINDOW_HIGH_PIXEL_DENSITY;
+		if (!_software)
+		{
+			flags |= SDL_WINDOW_OPENGL;
+		}
 #if defined(MC_A11Y_ENABLED) && (defined(_WIN32) || defined(__APPLE__))
 		// native adapters must be installed before the window is shown
 		flags |= SDL_WINDOW_HIDDEN;
@@ -57,22 +65,40 @@ namespace mocca::backends
 			);
 		}
 
-		_glContext = SDL_GL_CreateContext(_window);
-		if (_glContext == nullptr)
+		if (_software)
 		{
-			mc_error(
-				mocca::ErrorCode::InvalidState,
-				"failed to create SDL3 GL context: {}",
-				SDL_GetError()
-			);
-			SDL_DestroyWindow(_window);
-			_window = nullptr;
-			return;
+			_renderer = SDL_CreateRenderer(_window, SDL_SOFTWARE_RENDERER);
+			if (_renderer == nullptr)
+			{
+				mc_error(
+					mocca::ErrorCode::InvalidState,
+					"failed to create SDL3 software renderer: {}",
+					SDL_GetError()
+				);
+				SDL_DestroyWindow(_window);
+				_window = nullptr;
+				return;
+			}
 		}
+		else
+		{
+			_glContext = SDL_GL_CreateContext(_window);
+			if (_glContext == nullptr)
+			{
+				mc_error(
+					mocca::ErrorCode::InvalidState,
+					"failed to create SDL3 GL context: {}",
+					SDL_GetError()
+				);
+				SDL_DestroyWindow(_window);
+				_window = nullptr;
+				return;
+			}
 
-		SDL_GL_MakeCurrent(_window, static_cast<SDL_GLContext>(_glContext));
-		SDL_GL_SetSwapInterval(1);
-		glewInit();
+			SDL_GL_MakeCurrent(_window, static_cast<SDL_GLContext>(_glContext));
+			SDL_GL_SetSwapInterval(1);
+			glewInit();
+		}
 		SDL_StartTextInput(_window);
 
 		_windowId = SDL_GetWindowID(_window);
@@ -89,6 +115,18 @@ namespace mocca::backends
 			{
 				SDL_DestroyCursor(cursor);
 			}
+		}
+
+		if (_rasterTexture != nullptr)
+		{
+			SDL_DestroyTexture(_rasterTexture);
+			_rasterTexture = nullptr;
+		}
+
+		if (_renderer != nullptr)
+		{
+			SDL_DestroyRenderer(_renderer);
+			_renderer = nullptr;
 		}
 
 		if (_glContext != nullptr)
@@ -266,7 +304,22 @@ namespace mocca::backends
 
 	void SDL3PlatformSurface::BeginFrame()
 	{
-		if (_window == nullptr || _glContext == nullptr)
+		if (_window == nullptr)
+		{
+			return;
+		}
+
+		if (_software)
+		{
+			if (_renderer != nullptr)
+			{
+				SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+				SDL_RenderClear(_renderer);
+			}
+			return;
+		}
+
+		if (_glContext == nullptr)
 		{
 			return;
 		}
@@ -284,10 +337,67 @@ namespace mocca::backends
 
 	void SDL3PlatformSurface::EndFrame()
 	{
-		if (_window != nullptr)
+		if (_window == nullptr)
 		{
-			SDL_GL_SwapWindow(_window);
+			return;
 		}
+
+		if (_software)
+		{
+			if (_renderer != nullptr)
+			{
+				SDL_RenderPresent(_renderer);
+			}
+			return;
+		}
+
+		SDL_GL_SwapWindow(_window);
+	}
+
+	auto SDL3PlatformSurface::PresentRaster(
+		std::span<const std::byte> rgba,
+		int width,
+		int height,
+		int stride
+	) -> bool
+	{
+		if (!_software || _renderer == nullptr || width <= 0 || height <= 0)
+		{
+			return false;
+		}
+
+		if (_rasterTexture == nullptr || width != _rasterWidth ||
+			height != _rasterHeight)
+		{
+			if (_rasterTexture != nullptr)
+			{
+				SDL_DestroyTexture(_rasterTexture);
+			}
+
+			_rasterTexture = SDL_CreateTexture(
+				_renderer,
+				SDL_PIXELFORMAT_RGBA32,
+				SDL_TEXTUREACCESS_STREAMING,
+				width,
+				height
+			);
+			_rasterWidth = width;
+			_rasterHeight = height;
+		}
+
+		if (_rasterTexture == nullptr)
+		{
+			return false;
+		}
+
+		SDL_SetTextureBlendMode(_rasterTexture, SDL_BLENDMODE_NONE);
+		if (!SDL_UpdateTexture(_rasterTexture, nullptr, rgba.data(), stride))
+		{
+			return false;
+		}
+
+		SDL_RenderTexture(_renderer, _rasterTexture, nullptr, nullptr);
+		return true;
 	}
 
 	auto SDL3PlatformSurface::Size() -> mocca::IVec2
@@ -324,6 +434,15 @@ namespace mocca::backends
 
 	auto SDL3PlatformSurface::GfxHandle() -> mocca::gfx::GraphicsHandle
 	{
+		if (_software)
+		{
+			return {
+				.Api = mocca::gfx::GraphicsApi::Software,
+				.GetProcAddress = nullptr,
+				.Native = _window,
+			};
+		}
+
 		return {
 			.Api = mocca::gfx::GraphicsApi::OpenGL,
 			.GetProcAddress = [](const char* name) -> void*

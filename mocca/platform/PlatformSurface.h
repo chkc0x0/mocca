@@ -3,8 +3,10 @@
 #include "gfx/GfxTypes.h"
 #include "input/InputTypes.h"
 #include "utils/Math.h"
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 
 namespace mocca
 {
@@ -20,12 +22,23 @@ namespace mocca
 
 		virtual auto Size() -> IVec2 = 0;
 		virtual auto FramebufferSize() -> IVec2 = 0;
-		virtual auto Scale() -> Vector2 = 0; // dpi. which i learned is actually dpr
+		virtual auto Scale()
+			-> Vector2 = 0; // dpi. which i learned is actually dpr
 
 		virtual void BeginFrame() = 0;
 		virtual void EndFrame() = 0;
 
 		virtual auto GfxHandle() -> gfx::GraphicsHandle = 0;
+
+		virtual auto PresentRaster(
+			std::span<const std::byte> rgba,
+			int width,
+			int height,
+			int stride
+		) -> bool
+		{
+			return false;
+		}
 
 		virtual void SetCursor(CursorShapeType shape)
 		{

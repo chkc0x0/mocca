@@ -7,6 +7,7 @@ sdl3_backend_lib = static_library(
 	dependencies: [
 		dependency('mocca'),
 		dependency('sdl3'),
+		dependency('glew'),
 	],
 	include_directories: include_directories('src'),
 )
@@ -16,6 +17,7 @@ sdl3_backend_dep = declare_dependency(
 	dependencies: [
 		dependency('mocca'),
 		dependency('sdl3'),
+		dependency('glew'),
 	],
 	include_directories: include_directories('src'),
 )

@@ -53,6 +53,9 @@ namespace mocca::gfx::cmds
 		std::shared_ptr<const mtext::TextLayout> Layout;
 		float BoxWidth = 0;
 		styles::TextAlignment Align = styles::TextAlignment::Start;
+
+		// to disable hinting when moving
+		bool Animating = false;
 	};
 
 	struct SaveCmd

@@ -4,7 +4,7 @@ executable(
 	dependencies: [
 		dependency('mocca'),
 		dependency('mocca-backend-sdl'),
-		dependency('mocca-backend-nvg'),
+		dependency('mocca-backend-skia'),
 	],
 	include_directories: include_directories('.'),
 	cpp_args: [

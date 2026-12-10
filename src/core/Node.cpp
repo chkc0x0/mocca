@@ -1459,6 +1459,27 @@ namespace mocca::detail
 		}
 	}
 
+	auto isTransformAnimating(const Node& node) -> bool
+	{
+		for (const Node* n = &node; n != nullptr; n = n->Parent)
+		{
+			for (const auto& transition : n->Transitions)
+			{
+				switch (transition.Prop)
+				{
+				case styles::StyleProperty::Scale:
+				case styles::StyleProperty::Translate:
+				case styles::StyleProperty::Rotate:
+					return true;
+				default:
+					break;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	void paintTextContent(
 		Node& node,
 		gfx::Canvas& canvas,
@@ -1487,6 +1508,7 @@ namespace mocca::detail
 				.Layout = layout,
 				.BoxWidth = contentBox.Width,
 				.Align = nodeStyle.Get<styles::StyleProperty::TextAlign>(),
+				.Animating = isTransformAnimating(node),
 			}
 		);
 	}
