@@ -412,7 +412,7 @@ namespace mtest
 
 		void InstallDevice(bool renderThread = false)
 		{
-			App().SetRenderDevice<FakeDevice>(renderThread);
+			App().SetRenderDevice(std::make_unique<FakeDevice>(renderThread));
 			_device = static_cast<FakeDevice*>(App().GetRenderDevice());
 		}
 

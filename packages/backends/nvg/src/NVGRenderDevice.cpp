@@ -506,4 +506,9 @@ namespace mocca::backends
 		_fonts.emplace(id, handle);
 		return handle;
 	}
+
+	auto createNVGRenderDevice() -> std::unique_ptr<mocca::gfx::RenderDevice>
+	{
+		return std::make_unique<NVGRenderDevice>();
+	}
 }

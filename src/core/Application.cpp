@@ -747,8 +747,21 @@ namespace mocca
 		if (plat == nullptr)
 		{
 			mc_error(ErrorCode::InvalidArgument, "platform is...null?");
+			return;
 		}
 
 		_platform = std::move(plat);
+	}
+
+	void Application::SetRenderDevice(std::unique_ptr<gfx::RenderDevice> device)
+	{
+		if (device == nullptr)
+		{
+			mc_error(ErrorCode::InvalidArgument, "gfx device is...null?");
+			return;
+		}
+
+		_gfxDevice = std::move(device);
+		_applyRenderThreading();
 	}
 }

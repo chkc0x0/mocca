@@ -146,12 +146,7 @@ namespace mocca
 			return _platform.get();
 		}
 
-		template <typename T, typename... Args>
-		void SetRenderDevice(Args&&... args)
-		{
-			_gfxDevice = std::make_unique<T>(std::forward<Args>(args)...);
-			_applyRenderThreading();
-		}
+		void SetRenderDevice(std::unique_ptr<gfx::RenderDevice> device);
 
 		void SetPlatformInterface(
 			std::unique_ptr<platform::PlatformInterface> plat

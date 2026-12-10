@@ -44,4 +44,7 @@ namespace mocca::backends
 		std::unique_ptr<NVGTextureCache> _texCache;
 		std::unordered_map<mocca::mtext::FontFaceId, int> _fonts;
 	};
+
+	auto createNVGRenderDevice()
+		-> std::unique_ptr<mocca::gfx::RenderDevice>;
 }
