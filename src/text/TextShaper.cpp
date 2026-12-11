@@ -17,6 +17,14 @@
 
 namespace mocca::mtext::detail
 {
+	std::atomic<uint64_t> TextShaper::shapeCalls{0};
+	std::atomic<uint64_t> TextShaper::shapeHits{0};
+	std::atomic<uint64_t> TextShaper::bidiResolves{0};
+	ShapeCache TextShaper::cache{64};
+	std::atomic<uint32_t> TextShaper::fontGeneration{0};
+	std::atomic<uint64_t> TextShaper::nextShapedId{1};
+	std::atomic<bool> TextShaper::warnedNoFace{false};
+
 	constexpr int32_t TabSize = 8;
 
 	auto hashVariations(const std::vector<hb_variation_t>& variations) -> size_t

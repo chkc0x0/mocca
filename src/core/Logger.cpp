@@ -7,6 +7,23 @@
 
 namespace mocca
 {
+	std::mutex Logger::mutex;
+	LogCallback Logger::callback{nullptr};
+	void* Logger::logUserData{nullptr};
+	std::atomic<ErrorCode> Logger::lastError{ErrorCode::None};
+
+	void Logger::SetLogCallback(LogCallback cb, void* userData)
+	{
+		std::scoped_lock lock{mutex};
+		callback = std::move(cb);
+		logUserData = userData;
+	}
+
+	auto Logger::GetLastError() -> ErrorCode
+	{
+		return lastError.load(std::memory_order_relaxed);
+	}
+
 	void Logger::Log(LogMessage& message)
 	{
 		LogCallback cb;

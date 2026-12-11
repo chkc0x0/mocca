@@ -6,6 +6,11 @@ project(
 	default_options: ['cpp_std=c++23'],
 )
 
+mc_shared = get_option('default_library') != 'static'
+if mc_shared
+	add_project_arguments('-Dmc_shared', language: 'cpp')
+endif
+
 subdir('src')
 
 cmake = import('cmake')
@@ -69,6 +74,7 @@ mocca_lib = library(
 	dependencies: dependencies,
 	include_directories: include_directories('mocca'),
 	cpp_pch: 'mocca/core/pch.h',
+	cpp_args: mc_shared ? ['-Dmc_building'] : [],
 )
 
 mocca_dep = declare_dependency(

@@ -48,10 +48,10 @@ namespace mocca
 		SurfaceDestroyed = 0xf9580567ec3be68b,
 	};
 
-	class Application
+	class mc_api Application
 	{
 	public:
-		inline static Application* main{nullptr};
+		static Application* main;
 
 		Application(const std::string& appId);
 		~Application();

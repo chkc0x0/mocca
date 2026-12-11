@@ -31,6 +31,8 @@ namespace
 
 namespace mocca
 {
+	Application* Application::main{nullptr};
+
 	Application::Application(const std::string& appId)
 	{
 		mc_assert(

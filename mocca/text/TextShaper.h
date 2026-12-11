@@ -1,6 +1,7 @@
 #pragma once
 #include "FontTypes.h"
 #include "ShapeCache.h"
+#include "core/Api.h"
 #include "TextLayout.h"
 #include "core/Identifiers.h"
 #include "hb.h"
@@ -39,7 +40,7 @@ namespace mocca::mtext::detail
 		uint64_t BidiResolves = 0;
 	};
 
-	class TextShaper
+	class mc_api TextShaper
 	{
 	public:
 		static auto Shape(
@@ -66,12 +67,12 @@ namespace mocca::mtext::detail
 			const std::vector<hb_variation_t>& variations
 		) -> hb_font_t*;
 
-		inline static std::atomic<uint64_t> shapeCalls{0};
-		inline static std::atomic<uint64_t> shapeHits{0};
-		inline static std::atomic<uint64_t> bidiResolves{0};
-		inline static ShapeCache cache{64};
-		inline static std::atomic<uint32_t> fontGeneration{0};
-		inline static std::atomic<uint64_t> nextShapedId{1};
-		inline static std::atomic<bool> warnedNoFace{false};
+		static std::atomic<uint64_t> shapeCalls;
+		static std::atomic<uint64_t> shapeHits;
+		static std::atomic<uint64_t> bidiResolves;
+		static ShapeCache cache;
+		static std::atomic<uint32_t> fontGeneration;
+		static std::atomic<uint64_t> nextShapedId;
+		static std::atomic<bool> warnedNoFace;
 	};
 }

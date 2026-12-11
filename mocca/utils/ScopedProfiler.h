@@ -1,11 +1,13 @@
 #pragma once
 #include <unordered_map>
+#include "core/Api.h"
+
 #ifdef MC_TRACY
 #	include <tracy/Tracy.hpp>
 
 namespace mocca::detail
 {
-	class ProfilerPlot
+	class mc_api ProfilerPlot
 	{
 	public:
 		struct Entry
@@ -33,8 +35,8 @@ namespace mocca::detail
 		}
 
 	private:
-		inline static std::unordered_map<std::string_view, Entry> data;
-		inline static uint32_t gen = 0;
+		static std::unordered_map<std::string_view, Entry> data;
+		static uint32_t gen;
 	};
 
 	void plotMemory();
@@ -55,15 +57,19 @@ namespace mocca::detail
 #	define mc_profilePlot(name) ((void)0)
 #	define mc_profilePlotFunction() ((void)0)
 
-	namespace mocca::detail
+namespace mocca::detail
+{
+	class ProfilerPlot
 	{
-		class ProfilerPlot
+	public:
+		static void Reset()
 		{
-		public:
-			static void Reset() {}
-		};
+		}
+	};
 
-		inline void plotMemory() {}
+	inline void plotMemory()
+	{
 	}
+}
 
 #endif

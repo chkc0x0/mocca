@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Api.h"
 #include "text/FontTypes.h"
 #include "text/LayoutCache.h"
 #include "text/TextLayout.h"
@@ -19,7 +20,7 @@ namespace mocca::mtext::detail
 		uint64_t LayoutHits = 0;
 	};
 
-	class TextLayoutBuilder
+	class mc_api TextLayoutBuilder
 	{
 	public:
 		static auto BuildLayout(
@@ -47,8 +48,8 @@ namespace mocca::mtext::detail
 		static auto GetStats() -> LayoutStats;
 
 	private:
-		inline static LayoutCache cache{64};
-		inline static std::atomic<uint64_t> layoutBuilds{0};
-		inline static std::atomic<uint64_t> layoutHits{0};
+		static LayoutCache cache;
+		static std::atomic<uint64_t> layoutBuilds;
+		static std::atomic<uint64_t> layoutHits;
 	};
 }

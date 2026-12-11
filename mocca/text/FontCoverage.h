@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Api.h"
 #include "hb.h"
 #include "text/FontTypes.h"
 #include <cstdint>
@@ -10,7 +11,7 @@ namespace mocca::mtext::detail
 {
 	using SetPtr = std::unique_ptr<hb_set_t, decltype(&hb_set_destroy)>;
 
-	class FontCoverage
+	class mc_api FontCoverage
 	{
 	public:
 		[[nodiscard]] static auto Covers(FontFaceId face, uint32_t codepoint)
@@ -20,7 +21,7 @@ namespace mocca::mtext::detail
 
 	private:
 		static auto SetFor(FontFaceId face) -> const hb_set_t*;
-		inline static std::shared_mutex mutex;
-		inline static std::unordered_map<FontFaceId, SetPtr> sets;
+		static std::shared_mutex mutex;
+		static std::unordered_map<FontFaceId, SetPtr> sets;
 	};
 }

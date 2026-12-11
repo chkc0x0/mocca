@@ -12,6 +12,10 @@
 
 namespace mocca::mtext::detail
 {
+	LayoutCache TextLayoutBuilder::cache{64};
+	std::atomic<uint64_t> TextLayoutBuilder::layoutBuilds{0};
+	std::atomic<uint64_t> TextLayoutBuilder::layoutHits{0};
+
 	constexpr float FitEpsilon = 1.0e-3F;
 	constexpr size_t NoBreak = SIZE_MAX;
 

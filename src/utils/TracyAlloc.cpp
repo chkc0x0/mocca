@@ -7,6 +7,7 @@
 #	include <cstdio>
 #	include <cstdlib>
 #	include <new>
+#include "utils/ScopedProfiler.h"
 
 #	if defined(__GLIBC__) || defined(_WIN32)
 #		include <malloc.h>
@@ -241,6 +242,9 @@ void operator delete[](
 
 namespace mocca::detail
 {
+	std::unordered_map<std::string_view, ProfilerPlot::Entry> ProfilerPlot::data;
+	uint32_t ProfilerPlot::gen = 0;
+	
 	auto readRssBytes() -> double
 	{
 #	if defined(__linux__)

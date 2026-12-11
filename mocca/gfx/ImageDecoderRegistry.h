@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Api.h"
 #include "gfx/ImageDecoder.h"
 #include <cstddef>
 #include <memory>
@@ -8,7 +9,7 @@
 
 namespace mocca::gfx
 {
-	class ImageDecoderRegistry
+	class mc_api ImageDecoderRegistry
 	{
 	public:
 		static void EnsureBuiltins();
@@ -38,6 +39,6 @@ namespace mocca::gfx
 			-> bool;
 
 	private:
-		inline static std::vector<std::unique_ptr<ImageDecoder>> decoders;
+		static std::vector<std::unique_ptr<ImageDecoder>> decoders;
 	};
 }

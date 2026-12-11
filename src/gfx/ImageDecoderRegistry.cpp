@@ -8,6 +8,8 @@
 
 namespace mocca::gfx
 {
+	std::vector<std::unique_ptr<ImageDecoder>> ImageDecoderRegistry::decoders;
+
 	void ImageDecoderRegistry::EnsureBuiltins()
 	{
 		static std::once_flag once;

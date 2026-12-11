@@ -9,6 +9,9 @@
 
 namespace mocca::mtext::detail
 {
+	std::shared_mutex FontCoverage::mutex;
+	std::unordered_map<FontFaceId, SetPtr> FontCoverage::sets;
+
 	auto FontCoverage::SetFor(FontFaceId face) -> const hb_set_t*
 	{
 		if (auto it = sets.find(face); it != sets.end())
