@@ -68,6 +68,12 @@ endif
 
 subdir('tools')
 
+mc_link_args = []
+if host_machine.system() == 'windows'
+	# REPLACE ME: ideally we'd use mc_api like normal people, but im too lazy to change all the defined stuff now
+	mc_link_args += ['-Wl,--export-all-symbols']
+endif
+
 mocca_lib = library(
 	'mocca',
 	sources: mocca_sources,
@@ -75,6 +81,7 @@ mocca_lib = library(
 	include_directories: include_directories('mocca'),
 	cpp_pch: 'mocca/core/pch.h',
 	cpp_args: mc_shared ? ['-Dmc_building'] : [],
+	link_args: mc_link_args,
 )
 
 mocca_dep = declare_dependency(
