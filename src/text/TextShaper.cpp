@@ -21,7 +21,6 @@ namespace mocca::mtext::detail
 	std::atomic<uint64_t> TextShaper::shapeHits{0};
 	std::atomic<uint64_t> TextShaper::bidiResolves{0};
 	ShapeCache TextShaper::cache{64};
-	std::atomic<uint32_t> TextShaper::fontGeneration{0};
 	std::atomic<uint64_t> TextShaper::nextShapedId{1};
 	std::atomic<bool> TextShaper::warnedNoFace{false};
 
@@ -206,30 +205,21 @@ namespace mocca::mtext::detail
 
 	auto buildFeatures(uint32_t handle) -> std::vector<hb_feature_t>;
 
-	auto TextShaper::ThreadFonts() -> struct ThreadFonts&
-	{
-		static thread_local struct ThreadFonts cache;
-
-		uint32_t generation = fontGeneration.load(std::memory_order_acquire);
-		if (cache.Generation != generation)
-		{
-			cache.Map.clear();
-			cache.Generation = generation;
-		}
-		return cache;
-	}
+	std::mutex TextShaper::fontCacheMutex;
+	TextShaper::FontCache TextShaper::fontCache;
 
 	auto TextShaper::FontFor(
 		hb_face_t* face,
 		FontFaceId id,
 		const std::vector<hb_variation_t>& variations
-	) -> hb_font_t*
+	) -> std::shared_ptr<hb_font_t>
 	{
 		FontKey key{.Face = id, .Variations = hashVariations(variations)};
-		auto& fonts = ThreadFonts().Map;
-		if (auto it = fonts.find(key); it != fonts.end())
+
+		std::scoped_lock lock{fontCacheMutex};
+		if (auto it = fontCache.find(key); it != fontCache.end())
 		{
-			return it->second.get();
+			return it->second;
 		}
 
 		unsigned upem = hb_face_get_upem(face);
@@ -242,8 +232,9 @@ namespace mocca::mtext::detail
 		);
 		hb_ot_font_set_funcs(font);
 
-		fonts.emplace(key, FontPtr{font, hb_font_destroy});
-		return font;
+		auto shared = std::shared_ptr<hb_font_t>(font, hb_font_destroy);
+		fontCache.emplace(key, shared);
+		return shared;
 	}
 
 	auto TextShaper::ReportNoFace() -> std::shared_ptr<const ShapedText>
@@ -326,15 +317,16 @@ namespace mocca::mtext::detail
 		auto features = buildFeatures(style.Features);
 
 		uint32_t strutUpem = hb_face_get_upem(strut);
-		hb_font_t* strutFont = FontFor(strut, faces.front(), strutVariations);
-		FontMetrics strutMetrics = metricsFor(strutFont, strutUpem);
+		auto strutFont = FontFor(strut, faces.front(), strutVariations);
+		FontMetrics strutMetrics = metricsFor(strutFont.get(), strutUpem);
 
 		hb_codepoint_t strutSpaceGlyph = 0;
 		SpaceMetrics space;
-		if (hb_font_get_nominal_glyph(strutFont, ' ', &strutSpaceGlyph) != 0)
+		if (hb_font_get_nominal_glyph(strutFont.get(), ' ', &strutSpaceGlyph) !=
+			0)
 		{
 			space.Advance =
-				hb_font_get_glyph_h_advance(strutFont, strutSpaceGlyph);
+				hb_font_get_glyph_h_advance(strutFont.get(), strutSpaceGlyph);
 			space.Upem = strutUpem;
 		}
 
@@ -363,10 +355,10 @@ namespace mocca::mtext::detail
 
 			auto variations =
 				buildVariations(face, style.Request, style.Variations);
-			hb_font_t* font = FontFor(face, item.Face, variations);
+			auto font = FontFor(face, item.Face, variations);
 
 			shaped->Items.push_back(
-				shapeItem(font, face, content, item, features, space)
+				shapeItem(font.get(), face, content, item, features, space)
 			);
 		}
 
@@ -388,7 +380,11 @@ namespace mocca::mtext::detail
 		cache.Clear();
 		FontCoverage::Clear();
 
-		fontGeneration.fetch_add(1, std::memory_order_acq_rel);
+		{
+			std::scoped_lock lock{fontCacheMutex};
+			fontCache.clear();
+		}
+
 		warnedNoFace.store(false, std::memory_order_relaxed);
 	}
 

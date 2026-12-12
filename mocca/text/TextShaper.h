@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <unordered_map>
 
@@ -52,26 +53,23 @@ namespace mocca::mtext::detail
 		static auto GetStats() -> TextShaperStats;
 
 	private:
-		struct ThreadFonts
-		{
-			uint32_t Generation = ~uint32_t{0};
-			std::unordered_map<FontKey, FontPtr, FontKeyHash> Map;
-		};
+		using FontCache = std::
+			unordered_map<FontKey, std::shared_ptr<hb_font_t>, FontKeyHash>;
 
-		static auto ThreadFonts() -> struct ThreadFonts&;
+		static std::mutex fontCacheMutex;
+		static FontCache fontCache;
 
 		static auto ReportNoFace() -> std::shared_ptr<const ShapedText>;
 		static auto FontFor(
 			hb_face_t* face,
 			FontFaceId id,
 			const std::vector<hb_variation_t>& variations
-		) -> hb_font_t*;
+		) -> std::shared_ptr<hb_font_t>;
 
 		static std::atomic<uint64_t> shapeCalls;
 		static std::atomic<uint64_t> shapeHits;
 		static std::atomic<uint64_t> bidiResolves;
 		static ShapeCache cache;
-		static std::atomic<uint32_t> fontGeneration;
 		static std::atomic<uint64_t> nextShapedId;
 		static std::atomic<bool> warnedNoFace;
 	};
