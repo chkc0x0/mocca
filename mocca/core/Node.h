@@ -1,5 +1,6 @@
 #pragma once
 #include "Element.h"
+#include "core/Api.h"
 #include "Selector.h"
 #include "States.h"
 #include "gfx/Canvas.h"
@@ -25,7 +26,7 @@ namespace mocca
 
 namespace mocca::detail
 {
-	inline std::atomic<NodeId> nextNodeId = 1;
+	extern mc_api std::atomic<NodeId> nextNodeId;
 
 	struct ActiveTransition
 	{

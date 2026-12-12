@@ -1,5 +1,6 @@
 #pragma once
 #include "Identifiers.h"
+#include "core/TypeKey.h"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -10,35 +11,26 @@ namespace mocca
 {
 	namespace detail
 	{
-		inline auto nextContextTypeId() -> std::uint64_t
-		{
-			static std::uint64_t counter = 0;
-			return ++counter;
-		}
 
 		template <class T> auto contextTypeId() -> std::uint64_t
 		{
-			static std::uint64_t id = nextContextTypeId();
-			return id;
+			return internTypeId(typeKey<T>());
 		}
 
 		template <class T> auto contextTypeToken() -> const void*
 		{
-			static int token = 0;
-			return &token;
+			return internTypeToken(typeKey<T>());
 		}
 
-		inline auto contextKeyId(
-			std::string_view name,
-			std::uint64_t typeId
-		) -> std::uint64_t
+		inline auto contextKeyId(std::string_view name, std::uint64_t typeId)
+			-> std::uint64_t
 		{
 			auto seed = static_cast<std::size_t>(hashString(name));
 			hashCombine(seed, static_cast<std::size_t>(typeId));
 			return static_cast<std::uint64_t>(seed);
 		}
 	}
-	
+
 	template <class T> class ContextKey
 	{
 	public:

@@ -1,7 +1,7 @@
 #pragma once
+#include "core/TypeKey.h"
 #include "input/InputTypes.h"
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -38,10 +38,10 @@ namespace mocca
 
 	namespace detail
 	{
-		inline auto nextCustomEventId() -> uint32_t
+		template <class E> auto customEventId() -> uint32_t
 		{
-			static std::atomic<uint32_t> next{FirstCustomEventId};
-			return next.fetch_add(1, std::memory_order_relaxed);
+			return FirstCustomEventId +
+				   static_cast<uint32_t>(internTypeId(typeKey<E>()));
 		}
 	}
 
@@ -100,7 +100,7 @@ namespace mocca
 
 		static auto Key() -> EventKey<E>
 		{
-			static const uint32_t Id = detail::nextCustomEventId();
+			static const uint32_t Id = detail::customEventId<E>();
 			return EventKey<E>{Id};
 		}
 	};

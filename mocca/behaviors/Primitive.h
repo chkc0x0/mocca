@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Api.h"
 #include "core/Context.h"
 #include "core/HookFrame.h"
 #include "core/HookStore.h"
@@ -14,11 +15,7 @@ namespace mocca::behaviors
 
 	namespace detail
 	{
-		inline auto nextPrimitiveId() -> PrimitiveId
-		{
-			static behaviors::PrimitiveId counter = 0;
-			return ++counter;
-		}
+		mc_api auto nextPrimitiveId() -> PrimitiveId;
 
 		struct Access;
 	}

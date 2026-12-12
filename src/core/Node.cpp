@@ -27,6 +27,8 @@
 
 namespace mocca::detail
 {
+	mc_api std::atomic<NodeId> nextNodeId{1};
+
 	Node::Node() = default;
 
 	Node::~Node()

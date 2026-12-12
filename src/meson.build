@@ -13,6 +13,7 @@ mocca_sources = files(
 	'core/Element.cpp',
 	'core/HookFrame.cpp',
 	'core/Identifiers.cpp',
+	'core/TypeKey.cpp',
 	'core/Part.cpp',
 	'core/Selector.cpp',
 
@@ -57,6 +58,7 @@ mocca_sources = files(
 	'input/Scroll.cpp',
 
 	'behaviors/State.cpp',
+	'behaviors/Primitive.cpp',
 	'behaviors/PointerCapture.cpp',
 	'behaviors/Focus.cpp',
 	'behaviors/Collection.cpp',
@@ -76,4 +78,5 @@ mocca_sources = files(
 
 	'utils/ThreadGuard.cpp',
 	'utils/Math.cpp',
+	'utils/Metrics.cpp',
 )

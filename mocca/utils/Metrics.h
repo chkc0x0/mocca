@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Api.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -7,7 +8,7 @@
 
 namespace mocca::detail
 {
-	class Metrics
+	class mc_api Metrics
 	{
 	public:
 		enum class Stage : uint8_t
@@ -121,11 +122,6 @@ namespace mocca::detail
 		};
 
 		static auto Counters()
-			-> std::array<StageCounters, static_cast<size_t>(Stage::Count)>&
-		{
-			static std::array<StageCounters, static_cast<size_t>(Stage::Count)>
-				counters;
-			return counters;
-		}
+			-> std::array<StageCounters, static_cast<size_t>(Stage::Count)>&;
 	};
 }
