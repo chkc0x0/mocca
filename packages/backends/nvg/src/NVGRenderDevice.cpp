@@ -2,6 +2,7 @@
 #include "core/Application.h"
 #include "core/Logger.h"
 #include "gfx/Paint.h"
+#include "gfx/Path.h"
 #include "text/FontRegistry.h"
 #include <cstdlib>
 #include <string>
@@ -115,6 +116,56 @@ namespace mocca::backends
 		applyPaint(vg, paint);
 	}
 
+	auto addPath(NVGcontext* vg, const mocca::gfx::Path& path) -> void
+	{
+		for (const auto& point : path.Segments())
+		{
+			switch (point.Verb)
+			{
+			case mocca::gfx::PathVerb::Move:
+				nvgMoveTo(vg, point.P[0].X, point.P[0].Y);
+				break;
+			case mocca::gfx::PathVerb::Line:
+				nvgLineTo(vg, point.P[0].X, point.P[0].Y);
+				break;
+			case mocca::gfx::PathVerb::Quad:
+				nvgQuadTo(
+					vg,
+					point.P[0].X,
+					point.P[0].Y,
+					point.P[1].X,
+					point.P[1].Y
+				);
+				break;
+			case mocca::gfx::PathVerb::Cubic:
+				nvgBezierTo(
+					vg,
+					point.P[0].X,
+					point.P[0].Y,
+					point.P[1].X,
+					point.P[1].Y,
+					point.P[2].X,
+					point.P[2].Y
+				);
+				break;
+			case mocca::gfx::PathVerb::Close:
+				nvgClosePath(vg);
+				break;
+			}
+		}
+	}
+
+	auto strokeLine(NVGcontext* vg, const mocca::gfx::Paint& paint) -> void
+	{
+		nvgGlobalAlpha(vg, paint.Opacity);
+		nvgStrokeColor(vg, toNvgColor(paint.Color));
+		nvgStrokeWidth(vg, paint.StrokeWidth);
+		nvgLineCap(vg, strokeCapOf(paint.Cap));
+		nvgLineJoin(vg, strokeJoinOf(paint.Join));
+		nvgMiterLimit(vg, paint.MiterLimit);
+		nvgStroke(vg);
+	}
+
 	NVGRenderDevice::~NVGRenderDevice() = default;
 
 	auto NVGRenderDevice::Requirements() const
@@ -170,8 +221,9 @@ namespace mocca::backends
 		using mocca::gfx::Feature;
 
 		static const mocca::gfx::Capabilities Caps{
-			.Features = bits(Feature::StrokedPaths) |
+			.Features = bits(Feature::Paths) | bits(Feature::StrokedPaths) |
 						bits(Feature::RoundedRects) | bits(Feature::DRRects) |
+						bits(Feature::Ovals) | bits(Feature::Lines) |
 						bits(Feature::ClipRect) | bits(Feature::ImageSampling) |
 						bits(Feature::ImageRounded) | bits(Feature::Text) |
 						bits(Feature::Opacity),
@@ -265,6 +317,44 @@ namespace mocca::backends
 							nvgPathWinding(_vg, NVG_HOLE);
 						}
 						applyPaint(_vg, c.Paint);
+					}
+					else if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::DrawOvalCmd>
+					)
+					{
+						drawShape(
+							_vg,
+							c.Paint,
+							[&]() -> void
+							{
+								nvgEllipse(
+									_vg,
+									c.Rect.X + (c.Rect.Width * 0.5F),
+									c.Rect.Y + (c.Rect.Height * 0.5F),
+									c.Rect.Width * 0.5F,
+									c.Rect.Height * 0.5F
+								);
+							}
+						);
+					}
+					else if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::DrawLineCmd>
+					)
+					{
+						nvgBeginPath(_vg);
+						nvgMoveTo(_vg, c.P0.X, c.P0.Y);
+						nvgLineTo(_vg, c.P1.X, c.P1.Y);
+						strokeLine(_vg, c.Paint);
+					}
+					else if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::DrawPathCmd>
+					)
+					{
+						drawShape(
+							_vg,
+							c.Paint,
+							[&]() -> void { addPath(_vg, c.Geometry); }
+						);
 					}
 					else if constexpr (
 						std::is_same_v<T, mocca::gfx::cmds::DrawImageCmd>
@@ -457,6 +547,11 @@ namespace mocca::backends
 								rect.Height
 							);
 						}
+					}
+					else if constexpr (
+						std::is_same_v<T, mocca::gfx::cmds::ClipPathCmd>
+					)
+					{
 					}
 				},
 				cmd

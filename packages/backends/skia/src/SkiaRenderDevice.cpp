@@ -27,6 +27,8 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkSamplingOptions.h"
@@ -134,6 +136,50 @@ namespace mocca::backends
 		}
 
 		return sk;
+	}
+
+	auto toSkPath(const gfx::Path& path) -> SkPath
+	{
+		SkPathBuilder out(
+			path.Fill == gfx::FillType::EvenOdd ? SkPathFillType::kEvenOdd
+												: SkPathFillType::kWinding
+		);
+
+		for (const auto& point : path.Segments())
+		{
+			switch (point.Verb)
+			{
+			case gfx::PathVerb::Move:
+				out.moveTo(point.P[0].X, point.P[0].Y);
+				break;
+			case gfx::PathVerb::Line:
+				out.lineTo(point.P[0].X, point.P[0].Y);
+				break;
+			case gfx::PathVerb::Quad:
+				out.quadTo(
+					point.P[0].X,
+					point.P[0].Y,
+					point.P[1].X,
+					point.P[1].Y
+				);
+				break;
+			case gfx::PathVerb::Cubic:
+				out.cubicTo(
+					point.P[0].X,
+					point.P[0].Y,
+					point.P[1].X,
+					point.P[1].Y,
+					point.P[2].X,
+					point.P[2].Y
+				);
+				break;
+			case gfx::PathVerb::Close:
+				out.close();
+				break;
+			}
+		}
+
+		return out.detach();
 	}
 
 	auto toSkMatrix(const gfx::Matrix& m) -> SkMatrix
@@ -756,6 +802,36 @@ namespace mocca::backends
 						}
 					}
 					else if constexpr (
+						std::is_same_v<T, gfx::cmds::DrawOvalCmd>
+					)
+					{
+						canvas->drawOval(
+							toSkRect(cmd.Rect),
+							toSkPaint(cmd.Paint, Desc.AntiAlias)
+						);
+					}
+					else if constexpr (
+						std::is_same_v<T, gfx::cmds::DrawLineCmd>
+					)
+					{
+						canvas->drawLine(
+							cmd.P0.X,
+							cmd.P0.Y,
+							cmd.P1.X,
+							cmd.P1.Y,
+							toSkPaint(cmd.Paint, Desc.AntiAlias)
+						);
+					}
+					else if constexpr (
+						std::is_same_v<T, gfx::cmds::DrawPathCmd>
+					)
+					{
+						canvas->drawPath(
+							toSkPath(cmd.Geometry),
+							toSkPaint(cmd.Paint, Desc.AntiAlias)
+						);
+					}
+					else if constexpr (
 						std::is_same_v<T, gfx::cmds::DrawImageCmd>
 					)
 					{
@@ -797,6 +873,18 @@ namespace mocca::backends
 					{
 						canvas->clipRRect(
 							toSkRRect(cmd.Rect),
+							cmd.Op == gfx::ClipOp::Difference
+								? SkClipOp::kDifference
+								: SkClipOp::kIntersect,
+							Desc.AntiAlias
+						);
+					}
+					else if constexpr (
+						std::is_same_v<T, gfx::cmds::ClipPathCmd>
+					)
+					{
+						canvas->clipPath(
+							toSkPath(cmd.Geometry),
 							cmd.Op == gfx::ClipOp::Difference
 								? SkClipOp::kDifference
 								: SkClipOp::kIntersect,
@@ -853,12 +941,13 @@ namespace mocca::backends
 		using mocca::gfx::Feature;
 
 		return {
-			.Features = bits(Feature::RoundedRects) | bits(Feature::DRRects) |
+			.Features = bits(Feature::Paths) | bits(Feature::StrokedPaths) |
+						bits(Feature::Ovals) | bits(Feature::Lines) |
+						bits(Feature::RoundedRects) | bits(Feature::DRRects) |
 						bits(Feature::ClipRect) | bits(Feature::ClipRRect) |
-						bits(Feature::ImageSampling) |
+						bits(Feature::ClipPath) | bits(Feature::ImageSampling) |
 						bits(Feature::ImageRounded) | bits(Feature::Text) |
-						bits(Feature::Opacity) | bits(Feature::StrokedPaths) |
-						bits(Feature::Transforms),
+						bits(Feature::Opacity) | bits(Feature::Transforms),
 			.MaxTextureSize = 16384,
 			.MaxPathPoints = 0,
 			.TextureFormats =
@@ -887,19 +976,20 @@ namespace mocca::backends
 		using mocca::gfx::bits;
 		using mocca::gfx::Feature;
 
-		static const mocca::gfx::Capabilities caps{
-			.Features = bits(Feature::RoundedRects) | bits(Feature::DRRects) |
+		static const mocca::gfx::Capabilities Caps{
+			.Features = bits(Feature::Paths) | bits(Feature::StrokedPaths) |
+						bits(Feature::Ovals) | bits(Feature::Lines) |
+						bits(Feature::RoundedRects) | bits(Feature::DRRects) |
 						bits(Feature::ClipRect) | bits(Feature::ClipRRect) |
-						bits(Feature::ImageSampling) |
+						bits(Feature::ClipPath) | bits(Feature::ImageSampling) |
 						bits(Feature::ImageRounded) | bits(Feature::Text) |
-						bits(Feature::Opacity) | bits(Feature::StrokedPaths) |
-						bits(Feature::Transforms),
+						bits(Feature::Opacity) | bits(Feature::Transforms),
 			.MaxTextureSize = 16384,
 			.MaxPathPoints = 0,
 			.TextureFormats =
 				1U << static_cast<uint32_t>(mocca::gfx::TextureFormat::RGBA8),
 		};
-		return caps;
+		return Caps;
 	}
 
 	void SkiaRenderer::Render(const mocca::gfx::FramePacket& frame)

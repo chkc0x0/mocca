@@ -84,6 +84,18 @@ namespace mocca::gfx
 		}
 	}
 
+	void Canvas::ClipPath(const gfx::Path& path, gfx::ClipOp op)
+	{
+		_commands.emplace_back(cmds::ClipPathCmd{.Geometry = path, .Op = op});
+
+		if (op == gfx::ClipOp::Intersect)
+		{
+			_clipStack.back() = _clipStack.back().Intersect(
+				_matrixStack.back().MapRect(path.Bounds())
+			);
+		}
+	}
+
 	void Canvas::DrawRect(const Rectangle& rect, const gfx::Paint& paint)
 	{
 		_commands.emplace_back(cmds::DrawRectCmd{.Rect = rect, .Paint = paint});
@@ -111,6 +123,53 @@ namespace mocca::gfx
 		);
 	}
 
+	void Canvas::DrawOval(const Rectangle& rect, const gfx::Paint& paint)
+	{
+		_commands.emplace_back(cmds::DrawOvalCmd{.Rect = rect, .Paint = paint});
+	}
+
+	void Canvas::DrawCircle(
+		float cx,
+		float cy,
+		float radius,
+		const gfx::Paint& paint
+	)
+	{
+		DrawOval(
+			{
+				.X = cx - radius,
+				.Y = cy - radius,
+				.Width = radius * 2.0F,
+				.Height = radius * 2.0F,
+			},
+			paint
+		);
+	}
+
+	void Canvas::DrawLine(
+		float x0,
+		float y0,
+		float x1,
+		float y1,
+		const gfx::Paint& paint
+	)
+	{
+		_commands.emplace_back(
+			cmds::DrawLineCmd{
+				.P0 = {.X = x0, .Y = y0},
+				.P1 = {.X = x1, .Y = y1},
+				.Paint = paint,
+			}
+		);
+	}
+
+	void Canvas::DrawPath(const gfx::Path& path, const gfx::Paint& paint)
+	{
+		_commands.emplace_back(
+			cmds::DrawPathCmd{.Geometry = path, .Paint = paint}
+		);
+	}
+
 	void Canvas::DrawImage(
 		const gfx::TextureId& texture,
 		const RRect& dst,
@@ -135,12 +194,7 @@ namespace mocca::gfx
 		const gfx::Sampling& sampling
 	)
 	{
-		DrawImage(
-			texture,
-			RRect{.Rect = dst, .Radii = {}},
-			paint,
-			sampling
-		);
+		DrawImage(texture, RRect{.Rect = dst, .Radii = {}}, paint, sampling);
 	}
 
 	void Canvas::DrawText(cmds::DrawTextCmd cmd)
@@ -191,7 +245,7 @@ namespace mocca::gfx
 	{
 #ifdef DEBUG
 		uint64_t missing = gfx::drawCmdMissingFeatures(commands, caps) &
-								 ~reported;
+						   ~reported;
 		if (missing == 0)
 		{
 			return 0;

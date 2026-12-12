@@ -21,8 +21,10 @@ namespace mocca::gfx
 			const Rectangle& rect,
 			gfx::ClipOp op = gfx::ClipOp::Intersect
 		);
-		void ClipRRect(
-			const RRect& rrect,
+		void
+		ClipRRect(const RRect& rrect, gfx::ClipOp op = gfx::ClipOp::Intersect);
+		void ClipPath(
+			const gfx::Path& path,
 			gfx::ClipOp op = gfx::ClipOp::Intersect
 		);
 
@@ -33,6 +35,17 @@ namespace mocca::gfx
 			const RRect& inner,
 			const gfx::Paint& paint
 		);
+		void DrawOval(const Rectangle& rect, const gfx::Paint& paint);
+		void
+		DrawCircle(float cx, float cy, float radius, const gfx::Paint& paint);
+		void DrawLine(
+			float x0,
+			float y0,
+			float x1,
+			float y1,
+			const gfx::Paint& paint
+		);
+		void DrawPath(const gfx::Path& path, const gfx::Paint& paint);
 		void DrawImage(
 			const gfx::TextureId& texture,
 			const RRect& dst,

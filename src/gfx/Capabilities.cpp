@@ -38,6 +38,27 @@ namespace mocca::gfx
 						features |= bits(Feature::StrokedPaths);
 					}
 				}
+				else if constexpr (std::is_same_v<T, cmds::DrawOvalCmd>)
+				{
+					features |= bits(Feature::Ovals);
+					if (cmd.Paint.HasStroke())
+					{
+						features |= bits(Feature::StrokedPaths);
+					}
+				}
+				else if constexpr (std::is_same_v<T, cmds::DrawLineCmd>)
+				{
+					features |= bits(Feature::Lines);
+					features |= bits(Feature::StrokedPaths);
+				}
+				else if constexpr (std::is_same_v<T, cmds::DrawPathCmd>)
+				{
+					features |= bits(Feature::Paths);
+					if (cmd.Paint.HasStroke())
+					{
+						features |= bits(Feature::StrokedPaths);
+					}
+				}
 				else if constexpr (std::is_same_v<T, cmds::DrawImageCmd>)
 				{
 					features |= bits(Feature::ImageSampling);
@@ -61,6 +82,10 @@ namespace mocca::gfx
 				else if constexpr (std::is_same_v<T, cmds::ClipRRectCmd>)
 				{
 					features |= bits(Feature::ClipRRect);
+				}
+				else if constexpr (std::is_same_v<T, cmds::ClipPathCmd>)
+				{
+					features |= bits(Feature::ClipPath);
 				}
 
 				return features;

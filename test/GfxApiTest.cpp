@@ -1,7 +1,10 @@
 #include "TestSupport.h"
 #include "gfx/Canvas.h"
+#include "gfx/Capabilities.h"
 #include "gfx/Matrix.h"
+#include "gfx/Path.h"
 #include <cmath>
+#include <set>
 
 namespace mtest
 {
@@ -11,8 +14,7 @@ namespace mtest
 		EXPECT_EQ(fill.Style, mocca::gfx::PaintStyle::Fill);
 		EXPECT_EQ(fill.Color, mocca::colors::Red);
 
-		auto stroke =
-			mocca::gfx::Paint::Stroke(mocca::colors::Blue, 4.0F);
+		auto stroke = mocca::gfx::Paint::Stroke(mocca::colors::Blue, 4.0F);
 		EXPECT_EQ(stroke.Style, mocca::gfx::PaintStyle::Stroke);
 		EXPECT_EQ(stroke.Color, mocca::colors::Blue);
 		EXPECT_FLOAT_EQ(stroke.StrokeWidth, 4.0F);
@@ -33,11 +35,15 @@ namespace mtest
 		auto cmds = canvas.Commands();
 		ASSERT_EQ(cmds.size(), 2U);
 
-		const auto* rect = std::get_if<mocca::gfx::cmds::DrawRectCmd>(cmds.data());
+		const auto* rect = std::get_if<mocca::gfx::cmds::DrawRectCmd>(
+			cmds.data()
+		);
 		ASSERT_NE(rect, nullptr);
 		EXPECT_EQ(rect->Paint.Style, mocca::gfx::PaintStyle::Fill);
 
-		const auto* rrect = std::get_if<mocca::gfx::cmds::DrawRRectCmd>(&cmds[1]);
+		const auto* rrect = std::get_if<mocca::gfx::cmds::DrawRRectCmd>(
+			&cmds[1]
+		);
 		ASSERT_NE(rrect, nullptr);
 		EXPECT_EQ(rrect->Paint.Style, mocca::gfx::PaintStyle::Stroke);
 		EXPECT_FLOAT_EQ(rrect->Paint.StrokeWidth, 2.0F);
@@ -224,5 +230,378 @@ namespace mtest
 
 		auto cmds = parent.Commands();
 		EXPECT_EQ(saveCount(cmds), restoreCount(cmds));
+	}
+
+	auto verbsOf(const mocca::gfx::Path& path)
+		-> std::vector<mocca::gfx::PathVerb>
+	{
+		std::vector<mocca::gfx::PathVerb> verbs;
+		for (const auto& point : path.Segments())
+		{
+			verbs.push_back(point.Verb);
+		}
+		return verbs;
+	}
+
+	auto countVerb(const mocca::gfx::Path& path, mocca::gfx::PathVerb verb)
+		-> int
+	{
+		int n = 0;
+		for (const auto& point : path.Segments())
+		{
+			n += point.Verb == verb ? 1 : 0;
+		}
+		return n;
+	}
+
+	TEST(PathTest, AddRectIsMoveLinesClose)
+	{
+		mocca::gfx::Path path;
+		path.AddRect({.X = 1, .Y = 2, .Width = 10, .Height = 20});
+
+		auto verbs = verbsOf(path);
+		ASSERT_EQ(verbs.size(), 5U);
+		EXPECT_EQ(verbs[0], mocca::gfx::PathVerb::Move);
+		EXPECT_EQ(verbs[1], mocca::gfx::PathVerb::Line);
+		EXPECT_EQ(verbs[2], mocca::gfx::PathVerb::Line);
+		EXPECT_EQ(verbs[3], mocca::gfx::PathVerb::Line);
+		EXPECT_EQ(verbs[4], mocca::gfx::PathVerb::Close);
+
+		auto bounds = path.Bounds();
+		EXPECT_FLOAT_EQ(bounds.X, 1.0F);
+		EXPECT_FLOAT_EQ(bounds.Y, 2.0F);
+		EXPECT_FLOAT_EQ(bounds.Width, 10.0F);
+		EXPECT_FLOAT_EQ(bounds.Height, 20.0F);
+	}
+
+	TEST(PathTest, EmptyRectAddsNothing)
+	{
+		mocca::gfx::Path path;
+		path.AddRect({.X = 0, .Y = 0, .Width = 0, .Height = 10});
+		EXPECT_TRUE(path.IsEmpty());
+	}
+
+	TEST(PathTest, AddRRectUsesCubicsOnly)
+	{
+		mocca::gfx::Path path;
+		path.AddRRect({
+			.Rect = {.X = 0, .Y = 0, .Width = 40, .Height = 20},
+			.Radii = {
+				.TopLeft = 4,
+				.TopRight = 4,
+				.BottomRight = 4,
+				.BottomLeft = 4,
+			},
+		});
+
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Cubic), 4);
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Move), 1);
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Close), 1);
+
+		auto bounds = path.Bounds();
+		EXPECT_NEAR(bounds.X, 0.0F, 0.001F);
+		EXPECT_NEAR(bounds.Y, 0.0F, 0.001F);
+		EXPECT_NEAR(bounds.Width, 40.0F, 0.001F);
+		EXPECT_NEAR(bounds.Height, 20.0F, 0.001F);
+	}
+
+	TEST(PathTest, AddRRectWithoutRadiiIsRect)
+	{
+		mocca::gfx::Path path;
+		path.AddRRect({
+			.Rect = {.X = 0, .Y = 0, .Width = 10, .Height = 10},
+			.Radii = {},
+		});
+
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Cubic), 0);
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Line), 3);
+	}
+
+	TEST(PathTest, AddRRectShrinksOverlappingRadii)
+	{
+		mocca::gfx::Path path;
+		path.AddRRect({
+			.Rect = {.X = 0, .Y = 0, .Width = 10, .Height = 10},
+			.Radii = {
+				.TopLeft = 10,
+				.TopRight = 10,
+				.BottomRight = 0,
+				.BottomLeft = 0,
+			},
+		});
+
+		auto bounds = path.Bounds();
+		EXPECT_NEAR(bounds.Width, 10.0F, 0.001F);
+		EXPECT_NEAR(bounds.Height, 10.0F, 0.001F);
+	}
+
+	TEST(PathTest, AddOvalIsFourCubicsInsideRect)
+	{
+		mocca::gfx::Path path;
+		path.AddOval({.X = 5, .Y = 5, .Width = 20, .Height = 10});
+
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Cubic), 4);
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Move), 1);
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Close), 1);
+
+		auto bounds = path.Bounds();
+		EXPECT_NEAR(bounds.X, 5.0F, 0.001F);
+		EXPECT_NEAR(bounds.Y, 5.0F, 0.001F);
+		EXPECT_NEAR(bounds.Width, 20.0F, 0.001F);
+		EXPECT_NEAR(bounds.Height, 10.0F, 0.001F);
+	}
+
+	TEST(PathTest, ArcToQuarterCircleEndsOnRequestedPoint)
+	{
+		mocca::gfx::Path path;
+		path.MoveTo(10.0F, 0.0F);
+		path.ArcTo(10.0F, 10.0F, 0.0F, false, true, 0.0F, 10.0F);
+
+		const auto& segments = path.Segments();
+		ASSERT_GT(segments.size(), 1U);
+
+		bool onlyCubics = true;
+		for (size_t i = 1; i < segments.size(); i++)
+		{
+			onlyCubics = onlyCubics &&
+						 segments[i].Verb == mocca::gfx::PathVerb::Cubic;
+		}
+		EXPECT_TRUE(onlyCubics);
+
+		const auto& last = segments.back();
+		EXPECT_NEAR(last.P[2].X, 0.0F, 0.01F);
+		EXPECT_NEAR(last.P[2].Y, 10.0F, 0.01F);
+
+		auto bounds = path.Bounds();
+		EXPECT_NEAR(bounds.X, 0.0F, 0.01F);
+		EXPECT_NEAR(bounds.Y, 0.0F, 0.01F);
+		EXPECT_NEAR(bounds.Width, 10.0F, 0.01F);
+		EXPECT_NEAR(bounds.Height, 10.0F, 0.01F);
+	}
+
+	TEST(PathTest, ArcToSplitsAt90Degrees)
+	{
+		mocca::gfx::Path path;
+		path.MoveTo(10.0F, 0.0F);
+		path.ArcTo(10.0F, 10.0F, 0.0F, false, true, -10.0F, 0.0F);
+
+		EXPECT_EQ(countVerb(path, mocca::gfx::PathVerb::Cubic), 2);
+
+		const auto& last = path.Segments().back();
+		EXPECT_NEAR(last.P[2].X, -10.0F, 0.01F);
+		EXPECT_NEAR(last.P[2].Y, 0.0F, 0.01F);
+	}
+
+	TEST(PathTest, ArcToScalesUpImpossibleRadii)
+	{
+		mocca::gfx::Path path;
+		path.MoveTo(0.0F, 0.0F);
+		path.ArcTo(1.0F, 1.0F, 0.0F, false, true, 20.0F, 0.0F);
+
+		const auto& last = path.Segments().back();
+		EXPECT_NEAR(last.P[2].X, 20.0F, 0.01F);
+		EXPECT_NEAR(last.P[2].Y, 0.0F, 0.01F);
+	}
+
+	TEST(PathTest, ArcToZeroRadiusIsALine)
+	{
+		mocca::gfx::Path path;
+		path.MoveTo(0.0F, 0.0F);
+		path.ArcTo(0.0F, 5.0F, 0.0F, false, true, 10.0F, 10.0F);
+
+		auto verbs = verbsOf(path);
+		ASSERT_EQ(verbs.size(), 2U);
+		EXPECT_EQ(verbs[1], mocca::gfx::PathVerb::Line);
+	}
+
+	TEST(PathTest, ArcToCoincidentEndpointsOmitted)
+	{
+		mocca::gfx::Path path;
+		path.MoveTo(3.0F, 3.0F);
+		path.ArcTo(5.0F, 5.0F, 0.0F, false, true, 3.0F, 3.0F);
+
+		EXPECT_EQ(path.Segments().size(), 1U);
+	}
+
+	TEST(PathTest, ResetClearsPath)
+	{
+		mocca::gfx::Path path;
+		path.AddRect({.X = 0, .Y = 0, .Width = 1, .Height = 1});
+		path.Reset();
+
+		EXPECT_TRUE(path.IsEmpty());
+		EXPECT_TRUE(path.Bounds().IsEmpty());
+	}
+
+	TEST(CanvasPathTest, DrawCircleEmitsOvalCommand)
+	{
+		mocca::gfx::Canvas canvas;
+		canvas.DrawCircle(
+			10.0F,
+			20.0F,
+			5.0F,
+			mocca::gfx::Paint::Fill(mocca::colors::Red)
+		);
+
+		auto cmds = canvas.Commands();
+		ASSERT_EQ(cmds.size(), 1U);
+
+		const auto* oval = std::get_if<mocca::gfx::cmds::DrawOvalCmd>(
+			cmds.data()
+		);
+		ASSERT_NE(oval, nullptr);
+		EXPECT_FLOAT_EQ(oval->Rect.X, 5.0F);
+		EXPECT_FLOAT_EQ(oval->Rect.Y, 15.0F);
+		EXPECT_FLOAT_EQ(oval->Rect.Width, 10.0F);
+		EXPECT_FLOAT_EQ(oval->Rect.Height, 10.0F);
+	}
+
+	TEST(CanvasPathTest, DrawPathAndLineEmitCommands)
+	{
+		mocca::gfx::Canvas canvas;
+		mocca::gfx::Path path;
+		path.MoveTo(0.0F, 0.0F);
+		path.LineTo(10.0F, 10.0F);
+		path.Close();
+
+		canvas.DrawPath(
+			path,
+			mocca::gfx::Paint::Stroke(mocca::colors::Blue, 2.0F)
+		);
+		canvas.DrawLine(
+			0.0F,
+			0.0F,
+			4.0F,
+			4.0F,
+			mocca::gfx::Paint::Stroke(mocca::colors::Blue, 1.0F)
+		);
+
+		auto cmds = canvas.Commands();
+		ASSERT_EQ(cmds.size(), 2U);
+
+		const auto* drawn = std::get_if<mocca::gfx::cmds::DrawPathCmd>(
+			cmds.data()
+		);
+		ASSERT_NE(drawn, nullptr);
+		EXPECT_EQ(drawn->Geometry.Segments().size(), 3U);
+
+		const auto* line = std::get_if<mocca::gfx::cmds::DrawLineCmd>(&cmds[1]);
+		ASSERT_NE(line, nullptr);
+		EXPECT_FLOAT_EQ(line->P1.Y, 4.0F);
+	}
+
+	TEST(CanvasPathTest, ClipPathNarrowsQuickReject)
+	{
+		mocca::gfx::Canvas canvas;
+		mocca::gfx::Path clip;
+		clip.AddRect({.X = 0, .Y = 0, .Width = 10, .Height = 10});
+		canvas.ClipPath(clip);
+
+		EXPECT_FALSE(
+			canvas.QuickReject({.X = 0, .Y = 0, .Width = 5, .Height = 5})
+		);
+		EXPECT_TRUE(
+			canvas.QuickReject({.X = 50, .Y = 50, .Width = 5, .Height = 5})
+		);
+
+		const auto* cmd = std::get_if<mocca::gfx::cmds::ClipPathCmd>(
+			canvas.Commands().data()
+		);
+		ASSERT_NE(cmd, nullptr);
+	}
+
+	TEST(CapabilitiesTest, PathLikeCommandsMapToFeatures)
+	{
+		using mocca::gfx::bits;
+		using mocca::gfx::Feature;
+
+		mocca::gfx::Canvas canvas;
+		mocca::gfx::Path path;
+		path.AddRect({.X = 0, .Y = 0, .Width = 1, .Height = 1});
+
+		canvas.DrawPath(path, mocca::gfx::Paint::Fill(mocca::colors::Red));
+		canvas.DrawOval(
+			{.X = 0, .Y = 0, .Width = 1, .Height = 1},
+			mocca::gfx::Paint::Fill(mocca::colors::Red)
+		);
+		canvas.DrawLine(
+			0.0F,
+			0.0F,
+			1.0F,
+			1.0F,
+			mocca::gfx::Paint::Fill(mocca::colors::Red)
+		);
+		canvas.ClipPath(path);
+
+		auto cmds = canvas.Commands();
+
+		EXPECT_EQ(
+			mocca::gfx::drawCmdRequiredFeatures(cmds[0]),
+			bits(Feature::Paths)
+		);
+		EXPECT_EQ(
+			mocca::gfx::drawCmdRequiredFeatures(cmds[1]),
+			bits(Feature::Ovals)
+		);
+		EXPECT_EQ(
+			mocca::gfx::drawCmdRequiredFeatures(cmds[2]),
+			bits(Feature::Lines) | bits(Feature::StrokedPaths)
+		);
+		EXPECT_EQ(
+			mocca::gfx::drawCmdRequiredFeatures(cmds[3]),
+			bits(Feature::ClipPath)
+		);
+	}
+
+	TEST(CapabilitiesTest, StrokedPathAddsStrokeFeature)
+	{
+		mocca::gfx::Canvas canvas;
+		mocca::gfx::Path path;
+		path.AddRect({.X = 0, .Y = 0, .Width = 1, .Height = 1});
+		canvas.DrawPath(
+			path,
+			mocca::gfx::Paint::Stroke(mocca::colors::Red, 2.0F)
+		);
+
+		using mocca::gfx::bits;
+		using mocca::gfx::Feature;
+
+		EXPECT_EQ(
+			mocca::gfx::drawCmdRequiredFeatures(canvas.Commands().front()),
+			bits(Feature::Paths) | bits(Feature::StrokedPaths)
+		);
+	}
+
+	TEST(CapabilitiesTest, MissingFeaturesAreReported)
+	{
+		mocca::gfx::Canvas canvas;
+		mocca::gfx::Path path;
+		path.AddRect({.X = 0, .Y = 0, .Width = 1, .Height = 1});
+		canvas.DrawPath(path, mocca::gfx::Paint::Fill(mocca::colors::Red));
+
+		mocca::gfx::Capabilities caps{};
+		EXPECT_EQ(
+			mocca::gfx::drawCmdMissingFeatures(canvas.Commands(), caps),
+			mocca::gfx::bits(mocca::gfx::Feature::Paths)
+		);
+
+		caps.Features = mocca::gfx::MinimumFeatures;
+		EXPECT_EQ(
+			mocca::gfx::drawCmdMissingFeatures(canvas.Commands(), caps),
+			0U
+		);
+	}
+
+	TEST(CapabilitiesTest, MinimumFeaturesCoverPaths)
+	{
+		using mocca::gfx::bits;
+		using mocca::gfx::Feature;
+
+		const auto Minimum = mocca::gfx::MinimumFeatures;
+		EXPECT_NE(Minimum & bits(Feature::Paths), 0U);
+		EXPECT_NE(Minimum & bits(Feature::StrokedPaths), 0U);
+		EXPECT_NE(Minimum & bits(Feature::Ovals), 0U);
+		EXPECT_NE(Minimum & bits(Feature::Lines), 0U);
+		EXPECT_NE(Minimum & bits(Feature::RoundedRects), 0U);
 	}
 }

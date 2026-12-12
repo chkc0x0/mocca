@@ -21,6 +21,9 @@ namespace mocca::gfx
 		StrokedPaths = 1ULL << 11,
 		Transforms = 1ULL << 12,
 		RenderThread = 1ULL << 13,
+		Paths = 1ULL << 14,
+		Ovals = 1ULL << 15,
+		Lines = 1ULL << 16,
 	};
 
 	constexpr auto bits(Feature feature) -> uint64_t
@@ -37,7 +40,11 @@ namespace mocca::gfx
 		uint32_t TextureFormats = 0;
 	};
 
-	inline constexpr uint64_t MinimumFeatures = bits(Feature::RoundedRects) |
+	inline constexpr uint64_t MinimumFeatures = bits(Feature::Paths) |
+												bits(Feature::StrokedPaths) |
+												bits(Feature::Ovals) |
+												bits(Feature::Lines) |
+												bits(Feature::RoundedRects) |
 												bits(Feature::DRRects) |
 												bits(Feature::ClipRect) |
 												bits(Feature::ImageSampling) |

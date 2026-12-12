@@ -2,6 +2,7 @@
 #include "gfx/GfxTypes.h"
 #include "gfx/Matrix.h"
 #include "gfx/Paint.h"
+#include "gfx/Path.h"
 #include "gfx/Texture.h"
 #include "text/TextLayout.h"
 #include "utils/Math.h"
@@ -30,6 +31,28 @@ namespace mocca::gfx::cmds
 	public:
 		RRect Outer;
 		RRect Inner;
+		gfx::Paint Paint;
+	};
+
+	struct DrawOvalCmd
+	{
+	public:
+		Rectangle Rect;
+		gfx::Paint Paint;
+	};
+
+	struct DrawLineCmd
+	{
+	public:
+		Vector2 P0;
+		Vector2 P1;
+		gfx::Paint Paint;
+	};
+
+	struct DrawPathCmd
+	{
+	public:
+		gfx::Path Geometry;
 		gfx::Paint Paint;
 	};
 
@@ -86,15 +109,26 @@ namespace mocca::gfx::cmds
 		gfx::ClipOp Op = gfx::ClipOp::Intersect;
 	};
 
+	struct ClipPathCmd
+	{
+	public:
+		gfx::Path Geometry;
+		gfx::ClipOp Op = gfx::ClipOp::Intersect;
+	};
+
 	using DrawCommand = std::variant<
 		DrawRectCmd,
 		DrawRRectCmd,
 		DrawDRRectCmd,
+		DrawOvalCmd,
+		DrawLineCmd,
+		DrawPathCmd,
 		DrawImageCmd,
 		DrawTextCmd,
 		SaveCmd,
 		RestoreCmd,
 		ConcatCmd,
 		ClipRectCmd,
-		ClipRRectCmd>;
+		ClipRRectCmd,
+		ClipPathCmd>;
 }
