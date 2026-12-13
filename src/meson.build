@@ -81,4 +81,5 @@ mocca_sources = files(
 	'utils/ThreadGuard.cpp',
 	'utils/Math.cpp',
 	'utils/Metrics.cpp',
+	'utils/StartupTrace.cpp',
 )

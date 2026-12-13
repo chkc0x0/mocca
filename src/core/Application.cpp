@@ -3,7 +3,10 @@
 #include "core/Logger.h"
 #include "gfx/ImageDecoderRegistry.h"
 #include "gfx/RenderTarget.h"
+#include "text/TextPreflight.h"
+#include "utils/Metrics.h"
 #include "utils/ScopedProfiler.h"
+#include "utils/StartupTrace.h"
 #include "utils/TypeInterners.h"
 #include <algorithm>
 #include <cstdlib>
@@ -27,6 +30,31 @@ namespace
 			--Depth;
 		}
 	};
+
+	struct StartupProbe
+	{
+		bool Active = false;
+		bool Ticked = false;
+		bool Rendered = false;
+		bool Presented = false;
+		mocca::detail::Metrics::Snapshot Before{};
+
+		static auto Get() -> StartupProbe&
+		{
+			static StartupProbe probe;
+			return probe;
+		}
+	};
+
+	inline auto SpanIf(bool on, std::string_view name)
+		-> mocca::detail::StartupTrace::Span
+	{
+		if (!on)
+		{
+			return {};
+		}
+		return mocca::detail::StartupTrace::Span{name};
+	}
 }
 
 namespace mocca
@@ -35,6 +63,11 @@ namespace mocca
 
 	Application::Application(const std::string& appId)
 	{
+		auto ctorSpan = SpanIf(detail::StartupTrace::Enabled(), "app.ctor");
+		auto& startup = StartupProbe::Get();
+		startup.Active = detail::StartupTrace::Enabled();
+		startup.Before = detail::Metrics::Now();
+
 		mc_assert(
 			main == nullptr,
 			"an application instance must not already exist"
@@ -132,6 +165,8 @@ namespace mocca
 
 	Application::~Application()
 	{
+		detail::StartupTrace::Report("app_destroyed");
+
 		if (_timers != nullptr)
 		{
 			_timers->ClearAll();
@@ -232,12 +267,25 @@ namespace mocca
 
 		detail::ProfilerPlot::Reset();
 
+		auto& probe = StartupProbe::Get();
+		bool firstTick = probe.Active && !probe.Ticked;
+		if (firstTick)
+		{
+			probe.Ticked = true;
+		}
+		auto tickSpan = SpanIf(firstTick, "first.tick");
+
 		if (!_init)
 		{
 			_init = true;
+			auto initSpan = SpanIf(firstTick, "first.tick.init-event");
 			EmitEvent(ApplicationEvent::Init, nullptr);
+		}
 
-			if (_gfxDevice && !_gfxDevice->Initialize())
+		if (_gfxDevice != nullptr)
+		{
+			auto gfxSpan = SpanIf(firstTick, "first.tick.gfx-init");
+			if (!_gfxDevice->Initialize())
 			{
 				mc_error(
 					ErrorCode::InvalidState,
@@ -266,22 +314,32 @@ namespace mocca
 		EmitEvent(ApplicationEvent::Poll, nullptr);
 		if (_platform)
 		{
+			auto pumpSpan = SpanIf(firstTick, "first.tick.pump-events");
 			_platform->PumpEvents();
 		}
 
-		_drainMailbox();
+		{
+			auto mailboxSpan = SpanIf(firstTick, "first.tick.mailbox");
+			_drainMailbox();
+		}
 
 		_animationsActive = _context._store->FlushAnimations(dt);
 
-		for (auto& surface : _surfaces)
 		{
-			surface->Tick(dt);
+			auto surfaceSpan = SpanIf(firstTick, "first.tick.surfaces");
+			for (auto& surface : _surfaces)
+			{
+				surface->Tick(dt);
+			}
 		}
 
 		_inTick = false;
 
-		_context._store->FlushLayoutEffects(nullptr);
-		_context._store->FlushEffects();
+		{
+			auto effectSpan = SpanIf(firstTick, "first.tick.effects");
+			_context._store->FlushLayoutEffects(nullptr);
+			_context._store->FlushEffects();
+		}
 
 		if (_context._store->DirtyCount() != 0 && _animationsActive == 0)
 		{
@@ -312,8 +370,11 @@ namespace mocca
 			_interners->A11y.Prune();
 		}
 
-		_createPendingSurfaces();
-		_reparentPendingSurfaces();
+		{
+			auto createSpan = SpanIf(firstTick, "first.tick.create-surfaces");
+			_createPendingSurfaces();
+			_reparentPendingSurfaces();
+		}
 	}
 
 	void Application::Render()
@@ -321,9 +382,19 @@ namespace mocca
 		mc_assertUiThread("Application::Render");
 		mc_profileFunction();
 
-		for (auto& surf : _surfaces)
+		auto& probe = StartupProbe::Get();
+		bool firstRender = probe.Active && !probe.Rendered;
+		if (firstRender)
 		{
-			surf->Paint();
+			probe.Rendered = true;
+		}
+
+		{
+			auto paintSpan = SpanIf(firstRender, "first.render.paint");
+			for (auto& surf : _surfaces)
+			{
+				surf->Paint();
+			}
 		}
 
 		for (auto& surface : _platformSurfaces)
@@ -333,10 +404,14 @@ namespace mocca
 				continue;
 			}
 
+			auto packetSpan = SpanIf(firstRender, "first.render.packet");
 			_pipeline->Submit(_buildFramePacket(*surface));
 		}
 
-		_textures.FlushReleases();
+		{
+			auto releaseSpan = SpanIf(firstRender, "first.render.releases");
+			_textures.FlushReleases();
+		}
 	}
 
 	auto Application::_buildFramePacket(Surface& surface) -> gfx::FramePacket
@@ -367,26 +442,106 @@ namespace mocca
 		auto& target = *packet.Target;
 		auto* plat = &target.GetPlatform();
 
-		plat->BeginFrame();
+		auto& probe = StartupProbe::Get();
+		bool firstPresent = probe.Active && !probe.Presented;
+		auto commands = packet.Commands.size();
 
-		if (_gfxDevice != nullptr)
 		{
-			if (auto* renderer = target.EnsureRenderer(*_gfxDevice))
-			{
-				gfx::detail::reportMissingFeatures(
-					packet.Commands,
-					renderer->Capabilities(),
-					target.ReportedFeatures
-				);
+			auto presentSpan = SpanIf(firstPresent, "first.present");
 
-				renderer->Render(packet);
+			{
+				auto beginSpan =
+					SpanIf(firstPresent, "first.present.begin-frame");
+				plat->BeginFrame();
+			}
+
+			if (_gfxDevice != nullptr)
+			{
+				auto drawSpan = SpanIf(firstPresent, "first.present.draw");
+				if (auto* renderer = target.EnsureRenderer(*_gfxDevice))
+				{
+					gfx::detail::reportMissingFeatures(
+						packet.Commands,
+						renderer->Capabilities(),
+						target.ReportedFeatures
+					);
+
+					renderer->Render(packet);
+				}
+			}
+
+			{
+				mc_profileScope("EndFrame");
+				auto endSpan = SpanIf(firstPresent, "first.present.end-frame");
+				plat->EndFrame();
 			}
 		}
 
+		if (!firstPresent)
 		{
-			mc_profileScope("EndFrame");
-			plat->EndFrame();
+			return;
 		}
+
+		probe.Presented = true;
+
+		detail::StartupTrace::Mark("first.pixel");
+		detail::StartupTrace::Metric(
+			"ttfp_commands",
+			static_cast<double>(commands)
+		);
+		detail::StartupTrace::Metric(
+			"ttfp_pending_surfaces",
+			static_cast<double>(_platformSurfaces.size())
+		);
+
+		if (probe.Active)
+		{
+			auto delta = detail::Metrics::Delta(probe.Before);
+			detail::StartupTrace::Metric(
+				"ttfp_text_shape_ms",
+				detail::Metrics::Millis(
+					delta[detail::Metrics::Stage::TextShape]
+				)
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_text_shape_calls",
+				static_cast<double>(
+					delta[detail::Metrics::Stage::TextShape].Calls
+				)
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_text_layout_ms",
+				detail::Metrics::Millis(
+					delta[detail::Metrics::Stage::TextLayout]
+				)
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_font_load_ms",
+				detail::Metrics::Millis(delta[detail::Metrics::Stage::FontLoad])
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_image_decode_ms",
+				detail::Metrics::Millis(
+					delta[detail::Metrics::Stage::ImageDecode]
+				)
+			);
+
+			auto preflight = mtext::detail::TextPreflight::Stats();
+			detail::StartupTrace::Metric(
+				"ttfp_preflight_blocked_ms",
+				static_cast<double>(preflight.BlockedNanos) / 1.0e6
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_preflight_blocked_frames",
+				static_cast<double>(preflight.BlockedFrames)
+			);
+			detail::StartupTrace::Metric(
+				"ttfp_preflight_timeouts",
+				static_cast<double>(preflight.Timeouts)
+			);
+		}
+
+		detail::StartupTrace::Report("first_present");
 	}
 
 	void Application::_applyRenderThreading()
@@ -606,6 +761,9 @@ namespace mocca
 
 	auto Application::RegisterSurface(const SurfaceDesc& desc) -> Surface*
 	{
+		auto registerSpan =
+			SpanIf(detail::StartupTrace::Enabled(), "app.register-surface");
+
 		auto surface = std::make_unique<Surface>(desc);
 		auto* ptr = surface.get();
 
@@ -753,6 +911,7 @@ namespace mocca
 		}
 
 		_platform = std::move(plat);
+		detail::StartupTrace::Mark("app.set-platform");
 	}
 
 	void Application::SetRenderDevice(std::unique_ptr<gfx::RenderDevice> device)
@@ -765,5 +924,6 @@ namespace mocca
 
 		_gfxDevice = std::move(device);
 		_applyRenderThreading();
+		detail::StartupTrace::Mark("app.set-device");
 	}
 }

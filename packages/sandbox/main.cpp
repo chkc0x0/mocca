@@ -7,6 +7,7 @@
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
 #include "utils/Color.h"
+#include "utils/StartupTrace.h"
 #include "widgets/Button.h"
 #include "widgets/Switch.h"
 
@@ -112,6 +113,8 @@ void logCallback(const LogMessage& message, void* user)
 
 auto main(int argc, const char** argv) -> int
 {
+	mocca::detail::StartupTrace::Mark("main.enter");
+
 	auto app = Application("com.mocca.sandbox");
 
 	mocca::backends::SkiaDeviceDesc gfxDesc{};
@@ -124,6 +127,8 @@ auto main(int argc, const char** argv) -> int
 
 	mocca::Logger::SetLogCallback(logCallback);
 
+	mocca::detail::StartupTrace::Mark("fonts.requested");
+
 	app.Fonts()
 		.RegisterFileAsync(
 			MC_SANDBOX_FONT,
@@ -131,6 +136,10 @@ auto main(int argc, const char** argv) -> int
 				.Family = "Inter",
 				.Weight = Range<float>{100, 900},
 			}
+		)
+		.Then(
+			[](auto&&) -> void
+			{ mocca::detail::StartupTrace::Mark("fonts.ready"); }
 		)
 		.Catch(
 			[](const std::exception_ptr& error) -> void
