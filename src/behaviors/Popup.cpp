@@ -430,7 +430,7 @@ namespace mocca::behaviors
 		auto popup = Popup{state};
 		bool open = state->Open->Value();
 
-		auto presence = usePresence({
+		auto presence = useSurfacePresence({
 			.Present = open,
 			.EnterDuration = state->EnterDuration,
 			.ExitDuration = state->ExitDuration,

@@ -5,7 +5,7 @@
 
 namespace mocca::behaviors
 {
-	struct PresenceOptions
+	struct SurfacePresenceOptions
 	{
 		bool Present = false;
 		float EnterDuration = 0.15F;
@@ -13,10 +13,10 @@ namespace mocca::behaviors
 		anim::Curve Curve = anim::presets::springs::Smooth;
 	};
 
-	class Presence
+	class SurfacePresence
 	{
 	public:
-		Presence() = default;
+		SurfacePresence() = default;
 
 		[[nodiscard]] auto IsPresent() const -> bool;
 		[[nodiscard]] auto IsOpen() const -> bool;
@@ -26,14 +26,17 @@ namespace mocca::behaviors
 	private:
 		struct State;
 
-		explicit Presence(std::shared_ptr<State> state) : _state(std::move(state))
+		explicit SurfacePresence(std::shared_ptr<State> state)
+			: _state(std::move(state))
 		{
 		}
 
-		friend auto usePresence(PresenceOptions options) -> Presence;
+		friend auto useSurfacePresence(SurfacePresenceOptions options)
+			-> SurfacePresence;
 
 		std::shared_ptr<State> _state;
 	};
 
-	auto usePresence(PresenceOptions options = {}) -> Presence;
+	auto useSurfacePresence(SurfacePresenceOptions options = {})
+		-> SurfacePresence;
 }

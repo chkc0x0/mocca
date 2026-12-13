@@ -513,7 +513,7 @@ namespace mtest
 				probe->SetOpen = [setOpen](bool next) -> void
 				{ setOpen(next); };
 
-				auto presence = usePresence({
+				auto presence = useSurfacePresence({
 					.Present = open,
 					.EnterDuration = 0.08F,
 					.ExitDuration = 0.08F,

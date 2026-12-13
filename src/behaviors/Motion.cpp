@@ -4,39 +4,39 @@
 
 namespace mocca::behaviors
 {
-	struct Presence::State
+	struct SurfacePresence::State
 	{
 		bool Present = false;
 		bool Open = false;
 		float Progress = 0.0F;
 	};
 
-	auto Presence::IsPresent() const -> bool
+	auto SurfacePresence::IsPresent() const -> bool
 	{
 		return _state != nullptr && _state->Present;
 	}
 
-	auto Presence::IsOpen() const -> bool
+	auto SurfacePresence::IsOpen() const -> bool
 	{
 		return _state != nullptr && _state->Open;
 	}
 
-	auto Presence::IsExiting() const -> bool
+	auto SurfacePresence::IsExiting() const -> bool
 	{
 		return IsPresent() && !IsOpen();
 	}
 
-	auto Presence::Progress() const -> float
+	auto SurfacePresence::Progress() const -> float
 	{
 		return _state != nullptr ? _state->Progress : 0.0F;
 	}
 
-	auto usePresence(PresenceOptions options) -> Presence
+	auto useSurfacePresence(SurfacePresenceOptions options) -> SurfacePresence
 	{
-		auto slot = mocca::useRef<std::shared_ptr<Presence::State>>();
+		auto slot = mocca::useRef<std::shared_ptr<SurfacePresence::State>>();
 		if (slot.Current == nullptr)
 		{
-			slot.Current = std::make_shared<Presence::State>();
+			slot.Current = std::make_shared<SurfacePresence::State>();
 		}
 
 		auto state = slot.Current;
@@ -62,6 +62,6 @@ namespace mocca::behaviors
 			state->Present = false;
 		}
 
-		return Presence{state};
+		return SurfacePresence{state};
 	}
 }

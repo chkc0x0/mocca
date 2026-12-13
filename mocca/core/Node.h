@@ -59,7 +59,6 @@ namespace mocca::detail
 		std::string ElementId;
 		std::string Classes;
 
-		std::uint32_t States = 0;
 		std::vector<std::uint64_t> CustomStates;
 
 		Node* Parent = nullptr;
@@ -80,9 +79,11 @@ namespace mocca::detail
 		bool DecoDirty = true;
 		FocusMode Focus = FocusMode::None;
 
-		std::unique_ptr<styles::BoxVisual> Deco;
 		float DecoWidth = -1.0F;
 		float DecoHeight = -1.0F;
+		std::uint32_t States = 0;
+		
+		std::unique_ptr<styles::BoxVisual> Deco;
 
 		Vector2 ScrollOffset{.X = 0, .Y = 0};
 		Vector2 LayoutPos{.X = 0, .Y = 0};
