@@ -400,16 +400,27 @@ namespace mocca
 			c += m.Part.empty() ? 0U : 1U;
 		}
 
-		_specificity = (std::min(a, 1023U) << 20U) |
-					   (std::min(b, 1023U) << 10U) | std::min(c, 1023U);
+		_specificity = 1 + ((std::min(a, 1023U) << 20U) |
+							(std::min(b, 1023U) << 10U) | std::min(c, 1023U));
+
+		_structural = false;
+		for (const auto& step : _steps)
+		{
+			if (step.Op == Combinator::NextSibling ||
+				step.Op == Combinator::LaterSibling || step.Match.Shape != 0)
+			{
+				_structural = true;
+			}
+		}
 	}
 
-	auto matchCompound(const auto& compound, const detail::Node& node) -> bool
+	auto matchCompound(const auto& compound, const detail::Node& node)
+		-> std::optional<std::size_t>
 	{
 		std::size_t consumedClasses = 0;
 		if (!compound.Id.empty() && node.ElementId != compound.Id)
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		if (!compound.SurfaceId.empty())
@@ -417,18 +428,17 @@ namespace mocca
 			if (node.Surface == nullptr ||
 				node.Surface->GetId() != compound.SurfaceId)
 			{
-				return false;
+				return std::nullopt;
 			}
 
 			bool bare = compound.Id.empty() && compound.Kind.empty() &&
-							  compound.Classes.empty() &&
-							  compound.States.empty() &&
-							  compound.StateBits == 0 && compound.Shape == 0 &&
-							  compound.Part.empty();
+						compound.Classes.empty() && compound.States.empty() &&
+						compound.StateBits == 0 && compound.Shape == 0 &&
+						compound.Part.empty();
 
 			if (bare && node.Parent != nullptr)
 			{
-				return false;
+				return std::nullopt;
 			}
 		}
 
@@ -440,35 +450,35 @@ namespace mocca
 			{
 				if (!node.IsBox())
 				{
-					return false;
+					return std::nullopt;
 				}
 			}
 			else if (kind == "text")
 			{
 				if (!node.IsText())
 				{
-					return false;
+					return std::nullopt;
 				}
 			}
 			else if (kind == "component")
 			{
 				if (!node.IsComponent())
 				{
-					return false;
+					return std::nullopt;
 				}
 			}
 			else if (kind == "fragment")
 			{
 				if (!node.IsFragment())
 				{
-					return false;
+					return std::nullopt;
 				}
 			}
 			else
 			{
 				if (!node.IsComponent())
 				{
-					return false;
+					return std::nullopt;
 				}
 
 				std::string_view full =
@@ -495,31 +505,30 @@ namespace mocca
 
 				if (!matched)
 				{
-					return false;
+					return std::nullopt;
 				}
 			}
 		}
 
-		for (std::size_t c = consumedClasses; c < compound.Classes.size();
-			 ++c)
+		for (std::size_t c = consumedClasses; c < compound.Classes.size(); ++c)
 		{
 			const std::string& name = compound.Classes[c];
 			if (!node.HasClass(name))
 			{
-				return false;
+				return std::nullopt;
 			}
 		}
 
 		if ((node.States & compound.StateBits) != compound.StateBits)
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		for (const std::string& state : compound.States)
 		{
 			if (!node.HasState(state))
 			{
-				return false;
+				return std::nullopt;
 			}
 		}
 
@@ -531,12 +540,12 @@ namespace mocca
 
 		if (wants(ShapeFlag::Root) && node.Parent != nullptr)
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		if (wants(ShapeFlag::Empty) && !node.Children.empty())
 		{
-			return false;
+			return std::nullopt;
 		}
 
 		if (wants(ShapeFlag::FirstChild) || wants(ShapeFlag::LastChild) ||
@@ -547,45 +556,49 @@ namespace mocca
 
 			if (wants(ShapeFlag::FirstChild) && hasPrevious)
 			{
-				return false;
+				return std::nullopt;
 			}
 
 			if (wants(ShapeFlag::LastChild) && hasNext)
 			{
-				return false;
+				return std::nullopt;
 			}
 
 			if (wants(ShapeFlag::OnlyChild) && (hasPrevious || hasNext))
 			{
-				return false;
+				return std::nullopt;
 			}
 
 			if (wants(ShapeFlag::NthChild) &&
 				node.SiblingIndex() + 1 != compound.Nth)
 			{
-				return false;
+				return std::nullopt;
 			}
 		}
 
-		return true;
+		return consumedClasses;
 	}
 
 	auto Selector::_matchRelated(
 		const detail::Node& node,
 		std::size_t index,
-		Combinator op
+		Combinator op,
+		std::size_t& consumedClasses
 	) const -> bool
 	{
 		switch (op)
 		{
 		case Combinator::Child:
-			return node.Parent != nullptr && _matchStep(*node.Parent, index);
+			return node.Parent != nullptr &&
+				   _matchStep(*node.Parent, index, consumedClasses);
 		case Combinator::Descendant:
 			for (auto* parent = node.Parent; parent != nullptr;
 				 parent = parent->Parent)
 			{
-				if (_matchStep(*parent, index))
+				std::size_t used = 0;
+				if (_matchStep(*parent, index, used))
 				{
+					consumedClasses += used;
 					return true;
 				}
 			}
@@ -593,14 +606,17 @@ namespace mocca
 		case Combinator::NextSibling:
 		{
 			auto* previous = node.PreviousSibling();
-			return previous != nullptr && _matchStep(*previous, index);
+			return previous != nullptr &&
+				   _matchStep(*previous, index, consumedClasses);
 		}
 		case Combinator::LaterSibling:
 			for (auto* previous = node.PreviousSibling(); previous != nullptr;
 				 previous = previous->PreviousSibling())
 			{
-				if (_matchStep(*previous, index))
+				std::size_t used = 0;
+				if (_matchStep(*previous, index, used))
 				{
+					consumedClasses += used;
 					return true;
 				}
 			}
@@ -610,20 +626,31 @@ namespace mocca
 		return false;
 	}
 
-	auto Selector::_matchStep(const detail::Node& node, std::size_t index) const
-		-> bool
+	auto Selector::_matchStep(
+		const detail::Node& node,
+		std::size_t index,
+		std::size_t& consumedClasses
+	) const -> bool
 	{
-		if (!matchCompound(_steps[index].Match, node))
+		auto used = matchCompound(_steps[index].Match, node);
+		if (!used)
 		{
 			return false;
 		}
+
+		consumedClasses += *used;
 
 		if (index == 0)
 		{
 			return true;
 		}
 
-		return _matchRelated(node, index - 1, _steps[index].Op);
+		return _matchRelated(
+			node,
+			index - 1,
+			_steps[index].Op,
+			consumedClasses
+		);
 	}
 
 	auto Selector::Matches(const detail::Node& node) const -> bool
@@ -638,7 +665,25 @@ namespace mocca
 			return false;
 		}
 
-		return _matchStep(node, _steps.size() - 1);
+		std::size_t consumed = 0;
+		return _matchStep(node, _steps.size() - 1, consumed);
+	}
+
+	auto Selector::SpecificityFor(const detail::Node& node) const
+		-> std::uint32_t
+	{
+		if (!_valid || _steps.empty() || !_steps.back().Match.Part.empty())
+		{
+			return 0;
+		}
+
+		std::size_t consumed = 0;
+		if (!_matchStep(node, _steps.size() - 1, consumed))
+		{
+			return 0;
+		}
+
+		return _specificity - static_cast<std::uint32_t>(consumed << 10);
 	}
 
 	auto Selector::MatchesPart(
@@ -657,6 +702,32 @@ namespace mocca
 			return false;
 		}
 
-		return _matchStep(host, _steps.size() - 1);
+		std::size_t consumed = 0;
+		return _matchStep(host, _steps.size() - 1, consumed);
+	}
+
+	auto Selector::SpecificityForPart(
+		const detail::Node& host,
+		const struct Part& part
+	) const -> std::uint32_t
+	{
+		if (!_valid || _steps.empty())
+		{
+			return 0;
+		}
+
+		const auto& rightmost = _steps.back().Match;
+		if (rightmost.Part.empty() || ElementKey(rightmost.Part) != part.Name)
+		{
+			return 0;
+		}
+
+		std::size_t consumed = 0;
+		if (!_matchStep(host, _steps.size() - 1, consumed))
+		{
+			return 0;
+		}
+
+		return _specificity - static_cast<std::uint32_t>(consumed << 10);
 	}
 }

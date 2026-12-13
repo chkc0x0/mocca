@@ -64,6 +64,24 @@ namespace mocca::styles
 		}
 	}
 
+	auto StyleList::operator==(const StyleList& other) const -> bool
+	{
+		if (_entries.size() != other._entries.size())
+		{
+			return false;
+		}
+
+		for (std::size_t i = 0; i < _entries.size(); ++i)
+		{
+			if (!entryEqual(_entries[i], other._entries[i]))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	auto StyleList::Find(StyleProperty p) const -> const StyleEntry*
 	{
 		auto it = std::lower_bound(

@@ -653,6 +653,105 @@ namespace mocca
 		}
 	}
 
+	void Surface::_applyStyleSheets()
+	{
+		mc_profileFunction();
+
+		if (_root == nullptr)
+		{
+			_sheetsFullDirty = false;
+			_styleDirtyNodes.clear();
+			return;
+		}
+
+		const Application* app = Application::main;
+		const styles::StyleSheetList* appSheets = app != nullptr
+														 ? &app->StyleSheets()
+														 : nullptr;
+
+		auto resolveNode = [&](detail::Node* node) -> void
+		{
+			styles::StyleList declared = node->InlineStyle;
+			if (appSheets != nullptr)
+			{
+				appSheets->ResolveInto(declared, *node);
+			}
+			_desc.Sheets.ResolveInto(declared, *node);
+
+			if (node->Declared.Assign(declared))
+			{
+				node->StyleDirty = true;
+				node->DepGroups = node->Declared.DependentGroups();
+			}
+		};
+
+		auto resolveSubtree = [&](detail::Node* from) -> void
+		{
+			std::vector<detail::Node*> stack;
+			stack.push_back(from);
+
+			while (!stack.empty())
+			{
+				detail::Node* node = stack.back();
+				stack.pop_back();
+
+				resolveNode(node);
+
+				for (auto& child : node->Children)
+				{
+					stack.push_back(child.get());
+				}
+			}
+		};
+
+		bool structural = (appSheets != nullptr && appSheets->Structural()) ||
+						  _desc.Sheets.Structural();
+
+		if (_sheetsFullDirty || structural)
+		{
+			resolveSubtree(_root.get());
+			_styleDirtyNodes.clear();
+		}
+		else if (!_styleDirtyNodes.empty())
+		{
+			std::vector<detail::NodeId> ids = std::move(_styleDirtyNodes);
+			_styleDirtyNodes.clear();
+
+			std::ranges::sort(ids);
+			ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+
+			for (detail::NodeId id : ids)
+			{
+				detail::Node* node =
+					detail::Node::FindNodeById(_root.get(), id);
+				if (node == nullptr)
+				{
+					continue;
+				}
+
+				bool covered = false;
+				for (auto* parent = node->Parent; parent != nullptr;
+					 parent = parent->Parent)
+				{
+					if (std::ranges::binary_search(ids, parent->Id))
+					{
+						covered = true;
+						break;
+					}
+				}
+
+				if (!covered)
+				{
+					resolveSubtree(node);
+				}
+			}
+		}
+
+		_sheetsFullDirty = false;
+		_appSheetsVersion = appSheets != nullptr ? appSheets->Version() : 0;
+		_sheetsVersion = _desc.Sheets.Version();
+	}
+
 	void Surface::_advanceAnimations(double dt)
 	{
 		const styles::ComputedStyle* inherited = nullptr;
@@ -677,6 +776,18 @@ namespace mocca
 			{
 				inherited = &base->ResolveStyle();
 			}
+		}
+
+		const Application* app = Application::main;
+		std::uint64_t appSheetVersion = app != nullptr
+											? app->StyleSheets().Version()
+											: 0;
+
+		if (_sheetsFullDirty || !_styleDirtyNodes.empty() ||
+			appSheetVersion != _appSheetsVersion ||
+			_desc.Sheets.Version() != _sheetsVersion)
+		{
+			_applyStyleSheets();
 		}
 
 		_root->ComputeStyle(
@@ -828,6 +939,19 @@ namespace mocca
 		}
 
 		_syncStates();
+
+		{
+			const Application* app = Application::main;
+			std::uint64_t appSheets = app != nullptr
+										  ? app->StyleSheets().Version()
+										  : 0;
+
+			if (_desc.Sheets.Version() != _sheetsVersion ||
+				appSheets != _appSheetsVersion)
+			{
+				MarkStyleSheetsBroad();
+			}
+		}
 
 		if (IsDirty() || _animating || !_dirtyComponents.empty() || _relayout)
 		{
@@ -1196,11 +1320,12 @@ namespace mocca
 	{
 		mc_profileFunction();
 
-		constexpr auto FrameworkStates = detail::stateMask(ElementState::Hovered) |
-										 detail::stateMask(ElementState::Focused) |
-										 detail::stateMask(ElementState::FocusVisible) |
-										 detail::stateMask(ElementState::FocusWithin) |
-										 detail::stateMask(ElementState::Active);
+		constexpr auto FrameworkStates =
+			detail::stateMask(ElementState::Hovered) |
+			detail::stateMask(ElementState::Focused) |
+			detail::stateMask(ElementState::FocusVisible) |
+			detail::stateMask(ElementState::FocusWithin) |
+			detail::stateMask(ElementState::Active);
 
 		auto* root = _root.get();
 		auto find = [root](detail::NodeId id) -> detail::Node*

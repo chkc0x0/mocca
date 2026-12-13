@@ -22,6 +22,7 @@
 #include <optional>
 #include <ranges>
 #include <vector>
+#include "core/Application.h"
 #include "core/Context.h"
 #include "core/Surface.h"
 
@@ -608,6 +609,29 @@ namespace mocca::detail
 		}
 	}
 
+	auto Node::ResolvePartStyle(const Part& part) const -> styles::StyleList
+	{
+		styles::StyleList out = part.Style;
+
+		if (Surface == nullptr)
+		{
+			return out;
+		}
+
+		const Application* app = Application::main;
+		if (app != nullptr && !app->StyleSheets().Empty())
+		{
+			app->StyleSheets().ResolvePartInto(out, *this, part);
+		}
+
+		if (!Surface->StyleSheets().Empty())
+		{
+			Surface->StyleSheets().ResolvePartInto(out, *this, part);
+		}
+
+		return out;
+	}
+
 	void Node::AdvancePartTransitions(double dt, bool& anyActive)
 	{
 		mc_profileFunction();
@@ -633,8 +657,10 @@ namespace mocca::detail
 				std::uint64_t key = partKey(parentKey, part, i);
 				visited.push_back(key);
 
+				styles::StyleList declarations = ResolvePartStyle(part);
+
 				styles::ComputedStyle target = styles::ComputedStyle::Cascade(
-					part.Style.Entries(),
+					declarations.Entries(),
 					parentStyle
 				);
 
@@ -751,9 +777,15 @@ namespace mocca::detail
 		node->Key = element.Key;
 		node->ElementId = element.Id;
 		node->Classes = element.Class;
+		node->InlineStyle = element.Style;
 		node->Declared.Assign(element.Style);
 		node->DepGroups = node->Declared.DependentGroups();
 		node->Surface = useCtx()->_currentSurface;
+
+		if (node->Surface != nullptr)
+		{
+			node->Surface->MarkStyleSheetsStale(node->Id);
+		}
 
 		useCtx()->_nodes[node->Id] = node.get();
 
@@ -1219,6 +1251,7 @@ namespace mocca::detail
 
 	void paintPart(
 		gfx::Canvas& canvas,
+		const Node& host,
 		const Part& part,
 		std::size_t siblingIndex,
 		std::uint64_t parentKey,
@@ -1235,8 +1268,9 @@ namespace mocca::detail
 
 		if (style == nullptr)
 		{
+			styles::StyleList declarations = host.ResolvePartStyle(part);
 			resolved = styles::ComputedStyle::Cascade(
-				part.Style.Entries(),
+				declarations.Entries(),
 				parentStyle
 			);
 			style = &resolved;
@@ -1292,6 +1326,7 @@ namespace mocca::detail
 			{
 				paintPart(
 					canvas,
+					host,
 					nested,
 					i,
 					key,
@@ -1322,6 +1357,7 @@ namespace mocca::detail
 			{
 				paintPart(
 					canvas,
+					host,
 					nested,
 					i,
 					key,
@@ -1337,6 +1373,7 @@ namespace mocca::detail
 
 	void paintParts(
 		gfx::Canvas& canvas,
+		const Node& host,
 		std::span<const Part> parts,
 		PartLayer layer,
 		PartSpace space,
@@ -1369,6 +1406,7 @@ namespace mocca::detail
 			case PartAnchor::Kind::Box:
 				paintPart(
 					canvas,
+					host,
 					part,
 					i,
 					hostKey,
@@ -1401,6 +1439,7 @@ namespace mocca::detail
 				{
 					paintPart(
 						canvas,
+						host,
 						part,
 						i,
 						hostKey,
@@ -1441,6 +1480,7 @@ namespace mocca::detail
 
 				paintPart(
 					canvas,
+					host,
 					part,
 					i,
 					hostKey,
@@ -1587,6 +1627,7 @@ namespace mocca::detail
 		{
 			paintParts(
 				canvas,
+				node,
 				*node.Parts,
 				PartLayer::Behind,
 				PartSpace::Host,
@@ -1616,6 +1657,7 @@ namespace mocca::detail
 		{
 			paintParts(
 				canvas,
+				node,
 				*node.Parts,
 				PartLayer::Behind,
 				PartSpace::Content,
@@ -1648,6 +1690,7 @@ namespace mocca::detail
 		{
 			paintParts(
 				canvas,
+				node,
 				*node.Parts,
 				PartLayer::Above,
 				PartSpace::Content,
@@ -1668,6 +1711,7 @@ namespace mocca::detail
 		{
 			paintParts(
 				canvas,
+				node,
 				*node.Parts,
 				PartLayer::Above,
 				PartSpace::Host,
@@ -1947,13 +1991,16 @@ namespace mocca::detail
 		oldNode->Events = newElement->Events;
 		oldNode->Focus = newElement->Focus;
 		oldNode->Parts = newElement->Parts;
+		bool sheetsDirty = false;
 		if (oldNode->ElementId != newElement->Id)
 		{
 			oldNode->ElementId = newElement->Id;
+			sheetsDirty = true;
 		}
 		if (oldNode->Classes != newElement->Class)
 		{
 			oldNode->Classes = newElement->Class;
+			sheetsDirty = true;
 		}
 		if (!sameA11y(oldNode->A11y, newElement->A11y))
 		{
@@ -1963,10 +2010,21 @@ namespace mocca::detail
 				surface->MarkA11yDirty();
 			}
 		}
-		if (oldNode->Declared.Assign(newElement->Style))
+		if (!(oldNode->InlineStyle == newElement->Style))
 		{
+			oldNode->InlineStyle = newElement->Style;
+			oldNode->Declared.Assign(oldNode->InlineStyle);
 			oldNode->StyleDirty = true;
 			oldNode->DepGroups = oldNode->Declared.DependentGroups();
+			sheetsDirty = true;
+		}
+
+		if (sheetsDirty)
+		{
+			if (auto* surface = useCtx()->_currentSurface; surface != nullptr)
+			{
+				surface->MarkStyleSheetsStale(oldNode->Id);
+			}
 		}
 
 		if (oldNode->IsComponent())
@@ -2195,13 +2253,25 @@ namespace mocca::detail
 
 	void Node::SetState(ElementState state, bool on)
 	{
+		std::uint32_t before = States;
+
 		if (on)
 		{
 			States |= stateMask(state);
-			return;
+		}
+		else
+		{
+			States &= ~stateMask(state);
 		}
 
-		States &= ~stateMask(state);
+		if (States != before)
+		{
+			StyleDirty = true;
+			if (Surface != nullptr)
+			{
+				Surface->MarkStyleSheetsDirty(Id);
+			}
+		}
 	}
 
 	void Node::SetState(std::string_view name, bool on)
@@ -2225,6 +2295,11 @@ namespace mocca::detail
 			if (it != CustomStates.end())
 			{
 				CustomStates.erase(it);
+				StyleDirty = true;
+				if (Surface != nullptr)
+				{
+					Surface->MarkStyleSheetsDirty(Id);
+				}
 			}
 			return;
 		}
@@ -2232,6 +2307,11 @@ namespace mocca::detail
 		if (it == CustomStates.end())
 		{
 			CustomStates.push_back(hash);
+			StyleDirty = true;
+			if (Surface != nullptr)
+			{
+				Surface->MarkStyleSheetsDirty(Id);
+			}
 		}
 	}
 

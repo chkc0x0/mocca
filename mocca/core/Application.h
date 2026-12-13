@@ -1,6 +1,7 @@
 #pragma once
 #include "Context.h"
 #include "Surface.h"
+#include "style/StyleSheet.h"
 #include "core/FramePipeline.h"
 #include "core/Logger.h"
 #include "core/Timer.h"
@@ -110,6 +111,17 @@ namespace mocca
 			return _textures;
 		}
 
+		auto StyleSheets() -> styles::StyleSheetList&
+		{
+			return _sheets;
+		}
+
+		[[nodiscard]] auto StyleSheets() const
+			-> const styles::StyleSheetList&
+		{
+			return _sheets;
+		}
+
 		auto Concurrency() -> async::ThreadPool&
 		{
 			return *_pool;
@@ -173,6 +185,8 @@ namespace mocca
 			void* LogUserData{nullptr};
 			ErrorCode LastError{ErrorCode::None};
 		} _logger;
+
+		styles::StyleSheetList _sheets;
 
 		std::vector<std::unique_ptr<Surface>> _surfaces;
 		std::vector<Surface*> _platformSurfaces;

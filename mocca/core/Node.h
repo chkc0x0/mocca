@@ -66,6 +66,7 @@ namespace mocca::detail
 		class Surface* Surface = nullptr;
 		YGNodeRef YogaNode{nullptr};
 
+		styles::StyleList InlineStyle;
 		styles::StyleSet Declared;
 		styles::StyleId Style = styles::DefaultStyleId;
 		std::vector<ActiveTransition> Transitions;
@@ -165,6 +166,9 @@ namespace mocca::detail
 			double dt
 		);
 		void AdvancePartTransitions(double dt, bool& anyActive);
+
+		[[nodiscard]] auto ResolvePartStyle(const Part& part) const
+			-> styles::StyleList;
 		auto FindTransition(styles::StyleProperty prop) -> ActiveTransition*;
 		void RemoveTransition(styles::StyleProperty prop);
 

@@ -2,6 +2,7 @@
 #include "gfx/Canvas.h"
 #include "core/Node.h"
 #include "core/NodeRef.h"
+#include "style/StyleSheet.h"
 #include "utils/ThreadGuard.h"
 #include "a11y/Snapshot.h"
 #include "gfx/RenderDevice.h"
@@ -82,6 +83,8 @@ namespace mocca
 		Surface* Parent = nullptr;
 		ContextAnchor Context;
 		ComponentFn Root;
+
+		styles::StyleSheetList Sheets;
 	};
 
 	class Surface : public aria::Provider
@@ -346,6 +349,34 @@ namespace mocca
 		[[nodiscard]] auto GetElementById(std::string_view elementId) const
 			-> NodeRef;
 
+		auto StyleSheets() -> styles::StyleSheetList&
+		{
+			return _desc.Sheets;
+		}
+
+		[[nodiscard]] auto StyleSheets() const
+			-> const styles::StyleSheetList&
+		{
+			return _desc.Sheets;
+		}
+
+		void MarkStyleSheetsDirty(detail::NodeId node)
+		{
+			_styleDirtyNodes.push_back(node);
+			_relayout = true;
+		}
+
+		void MarkStyleSheetsStale(detail::NodeId node)
+		{
+			_styleDirtyNodes.push_back(node);
+		}
+
+		void MarkStyleSheetsBroad()
+		{
+			_sheetsFullDirty = true;
+			_relayout = true;
+		}
+
 		[[nodiscard]] auto FindSurfaceContaining(detail::NodeId id) -> Surface*;
 
 		void SetA11yBridge(std::unique_ptr<aria::Bridge> bridge);
@@ -472,6 +503,7 @@ namespace mocca
 		);
 		void _updateCursor(detail::Node* node);
 		void _syncStates();
+		void _applyStyleSheets();
 		void _advanceAnimations(double dt);
 		void _preflightText();
 		void _drainA11yActions();
@@ -498,6 +530,10 @@ namespace mocca
 		bool _repaint = true;
 		bool _relayout = false;
 		bool _preflightWholeTree = false;
+		bool _sheetsFullDirty = true;
+		std::vector<detail::NodeId> _styleDirtyNodes;
+		std::uint64_t _appSheetsVersion = 0;
+		std::uint64_t _sheetsVersion = 0;
 		std::vector<detail::NodeId> _preflightRoots;
 		CursorShapeType _cursor = CursorShapeType::Default;
 

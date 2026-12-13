@@ -72,6 +72,12 @@ namespace mocca::styles
 
 		[[nodiscard]] auto Find(StyleProperty p) const -> const StyleEntry*;
 
+		auto operator==(const StyleList& other) const -> bool;
+		auto operator!=(const StyleList& other) const -> bool
+		{
+			return !(*this == other);
+		}
+
 		void Clear()
 		{
 			_entries.clear();

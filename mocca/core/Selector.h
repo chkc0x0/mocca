@@ -95,12 +95,25 @@ namespace mocca
 			return _specificity;
 		}
 
+		[[nodiscard]] auto Structural() const -> bool
+		{
+			return _structural;
+		}
+
 		[[nodiscard]] auto Matches(const detail::Node& node) const -> bool;
 
 		[[nodiscard]] auto MatchesPart(
 			const detail::Node& host,
 			const struct Part& part
 		) const -> bool;
+
+		[[nodiscard]] auto SpecificityFor(const detail::Node& node) const
+			-> std::uint32_t;
+
+		[[nodiscard]] auto SpecificityForPart(
+			const detail::Node& host,
+			const struct Part& part
+		) const -> std::uint32_t;
 
 		auto operator==(const Selector& other) const -> bool
 		{
@@ -130,17 +143,22 @@ namespace mocca
 		void _parse();
 		void _fail(std::string_view reason);
 
-		[[nodiscard]] auto
-		_matchStep(const detail::Node& node, std::size_t index) const -> bool;
+		[[nodiscard]] auto _matchStep(
+			const detail::Node& node,
+			std::size_t index,
+			std::size_t& consumedClasses
+		) const -> bool;
 		[[nodiscard]] auto _matchRelated(
 			const detail::Node& node,
 			std::size_t index,
-			Combinator op
+			Combinator op,
+			std::size_t& consumedClasses
 		) const -> bool;
 
 		std::string _text;
 		std::vector<Step> _steps;
 		std::uint32_t _specificity = 0;
+		bool _structural = false;
 		bool _valid = false;
 	};
 }
