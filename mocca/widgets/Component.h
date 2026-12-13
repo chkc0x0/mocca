@@ -1,4 +1,5 @@
 #pragma once
+#include "ComponentName.h"
 #include "core/Element.h"
 
 namespace mocca::widgets
@@ -32,18 +33,6 @@ namespace mocca::widgets
 
 	namespace detail
 	{
-		constexpr auto extractComponentName(std::string_view name)
-			-> std::string_view
-		{
-			if (auto underscores = name.find('_');
-				underscores != std::string_view::npos)
-			{
-				name = name.substr(0, underscores);
-			}
-
-			return name;
-		}
-
 		template <typename T> consteval auto className() -> std::string_view
 		{
 #ifdef __clang__
@@ -75,12 +64,15 @@ namespace mocca::widgets
 				name.remove_prefix(7);
 			}
 
-			if (auto ns_pos = name.rfind("::");
-				ns_pos != std::string_view::npos)
-			{
-				name.remove_prefix(ns_pos + 2);
-			}
 			return name;
+		}
+
+		template <typename T> inline auto componentName() -> std::string_view
+		{
+			static const std::string Name{
+				mocca::detail::normalizeComponentName(className<T>()),
+			};
+			return Name;
 		}
 	}
 
@@ -94,7 +86,7 @@ namespace mocca::widgets
 				{ return Derived{}._render(props); },
 				std::move(p),
 				{.Key = p.Key},
-				detail::extractComponentName(detail::className<Derived>())
+				detail::componentName<Derived>()
 			);
 		}
 

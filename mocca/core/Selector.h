@@ -90,6 +90,11 @@ namespace mocca
 								  : _steps.back().Match.SurfaceId;
 		}
 
+		[[nodiscard]] auto Specificity() const -> std::uint32_t
+		{
+			return _specificity;
+		}
+
 		[[nodiscard]] auto Matches(const detail::Node& node) const -> bool;
 
 		[[nodiscard]] auto MatchesPart(
@@ -135,6 +140,7 @@ namespace mocca
 
 		std::string _text;
 		std::vector<Step> _steps;
+		std::uint32_t _specificity = 0;
 		bool _valid = false;
 	};
 }

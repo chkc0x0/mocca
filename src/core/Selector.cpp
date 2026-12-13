@@ -1,8 +1,10 @@
 #include "core/Selector.h"
+#include "widgets/ComponentName.h"
 #include "core/Logger.h"
 #include "core/Node.h"
 #include "core/Part.h"
 #include "core/Surface.h"
+#include <algorithm>
 #include <cctype>
 
 namespace mocca
@@ -31,25 +33,7 @@ namespace mocca
 			return true;
 		}
 
-		auto paren = name.find('(');
-		if (paren == std::string_view::npos)
-		{
-			return false;
-		}
-
-		name = name.substr(0, paren);
-
-		while (!name.empty() && isSpace(name.back()))
-		{
-			name.remove_suffix(1);
-		}
-
-		if (auto ns = name.rfind("::"); ns != std::string_view::npos)
-		{
-			name.remove_prefix(ns + 2);
-		}
-
-		return name == wanted;
+		return mocca::detail::normalizeComponentName(name) == wanted;
 	}
 
 	auto readName(std::string_view text, std::size_t& i) -> std::string
@@ -397,10 +381,32 @@ namespace mocca
 		}
 
 		_valid = true;
+
+		std::uint32_t a = 0;
+		std::uint32_t b = 0;
+		std::uint32_t c = 0;
+
+		for (const auto& step : _steps)
+		{
+			const Compound& m = step.Match;
+
+			a += m.Id.empty() ? 0U : 1U;
+			b += static_cast<std::uint32_t>(m.Classes.size());
+			b += static_cast<std::uint32_t>(m.States.size());
+			b += m.StateBits == 0 ? 0U : 1U;
+			b += m.Shape == 0 ? 0U : 1U;
+			b += m.SurfaceId.empty() ? 0U : 1U;
+			c += (!m.Kind.empty() && m.Kind != "*") ? 1U : 0U;
+			c += m.Part.empty() ? 0U : 1U;
+		}
+
+		_specificity = (std::min(a, 1023U) << 20U) |
+					   (std::min(b, 1023U) << 10U) | std::min(c, 1023U);
 	}
 
 	auto matchCompound(const auto& compound, const detail::Node& node) -> bool
 	{
+		std::size_t consumedClasses = 0;
 		if (!compound.Id.empty() && node.ElementId != compound.Id)
 		{
 			return false;
@@ -460,19 +466,44 @@ namespace mocca
 			}
 			else
 			{
-				if (!node.IsComponent() ||
-					!componentNameMatches(
-						std::get<ComponentElement>(node.Kind).Name,
-						kind
-					))
+				if (!node.IsComponent())
+				{
+					return false;
+				}
+
+				std::string_view full =
+					std::get<ComponentElement>(node.Kind).Name;
+
+				bool matched = false;
+				for (std::size_t take = compound.Classes.size() + 1; take > 0;
+					 --take)
+				{
+					std::string candidate(kind);
+					for (std::size_t i = 0; i + 1 < take; ++i)
+					{
+						candidate.push_back('.');
+						candidate += compound.Classes[i];
+					}
+
+					if (componentNameMatches(full, candidate))
+					{
+						consumedClasses = take - 1;
+						matched = true;
+						break;
+					}
+				}
+
+				if (!matched)
 				{
 					return false;
 				}
 			}
 		}
 
-		for (const std::string& name : compound.Classes)
+		for (std::size_t c = consumedClasses; c < compound.Classes.size();
+			 ++c)
 		{
+			const std::string& name = compound.Classes[c];
 			if (!node.HasClass(name))
 			{
 				return false;

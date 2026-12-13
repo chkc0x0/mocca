@@ -21,6 +21,7 @@ test_exe = executable(
 		'PartsTest.cpp',
 		'RenderTest.cpp',
 		'SelectorTest.cpp',
+		'StyleSheetTest.cpp',
 		'StyleCacheTest.cpp',
 		'StyleStoreTest.cpp',
 		'SurfaceLifecycleTest.cpp',

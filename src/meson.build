@@ -34,6 +34,7 @@ mocca_sources = files(
 	'style/ComputedStyle.cpp',
 	'style/StyleStore.cpp',
 	'style/StyleValue.cpp',
+	'style/StyleSheet.cpp',
 
 	'anim/Curve.cpp',
 
