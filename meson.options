@@ -34,12 +34,12 @@ option(
 option(
 	'nanovg',
 	type: 'feature',
-	value: 'enabled',
+	value: 'disabled',
 	description: 'NanoVG mini-reference backend',
 )
 option(
 	'skia',
 	type: 'feature',
-	value: 'disabled',
+	value: 'enabled',
 	description: 'Skia reference backend',
 )
