@@ -13,6 +13,11 @@
 
 using namespace mocca;
 
+namespace sandbox::detail
+{
+	auto jetBrainsMonoFont() -> std::span<const std::byte>;
+}
+
 auto buttonShowcase() -> Element
 {
 	using namespace mocca::styles;
@@ -135,6 +140,17 @@ auto main(int argc, const char** argv) -> int
 		.Flags = SurfaceFlags::External | SurfaceFlags::NoResize,
 		.Root = Sandbox,
 	});
+
+	app.Fonts().RegisterMemory(
+		sandbox::detail::jetBrainsMonoFont(),
+		false,
+		{
+			.Family = "JetBrains Mono",
+			.Weight = Range<float>{100, 900},
+		}
+	);
+
+	app.Fonts().SetAlias("monospace", "JetBrains Mono");
 
 	while (app.IsRunning())
 	{

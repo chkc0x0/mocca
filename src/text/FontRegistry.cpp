@@ -414,7 +414,7 @@ namespace mocca::mtext
 			ids.push_back(_entries.back().Id);
 
 			{
-				std::lock_guard lock{_loaded->Mutex};
+				std::scoped_lock lock{_loaded->Mutex};
 				_loaded->Faces.emplace(
 					_entries.back().Id,
 					std::move(loaded.Face)
@@ -422,7 +422,7 @@ namespace mocca::mtext
 			}
 
 			mc_debug(
-				"added entry ({}) to font family {} from file",
+				"added entry ({}) to font family {}",
 				_entries.back().Id,
 				_entries.back().Desc.Family
 			);
