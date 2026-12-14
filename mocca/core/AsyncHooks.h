@@ -273,16 +273,36 @@ namespace mocca
 			{
 				slot = std::make_shared<Cell>();
 				Slot cell = slot;
-				store.PushUnmount(
-					id,
-					[cell]() -> void
+				std::function<void()> cancel = [cell]() -> void
+				{
+					cell->Dead = true;
+					if (cell->Inflight)
 					{
-						cell->Dead = true;
-						if (cell->Inflight)
+						cell->Inflight->Cancel();
+						cell->Inflight.reset();
+					}
+				};
+
+				store.PushUnmount(id, cancel);
+
+				store.PushReviver(
+					id,
+					[&store, id, cell, cancel]() -> void
+					{
+						if (!cell->Dead)
 						{
-							cell->Inflight->Cancel();
-							cell->Inflight.reset();
+							return;
 						}
+
+						cell->Dead = false;
+						cell->HasRun = false;
+						cell->Phase = AsyncPhase::Loading;
+						cell->Value = PromiseStored<T>{};
+						cell->Error = nullptr;
+						cell->Inflight.reset();
+						cell->Epoch++;
+
+						store.PushUnmount(id, cancel);
 					}
 				);
 			}
@@ -503,16 +523,28 @@ namespace mocca
 		{
 			slot = std::make_shared<detail::TransitionSlot>();
 			Slot cell = slot;
-			store.PushUnmount(
-				id,
-				[cell]() -> void
+			std::function<void()> cancel = [cell]() -> void
+			{
+				cell->Dead = true;
+				if (cell->Timer != 0)
 				{
-					cell->Dead = true;
-					if (cell->Timer != 0)
+					mocca::clearTimer(cell->Timer);
+					cell->Timer = 0;
+				}
+			};
+
+			store.PushUnmount(id, cancel);
+			store.PushReviver(
+				id,
+				[&store, id, cell, cancel]() -> void
+				{
+					if (!cell->Dead)
 					{
-						mocca::clearTimer(cell->Timer);
-						cell->Timer = 0;
+						return;
 					}
+
+					cell->Dead = false;
+					store.PushUnmount(id, cancel);
 				}
 			);
 		}

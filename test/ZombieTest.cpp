@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 #include "behaviors/Motion.h"
+#include "core/AsyncHooks.h"
 #include "core/Context.h"
 #include "core/Hooks.h"
 #include "core/Node.h"
@@ -694,6 +695,173 @@ namespace mtest
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
 		EXPECT_EQ(mocca::useCtx()->FindNodeById(compId), nullptr);
+	}
+
+	struct AsyncHarness
+	{
+		std::function<void(bool)> SetOpen;
+		std::function<void()> Drop;
+		mocca::NodeRef* Row = nullptr;
+		std::shared_ptr<bool> Open = std::make_shared<bool>(true);
+		int FactoryCalls = 0;
+		int Cleanups = 0;
+		mocca::Promise<int> Last;
+	};
+
+	auto asyncSurface(SurfaceTest& t, const std::shared_ptr<AsyncHarness>& h)
+		-> mocca::Surface*
+	{
+		return t.AddSurface(
+			{.Width = 100, .Height = 100, .Title = "async"},
+			[h]() -> mocca::Element
+			{
+				auto [shown, setShown] = mocca::useState(true);
+				auto openFlag = h->Open;
+				h->SetOpen = [openFlag, setShown](bool next) -> void
+				{
+					*openFlag = next;
+					setShown(next);
+				};
+				h->Drop = [setShown]() -> void { setShown(false); };
+
+				std::vector<mocca::Element> kids;
+				if (shown)
+				{
+					kids.push_back(
+						mocca::component(
+							{[h]() -> mocca::Element
+							 {
+								 h->Row = mocca::useNode();
+								 auto presence = usePresence({
+									 .Present = *h->Open,
+									 .ExitDuration = 0.08F,
+								 });
+
+								 auto async = mocca::useAsync(
+									 [h]() -> mocca::Promise<int>
+									 {
+										 h->FactoryCalls++;
+										 auto promise =
+											 mocca::Promise<int>::New(
+												 [](auto,
+													auto,
+													const mocca::async::
+														CancelToken&) -> void
+												 {
+													 /* */
+												 }
+											 );
+										 h->Last = promise;
+										 return promise;
+									 }
+								 );
+
+								 mocca::useEffect(
+									 [h]() -> mocca::CleanupFn
+									 {
+										 return [h]() -> void
+										 { h->Cleanups++; };
+									 },
+									 mocca::deps()
+								 );
+
+								 (void)presence;
+								 (void)async;
+
+								 return mocca::box({
+									 .Style =
+										 {
+											 mocca::styles::Width(
+												 mocca::styles::px(20.0F)
+											 ),
+											 mocca::styles::Height(
+												 mocca::styles::px(10.0F)
+											 ),
+										 },
+									 .Ref = h->Row,
+									 .Class = "card",
+								 });
+							 }},
+							1,
+							"row"
+						)
+					);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(100.0F)),
+							mocca::styles::Height(mocca::styles::px(100.0F)),
+						},
+					.Children = std::move(kids),
+				});
+			}
+		);
+	}
+
+	TEST_F(ZombieTest, AsyncCancelledAtDetach)
+	{
+		auto harness = std::make_shared<AsyncHarness>();
+		auto* surface = asyncSurface(*this, harness);
+		Tick();
+
+		ASSERT_EQ(harness->FactoryCalls, 1);
+		ASSERT_TRUE(harness->Last.Pending());
+
+		harness->SetOpen(false);
+		Tick();
+
+		ASSERT_EQ(surface->ZombieCount(), 1);
+		EXPECT_FALSE(harness->Last.Pending());
+		EXPECT_EQ(harness->FactoryCalls, 1);
+	}
+
+	TEST_F(ZombieTest, EffectCleanupWaitsForRetire)
+	{
+		auto harness = std::make_shared<AsyncHarness>();
+		auto* surface = asyncSurface(*this, harness);
+		Tick();
+
+		harness->SetOpen(false);
+		Tick();
+
+		ASSERT_EQ(surface->ZombieCount(), 1);
+		EXPECT_EQ(harness->Cleanups, 0);
+
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; }
+		));
+		EXPECT_EQ(harness->Cleanups, 1);
+	}
+
+	TEST_F(ZombieTest, RevivedComponentRestartsAsyncWork)
+	{
+		auto harness = std::make_shared<AsyncHarness>();
+		auto* surface = asyncSurface(*this, harness);
+		Tick();
+
+		ASSERT_EQ(harness->FactoryCalls, 1);
+		auto first = harness->Last;
+
+		harness->SetOpen(false);
+		Tick();
+		ASSERT_EQ(surface->ZombieCount(), 1);
+
+		harness->SetOpen(true);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 0);
+		EXPECT_EQ(harness->FactoryCalls, 2);
+		EXPECT_FALSE(first.Pending());
+		EXPECT_TRUE(harness->Last.Pending());
+
+		harness->SetOpen(false);
+		Tick();
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; }
+		));
+		Tick(2);
 	}
 
 	TEST_F(ZombieTest, ZombieSurvivesSurfaceTeardownCleanly)

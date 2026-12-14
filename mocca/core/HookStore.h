@@ -205,6 +205,10 @@ namespace mocca::detail
 		void PushUnmount(NodeId id, std::function<void()> fn);
 		void RunUnmount(NodeId id);
 
+		void CancelAsync(Node* node);
+		void PushReviver(NodeId id, std::function<void()> fn);
+		void RunRevivers(Node* node);
+
 		void Touch(NodeId id);
 
 		void SetMarkDirty(std::function<void(NodeId)> fn);
@@ -215,10 +219,13 @@ namespace mocca::detail
 
 	private:
 		auto _indexHook(NodeId id, std::uint32_t hook) -> void;
+		static auto CollectIds(Node* node) -> std::unordered_set<NodeId>;
 
 		std::unordered_map<HookKey, std::any, HookKeyHash> _slots;
 		std::unordered_map<NodeId, std::vector<std::uint32_t>> _hooksById;
 		std::unordered_map<NodeId, std::vector<std::function<void()>>> _unmount;
+		std::unordered_map<NodeId, std::vector<std::function<void()>>>
+			_revivers;
 		std::vector<EffectFunction> _effectQueue;
 		std::vector<AnimationFunction> _animations;
 

@@ -193,16 +193,14 @@ namespace mocca::detail
 		return _animations.size();
 	}
 
-	void HookStore::RemoveComponent(Node* node)
+	auto HookStore::_collectIds(Node* node) -> std::unordered_set<NodeId>
 	{
-		mc_profileFunction();
-
+		std::unordered_set<NodeId> ids;
 		if (node == nullptr)
 		{
-			return;
+			return ids;
 		}
 
-		std::unordered_set<NodeId> ids;
 		std::vector<Node*> stack{node};
 		while (!stack.empty())
 		{
@@ -213,6 +211,7 @@ namespace mocca::detail
 			{
 				ids.insert(n->Id);
 			}
+
 			for (auto& child : n->Children)
 			{
 				if (child)
@@ -232,6 +231,77 @@ namespace mocca::detail
 				}
 			}
 		}
+
+		return ids;
+	}
+
+	void HookStore::CancelAsync(Node* node)
+	{
+		mc_profileFunction();
+
+		for (NodeId id : _collectIds(node))
+		{
+			RunUnmount(id);
+		}
+	}
+
+	void HookStore::PushReviver(NodeId id, std::function<void()> fn)
+	{
+		if (fn == nullptr)
+		{
+			return;
+		}
+
+		_revivers[id].push_back(std::move(fn));
+	}
+
+	void HookStore::RunRevivers(Node* node)
+	{
+		mc_profileFunction();
+
+		for (NodeId id : _collectIds(node))
+		{
+			auto it = _revivers.find(id);
+			if (it == _revivers.end())
+			{
+				continue;
+			}
+
+			for (auto& reviver : it->second)
+			{
+				try
+				{
+					reviver();
+				}
+				catch (const std::exception& e)
+				{
+					mc_error(
+						ErrorCode::UserSide,
+						"reviver threw: {}",
+						e.what()
+					);
+				}
+				catch (...)
+				{
+					mc_error(
+						ErrorCode::UserSide,
+						"reviver threw a non-std exception"
+					);
+				}
+			}
+		}
+	}
+
+	void HookStore::RemoveComponent(Node* node)
+	{
+		mc_profileFunction();
+
+		if (node == nullptr)
+		{
+			return;
+		}
+
+		std::unordered_set<NodeId> ids = _collectIds(node);
 		if (ids.empty())
 		{
 			return;
@@ -311,6 +381,11 @@ namespace mocca::detail
 				_slots.erase(HookKey{.Id = Id, .Hook = Hook});
 			}
 			_hooksById.erase(bucketIt);
+		}
+
+		for (const NodeId Id : ids)
+		{
+			_revivers.erase(Id);
 		}
 	}
 

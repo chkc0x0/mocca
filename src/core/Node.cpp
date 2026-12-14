@@ -406,7 +406,12 @@ namespace mocca::detail
 		child->Ghosts->Index = parent != nullptr ? parent->Children.size() : 0;
 		child->SetState(ElementState::Zombie);
 
-		if (const double exitMs = surface->ZombieExitTimeoutMs(); exitMs > 0.0)
+		if (ctx != nullptr)
+		{
+			ctx->_store->CancelAsync(child.get());
+		}
+
+		if (double exitMs = surface->ZombieExitTimeoutMs(); exitMs > 0.0)
 		{
 			child->Ghosts->Deadline = useCtx()->TimeMs() + exitMs;
 
@@ -542,6 +547,11 @@ namespace mocca::detail
 		YogaDirty = true;
 		StyleDirty = true;
 		DecoDirty = true;
+
+		if (auto* ctx = useCtx(); ctx != nullptr)
+		{
+			ctx->_store->RunRevivers(this);
+		}
 
 		if (Surface != nullptr)
 		{
