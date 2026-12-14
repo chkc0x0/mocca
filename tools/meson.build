@@ -10,7 +10,7 @@ embed = executable(
 
 embedded_font = custom_target(
 	'embedded-font',
-	input: '../assets/fonts/inter-subset.ttf',
+	input: '../assets/fonts/Inter-subset.ttf',
 	output: 'EmbeddedFont.cpp',
 	command: [
 		embed,

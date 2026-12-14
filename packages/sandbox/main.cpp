@@ -91,18 +91,18 @@ auto Sandbox() -> Element
 {
 	using namespace mocca::styles;
 
-	return box(
-		{.Style =
-			 {
-				 BackgroundColor(Color(0x191919)),
-				 Padding(px(16)),
-				 GapVertical(px(16)),
-				 FlexDirection(FlexDirections::Column),
-			 },
-		 .Children = {
-			 buttonShowcase(),
-			 widgets::Switch({}),
-			 widgets::Separator(),
+	return box({
+		.Style =
+			{
+				BackgroundColor(Color(0x191919)),
+				Padding(px(16)),
+				GapVertical(px(16)),
+				FlexDirection(FlexDirections::Column),
+			},
+		.Children = {
+			buttonShowcase(),
+			widgets::Switch({}),
+			widgets::Separator(),
 		},
 	});
 }
@@ -127,30 +127,6 @@ auto main(int argc, const char** argv) -> int
 	app.SetPlatformInterface(mocca::backends::createSDL3PlatformInterface());
 
 	mocca::Logger::SetLogCallback(logCallback);
-
-	mocca::detail::StartupTrace::Mark("fonts.requested");
-
-	app.Fonts()
-		.RegisterFileAsync(
-			MC_SANDBOX_FONT,
-			{
-				.Family = "Inter",
-				.Weight = Range<float>{100, 900},
-			}
-		)
-		.Then(
-			[](auto&&) -> void
-			{ mocca::detail::StartupTrace::Mark("fonts.ready"); }
-		)
-		.Catch(
-			[](const std::exception_ptr& error) -> void
-			{
-				std::cerr << "could not load font: "
-						  << mocca::async::detail::describe(error) << "\n";
-			}
-		);
-
-	app.Fonts().SetAlias("sans-serif", "Inter");
 
 	app.RegisterSurface({
 		.Width = 1024,
