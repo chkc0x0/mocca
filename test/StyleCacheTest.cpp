@@ -9,6 +9,70 @@ namespace mtest
 {
 	using namespace mocca::styles;
 
+	auto cascadeWeight(float parentWeight, const StyleEntry& entry) -> float
+	{
+		ComputedStyle parent;
+		parent.Inherited.FontWeight = FontWeightType{parentWeight};
+
+		auto style = ComputedStyle::Cascade(StyleSet(StyleList{entry}), parent);
+		return style.Inherited.FontWeight.Value;
+	}
+
+	TEST(FontWeightStyle, AbsoluteWeightClamped)
+	{
+		EXPECT_FLOAT_EQ(cascadeWeight(400.0F, FontWeight(700)), 700.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(400.0F, FontWeight(0)), 1.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(400.0F, FontWeight(1500)), 1000.0F);
+	}
+
+	TEST(FontWeightStyle, BolderFollowsCssLadder)
+	{
+		EXPECT_FLOAT_EQ(cascadeWeight(100.0F, FontWeight(Bolder)), 400.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(300.0F, FontWeight(Bolder)), 400.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(400.0F, FontWeight(Bolder)), 700.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(500.0F, FontWeight(Bolder)), 700.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(600.0F, FontWeight(Bolder)), 900.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(800.0F, FontWeight(Bolder)), 900.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(900.0F, FontWeight(Bolder)), 900.0F);
+	}
+
+	TEST(FontWeightStyle, LighterFollowsCssLadder)
+	{
+		EXPECT_FLOAT_EQ(cascadeWeight(100.0F, FontWeight(Lighter)), 100.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(400.0F, FontWeight(Lighter)), 100.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(500.0F, FontWeight(Lighter)), 100.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(600.0F, FontWeight(Lighter)), 400.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(700.0F, FontWeight(Lighter)), 400.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(800.0F, FontWeight(Lighter)), 700.0F);
+		EXPECT_FLOAT_EQ(cascadeWeight(900.0F, FontWeight(Lighter)), 700.0F);
+	}
+
+	TEST(FontWeightStyle, RelativeKeywordCascadesAsNumber)
+	{
+		ComputedStyle root;
+		root.Inherited.FontWeight = FontWeightType{600.0F};
+
+		auto child = ComputedStyle::Cascade(
+			StyleSet(StyleList{FontWeight(Bolder)}),
+			root
+		);
+		ASSERT_FALSE(child.Inherited.FontWeight.Relative);
+		EXPECT_FLOAT_EQ(child.Inherited.FontWeight.Value, 900.0F);
+
+		auto grandchild = ComputedStyle::Cascade(StyleSet(StyleList{}), child);
+		EXPECT_FLOAT_EQ(grandchild.Inherited.FontWeight.Value, 900.0F);
+	}
+
+	TEST(FontWeightStyle, InheritsParentWeightByDefault)
+	{
+		ComputedStyle root;
+		root.Inherited.FontWeight = FontWeightType{250.0F};
+
+		auto child = ComputedStyle::Cascade(StyleSet(StyleList{}), root);
+
+		EXPECT_FLOAT_EQ(child.Inherited.FontWeight.Value, 250.0F);
+	}
+
 	TEST(GroupBitsOfTest, MapsPropertiesToGroups)
 	{
 		EXPECT_EQ(
@@ -36,10 +100,7 @@ namespace mtest
 		EXPECT_EQ(style.Transform.Translate, (Vector2Length{}));
 		EXPECT_EQ(style.Transform.Scale, (mocca::Vector2{1.0F, 1.0F}));
 		EXPECT_FLOAT_EQ(style.Transform.Rotate, 0.0F);
-		EXPECT_EQ(
-			style.Transform.TransformOrder,
-			TransformOrderType::TRS
-		);
+		EXPECT_EQ(style.Transform.TransformOrder, TransformOrderType::TRS);
 		EXPECT_EQ(
 			style.Transform.TransformOrigin,
 			((Vector2Length){
@@ -141,12 +202,10 @@ namespace mtest
 
 	TEST(DependentGroupsTest, TracksExplicitInherit)
 	{
-		StyleList list{
-			mocca::styles::detail::encodeStyleEntry(
-				StyleProperty::BorderColor,
-				StyleKeyword::Inherit
-			)
-		};
+		StyleList list{mocca::styles::detail::encodeStyleEntry(
+			StyleProperty::BorderColor,
+			StyleKeyword::Inherit
+		)};
 
 		StyleSet s;
 		s.Assign(list);
@@ -183,12 +242,11 @@ namespace mtest
 				}
 				return mocca::box(
 					mocca::BoxDescriptor{
-						.Style =
-							{
-								Width(px(50)),
-								Height(px(50)),
-								BackgroundColor(color),
-							},
+						.Style = {
+							Width(px(50)),
+							Height(px(50)),
+							BackgroundColor(color),
+						},
 					}
 				);
 			}
@@ -228,12 +286,11 @@ namespace mtest
 				}
 				return mocca::box(
 					mocca::BoxDescriptor{
-						.Style =
-							{
-								Width(px(w)),
-								Height(px(50)),
-								BackgroundColor(mocca::colors::Red),
-							},
+						.Style = {
+							Width(px(w)),
+							Height(px(50)),
+							BackgroundColor(mocca::colors::Red),
+						},
 					}
 				);
 			}
@@ -277,22 +334,20 @@ namespace mtest
 								Height(px(200)),
 								BorderColor(color),
 							},
-						.Children =
-							{
-								mocca::box(
-									mocca::BoxDescriptor{
-										.Style =
-											{
-												Width(px(20)),
-												Height(px(20)),
-												mocca::styles::detail::encodeStyleEntry(
-													StyleProperty::BorderColor,
-													StyleKeyword::Inherit
-												),
-											},
-									}
-								),
-							},
+						.Children = {
+							mocca::box(
+								mocca::BoxDescriptor{
+									.Style = {
+										Width(px(20)),
+										Height(px(20)),
+										mocca::styles::detail::encodeStyleEntry(
+											StyleProperty::BorderColor,
+											StyleKeyword::Inherit
+										),
+									},
+								}
+							),
+						},
 					}
 				);
 			}

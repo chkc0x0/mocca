@@ -21,7 +21,7 @@ namespace mocca::mtext::detail
 	auto resolveFontRequest(const styles::ComputedStyle& style) -> FontRequest
 	{
 		FontRequest request;
-		request.Weight = style.Get<styles::StyleProperty::FontWeight>();
+		request.Weight = style.Get<styles::StyleProperty::FontWeight>().Value;
 		request.Stretch = style.Get<styles::StyleProperty::FontStretch>();
 
 		const styles::FontStyleType& fontStyle =

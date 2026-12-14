@@ -10,6 +10,7 @@ namespace mocca::mtext
 		struct Rank
 		{
 			uint8_t Tier;
+			uint8_t Covers;
 			float Dist;
 			auto operator<=>(const Rank&) const = default;
 		};
@@ -28,13 +29,18 @@ namespace mocca::mtext
 		{
 			if (r.Contains(d))
 			{
-				return {.Tier = 0, .Dist = 0};
+				bool exact = r.Lo == r.Hi;
+				return {
+					.Tier = 0,
+					.Covers = static_cast<uint8_t>(exact ? 0 : 1),
+				};
 			}
 			float v = Nearest(r, d);
 			bool narrower = v < d;
 			bool narrowerFirst = d <= 100.0F;
 			return {
 				.Tier = static_cast<uint8_t>(narrower == narrowerFirst ? 1 : 2),
+				.Covers = 1,
 				.Dist = std::abs(v - d),
 			};
 		}
@@ -43,7 +49,11 @@ namespace mocca::mtext
 		{
 			if (r.Contains(d))
 			{
-				return {.Tier = 0, .Dist = 0};
+				bool exact = r.Lo == r.Hi;
+				return {
+					.Tier = 0,
+					.Covers = static_cast<uint8_t>(exact ? 0 : 1),
+				};
 			}
 			float v = Nearest(r, d);
 			float dist = std::abs(v - d);
@@ -52,23 +62,25 @@ namespace mocca::mtext
 			{
 				if (v > d && v <= 500.0F)
 				{
-					return {.Tier = 1, .Dist = dist};
+					return {.Tier = 1, .Covers = 1, .Dist = dist};
 				}
 				if (v < d)
 				{
-					return {.Tier = 2, .Dist = dist};
+					return {.Tier = 2, .Covers = 1, .Dist = dist};
 				}
-				return {.Tier = 3, .Dist = dist};
+				return {.Tier = 3, .Covers = 1, .Dist = dist};
 			}
 			if (d < 400.0F)
 			{
 				return {
 					.Tier = static_cast<uint8_t>(v < d ? 1 : 2),
+					.Covers = 1,
 					.Dist = dist,
 				};
 			}
 			return {
 				.Tier = static_cast<uint8_t>(v > d ? 1 : 2),
+				.Covers = 1,
 				.Dist = dist,
 			};
 		}
@@ -82,10 +94,17 @@ namespace mocca::mtext
 			};
 
 			uint8_t tier = Order[int(q.Style)][int(p.Style)];
-			float dist = (p.Style == styles::FontStyleEnum::Oblique)
-							 ? std::abs(Nearest(p.Slant, q.Slant) - q.Slant)
-							 : 0.0F;
-			return {.Tier = tier, .Dist = dist};
+			if (tier != 0 || p.Style != styles::FontStyleEnum::Oblique)
+			{
+				return {.Tier = tier};
+			}
+
+			bool exact = p.Slant.Lo == p.Slant.Hi;
+			return {
+				.Tier = 0,
+				.Covers = static_cast<uint8_t>(exact ? 0 : 1),
+				.Dist = std::abs(Nearest(p.Slant, q.Slant) - q.Slant),
+			};
 		}
 	}
 

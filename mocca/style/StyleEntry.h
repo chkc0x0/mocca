@@ -24,6 +24,7 @@ namespace mocca::styles
 		Color,
 		Handle,
 		FontStyle,
+		FontWeight,
 		Vector2,
 	};
 
@@ -59,6 +60,7 @@ namespace mocca::styles
 			struct Vector2 Vector2;
 			uint32_t Handle = 0;
 			FontStyleType FontStyle;
+			FontWeightType FontWeight;
 		} Payload;
 
 		[[nodiscard]] auto IsValue() const -> bool
@@ -128,6 +130,14 @@ namespace mocca::styles
 		static auto Read(const StyleEntry& s) -> FontStyleType
 		{
 			return s.Payload.FontStyle;
+		}
+	};
+
+	template <> struct StyleEntryReader<FontWeightType>
+	{
+		static auto Read(const StyleEntry& s) -> FontWeightType
+		{
+			return s.Payload.FontWeight;
 		}
 	};
 
@@ -228,6 +238,8 @@ namespace mocca::styles
 			return x.Handle == y.Handle;
 		case StyleValueType::FontStyle:
 			return x.FontStyle == y.FontStyle;
+		case StyleValueType::FontWeight:
+			return x.FontWeight == y.FontWeight;
 		case StyleValueType::AuxKeyword:
 			return a.Aux == b.Aux;
 		}

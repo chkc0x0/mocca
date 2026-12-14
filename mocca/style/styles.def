@@ -78,7 +78,7 @@
     mc_styleProperty(FontSize, Length, true, (Length{16})) \
     mc_styleProperty(TextColor, Color, true, mocca::colors::Text) \
     mc_styleProperty(FontFamily, uint32_t, true, 0U) \
-    mc_styleProperty(FontWeight, float, true, 400.0F) \
+    mc_styleProperty(FontWeight, FontWeightType, true, (FontWeightType{400.0F})) \
     mc_styleProperty(FontStretch, float, true, 100.0F) \
     mc_styleProperty(FontStyle, FontStyleType, true, (FontStyleType{FontStyleEnum::Normal})) \
     mc_styleProperty(FontVariationSettings, uint32_t, true, 0U) \

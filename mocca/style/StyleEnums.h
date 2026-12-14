@@ -111,6 +111,69 @@ namespace mocca::styles
 		auto operator==(const FontStyleType& b) const -> bool = default;
 	};
 
+	enum class FontWeightKeyword : char
+	{
+		Bolder,
+		Lighter,
+	};
+
+	inline constexpr FontWeightKeyword Bolder = FontWeightKeyword::Bolder;
+	inline constexpr FontWeightKeyword Lighter = FontWeightKeyword::Lighter;
+
+	struct FontWeightType
+	{
+		float Value = 400.0F;
+		FontWeightKeyword Keyword = FontWeightKeyword::Bolder;
+		bool Relative = false;
+
+		FontWeightType() = default;
+		FontWeightType(float value) : Value(value)
+		{
+		}
+		FontWeightType(FontWeightKeyword keyword)
+			: Keyword(keyword), Relative(true)
+		{
+		}
+
+		auto operator==(const FontWeightType& b) const -> bool = default;
+	};
+
+	constexpr auto
+	relativeFontWeight(float inherited, FontWeightKeyword keyword) -> float
+	{
+		if (keyword == FontWeightKeyword::Bolder)
+		{
+			if (inherited < 350.0F)
+			{
+				return 400.0F;
+			}
+			if (inherited < 550.0F)
+			{
+				return 700.0F;
+			}
+			if (inherited < 900.0F)
+			{
+				return 900.0F;
+			}
+			return inherited;
+		}
+
+		if (inherited < 550.0F)
+		{
+			return 100.0F;
+		}
+		if (inherited < 750.0F)
+		{
+			return 400.0F;
+		}
+		return 700.0F;
+	}
+
+	constexpr auto clampFontWeight(float weight) -> float
+	{
+		return weight < 1.0F ? 1.0F : (weight > 1000.0F ? 1000.0F : weight);
+	}
+
 	enum class TransformOrderType : char
 	{
 		TRS,
@@ -166,13 +229,15 @@ namespace mocca::styles
 		Horizontal,
 		Vertical,
 	};
-	
-	constexpr auto mainExtent(Orientation orientation, const Vector2& size) -> float
+
+	constexpr auto mainExtent(Orientation orientation, const Vector2& size)
+		-> float
 	{
 		return orientation == Orientation::Horizontal ? size.X : size.Y;
 	}
 
-	constexpr auto crossExtent(Orientation orientation, const Vector2& size) -> float
+	constexpr auto crossExtent(Orientation orientation, const Vector2& size)
+		-> float
 	{
 		return orientation == Orientation::Horizontal ? size.X : size.Y;
 	}

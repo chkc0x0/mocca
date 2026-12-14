@@ -7,7 +7,6 @@
 #include "style/StyleProperty.h"
 #include "text/FontRegistry.h"
 #include "text/TextShaper.h"
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -43,7 +42,7 @@ namespace mocca::mtext::detail
 
 		mix(std::hash<uint32_t>{}(style.Get<P::FontFamily>()));
 		mix(bits(style.Get<P::FontSize>().Value));
-		mix(bits(style.Get<P::FontWeight>()));
+		mix(bits(style.Get<P::FontWeight>().Value));
 		mix(bits(style.Get<P::FontStretch>()));
 
 		const auto& fontStyle = style.Get<P::FontStyle>();

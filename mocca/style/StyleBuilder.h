@@ -321,6 +321,16 @@ namespace mocca::styles
 			};
 		}
 
+		constexpr auto encodeStyleEntry(StyleProperty prop, FontWeightType w)
+			-> StyleEntry
+		{
+			return {
+				.Prop = prop,
+				.Type = StyleValueType::FontWeight,
+				.Payload = {.FontWeight = w},
+			};
+		}
+
 		constexpr auto encodeStyleEntry(StyleProperty prop, LineHeightType k)
 			-> StyleEntry
 		{
@@ -531,7 +541,6 @@ namespace mocca::styles
 		return detail::makeFontFeatures(FontFeaturesType{merged});
 	}
 
-	// TODO: make it per property properly later
 	inline auto Transition(
 		StyleProperty prop,
 		float duration,

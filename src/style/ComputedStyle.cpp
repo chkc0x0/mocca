@@ -56,6 +56,14 @@ namespace mocca::styles
 					*spacing = Length{LengthToPx(*l, ownSize)};
 				}
 			}
+
+			FontWeightType& weight = out.Inherited.FontWeight;
+			float inherited = parent.Inherited.FontWeight.Value;
+			if (weight.Relative)
+			{
+				weight = relativeFontWeight(inherited, weight.Keyword);
+			}
+			weight.Value = clampFontWeight(weight.Value);
 		}
 
 		template <class T> auto StyleEquals(const T& a, const T& b) -> bool
@@ -99,16 +107,16 @@ namespace mocca::styles
 #define mc_groupEqual(fn, groupType, listMacro)                                \
 	auto ComputedStyle::groupType::operator==(                                 \
 		const ComputedStyle::groupType& b                                      \
-	) const -> bool                                                                  \
+	) const -> bool                                                            \
 	{                                                                          \
 		return true listMacro;                                                 \
 	}
 
-	mc_groupEqual(layoutSizingEqual, LayoutSizingProps, mc_layoutSizingProps) mc_groupEqual(layoutSpacingEqual, LayoutSpacingProps, mc_layoutSpacingProps) mc_groupEqual(
-		layoutFlexEqual,
-		LayoutFlexProps,
-		mc_layoutFlexProps
-	) mc_groupEqual(layoutPositionEqual, LayoutPositionProps, mc_layoutPosProps) mc_groupEqual(renderEqual, RenderProps, mc_renderPropertiesReset) mc_groupEqual(inheritedEqual, InheritedProps, mc_inheritProperties) mc_groupEqual(transformEqual, TransformProps, mc_transformProperties)
+	mc_groupEqual(layoutSizingEqual, LayoutSizingProps, mc_layoutSizingProps) mc_groupEqual(layoutSpacingEqual, LayoutSpacingProps, mc_layoutSpacingProps) mc_groupEqual(layoutFlexEqual, LayoutFlexProps, mc_layoutFlexProps) mc_groupEqual(
+		layoutPositionEqual,
+		LayoutPositionProps,
+		mc_layoutPosProps
+	) mc_groupEqual(renderEqual, RenderProps, mc_renderPropertiesReset) mc_groupEqual(inheritedEqual, InheritedProps, mc_inheritProperties) mc_groupEqual(transformEqual, TransformProps, mc_transformProperties)
 
 #undef mc_groupEqual
 #undef mc_styleProperty

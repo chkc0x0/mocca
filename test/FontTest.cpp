@@ -216,6 +216,33 @@ namespace mtest
 		EXPECT_FLOAT_EQ(r.Slant, 0.0F);
 	}
 
+	TEST(FontMatcher, StaticInstanceBeatsVariableRange)
+	{
+		FontDescriptor variable = Face(400.0F);
+		variable.Weight = Range<float>(100.0F, 900.0F);
+		FontDescriptor bold = Face(700.0F);
+
+		auto exact = Best({variable, bold}, FontRequest{.Weight = 700.0F});
+		ASSERT_TRUE(exact);
+		EXPECT_EQ(exact.Index, 1U);
+
+		auto inBetween = Best({variable, bold}, FontRequest{.Weight = 650.0F});
+		ASSERT_TRUE(inBetween);
+		EXPECT_EQ(inBetween.Index, 0U);
+	}
+
+	TEST(FontMatcher, StaticStretchBeatsVariableRange)
+	{
+		FontDescriptor variable = Face(400.0F);
+		variable.Stretch = Range<float>(75.0F, 125.0F);
+		FontDescriptor normal = Face(400.0F);
+
+		auto r = Best({variable, normal}, FontRequest{});
+
+		ASSERT_TRUE(r);
+		EXPECT_EQ(r.Index, 1U);
+	}
+
 	TEST(FontVariations, HashSeparatesInstances)
 	{
 		constexpr uint32_t Wght = 0x77676874U;

@@ -78,6 +78,14 @@ namespace mocca::styles
 		return h;
 	}
 
+	auto hashOne(const FontWeightType& value) -> std::size_t
+	{
+		std::size_t h = hashOne(value.Relative);
+		mocca::detail::hashCombine(h, hashFloat(value.Value));
+		mocca::detail::hashCombine(h, hashOne(value.Keyword));
+		return h;
+	}
+
 	template <typename... Ts>
 	auto hashOne(const std::variant<Ts...>& value) -> std::size_t
 	{

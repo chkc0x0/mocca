@@ -333,6 +333,91 @@ namespace mtest
 		EXPECT_FLOAT_EQ(*axis, 700.0F);
 	}
 
+	TEST_F(TextLayoutTest, BolderReachesTextPipeline)
+	{
+		auto bolder = ComputedStyle::Cascade(
+			StyleSet(StyleList{FontWeight(Bolder)}),
+			ComputedStyle{}
+		);
+		auto explicitBold = ComputedStyle::Cascade(
+			StyleSet(StyleList{FontWeight(700)}),
+			ComputedStyle{}
+		);
+
+		ASSERT_FLOAT_EQ(bolder.Inherited.FontWeight.Value, 700.0F);
+
+		auto fromKeyword = TextLayoutBuilder::ResolveTextLayout(
+			bolder,
+			"Heavy",
+			1000.0F,
+			false
+		);
+		auto fromNumber = TextLayoutBuilder::ResolveTextLayout(
+			explicitBold,
+			"Heavy",
+			1000.0F,
+			false
+		);
+
+		ASSERT_NE(fromKeyword, nullptr);
+		ASSERT_NE(fromNumber, nullptr);
+		ASSERT_FALSE(fromKeyword->Runs.empty());
+		EXPECT_FLOAT_EQ(
+			fromKeyword->Lines[0].Width,
+			fromNumber->Lines[0].Width
+		);
+
+		auto axis = weightAxis(fromKeyword->Runs[0].Variations);
+		ASSERT_TRUE(axis.has_value());
+		EXPECT_FLOAT_EQ(*axis, 700.0F);
+	}
+
+	TEST_F(TextLayoutTest, FamilyWeightsPickRequestedFace)
+	{
+		auto& fonts = App().Fonts();
+		fonts.RegisterFile(
+			mc_testFont,
+			FontDescriptorOverrides{
+				.Family = "Weights",
+				.Weight = mocca::Range<float>(300.0F),
+			}
+		);
+		fonts.RegisterFile(
+			mc_testFont,
+			FontDescriptorOverrides{
+				.Family = "Weights",
+				.Weight = mocca::Range<float>(700.0F),
+			}
+		);
+
+		auto light =
+			fonts.Match("Weights", mocca::mtext::FontRequest{.Weight = 300.0F});
+		auto bold =
+			fonts.Match("Weights", mocca::mtext::FontRequest{.Weight = 700.0F});
+		auto middle =
+			fonts.Match("Weights", mocca::mtext::FontRequest{.Weight = 550.0F});
+
+		ASSERT_TRUE(light);
+		ASSERT_TRUE(bold);
+		EXPECT_NE(light.Id, bold.Id);
+		EXPECT_FLOAT_EQ(middle.Weight, 700.0F);
+
+		auto style = ComputedStyle::Cascade(
+			StyleSet(StyleList{FontFamily("Weights"), FontWeight(700)}),
+			ComputedStyle{}
+		);
+		auto layout = TextLayoutBuilder::ResolveTextLayout(
+			style,
+			"Heavy",
+			1000.0F,
+			false
+		);
+
+		ASSERT_NE(layout, nullptr);
+		ASSERT_FALSE(layout->Runs.empty());
+		EXPECT_EQ(layout->Runs[0].Face, bold.Id);
+	}
+
 	TEST_F(TextLayoutTest, WeightPartOfShapeKey)
 	{
 		auto regular = testStyle();
