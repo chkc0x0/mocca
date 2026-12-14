@@ -193,7 +193,7 @@ namespace mocca::detail
 		return _animations.size();
 	}
 
-	auto HookStore::_collectIds(Node* node) -> std::unordered_set<NodeId>
+	auto HookStore::CollectIds(Node* node) -> std::unordered_set<NodeId>
 	{
 		std::unordered_set<NodeId> ids;
 		if (node == nullptr)
@@ -239,7 +239,7 @@ namespace mocca::detail
 	{
 		mc_profileFunction();
 
-		for (NodeId id : _collectIds(node))
+		for (NodeId id : CollectIds(node))
 		{
 			RunUnmount(id);
 		}
@@ -259,7 +259,7 @@ namespace mocca::detail
 	{
 		mc_profileFunction();
 
-		for (NodeId id : _collectIds(node))
+		for (NodeId id : CollectIds(node))
 		{
 			auto it = _revivers.find(id);
 			if (it == _revivers.end())
@@ -301,7 +301,7 @@ namespace mocca::detail
 			return;
 		}
 
-		std::unordered_set<NodeId> ids = _collectIds(node);
+		std::unordered_set<NodeId> ids = CollectIds(node);
 		if (ids.empty())
 		{
 			return;

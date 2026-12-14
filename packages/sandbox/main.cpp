@@ -6,9 +6,9 @@
 #include <iostream>
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
-#include "utils/Color.h"
 #include "utils/StartupTrace.h"
 #include "widgets/Button.h"
+#include "widgets/Separator.h"
 #include "widgets/Switch.h"
 
 using namespace mocca;
@@ -91,17 +91,18 @@ auto Sandbox() -> Element
 {
 	using namespace mocca::styles;
 
-	return box({
-		.Style =
-			{
-				BackgroundColor(Color(0x191919)),
-				Padding(px(16)),
-				GapVertical(px(16)),
-				FlexDirection(FlexDirections::Column),
-			},
-		.Children = {
-			buttonShowcase(),
-			widgets::Switch({}),
+	return box(
+		{.Style =
+			 {
+				 BackgroundColor(Color(0x191919)),
+				 Padding(px(16)),
+				 GapVertical(px(16)),
+				 FlexDirection(FlexDirections::Column),
+			 },
+		 .Children = {
+			 buttonShowcase(),
+			 widgets::Switch({}),
+			 widgets::Separator(),
 		},
 	});
 }
