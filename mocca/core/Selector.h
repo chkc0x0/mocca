@@ -79,6 +79,11 @@ namespace mocca
 			static const std::vector<std::string> None;
 			return _steps.empty() ? None : _steps.back().Match.States;
 		}
+
+		[[nodiscard]] auto StateBits() const -> std::uint32_t
+		{
+			return _steps.empty() ? 0 : _steps.back().Match.StateBits;
+		}
 		[[nodiscard]] auto Part() const -> std::string_view
 		{
 			return _steps.empty() ? std::string_view{}

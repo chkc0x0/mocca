@@ -34,6 +34,7 @@ namespace mtest
 					},
 				.Ref = ref,
 				.Id = index == 0 ? "row" : "",
+				.Class = "card",
 			}
 		);
 	}
@@ -242,6 +243,208 @@ namespace mtest
 		EXPECT_GT(host->LayoutPos.Y, hostY);
 		EXPECT_FLOAT_EQ(row->LayoutPos.X, host->LayoutPos.X + offsetX);
 		EXPECT_FLOAT_EQ(row->LayoutPos.Y, host->LayoutPos.Y + offsetY);
+	}
+
+	using namespace mocca::styles;
+
+	auto addSheet(
+		mocca::Surface* surface,
+		std::string_view selector,
+		mocca::styles::StyleList declarations
+	) -> bool
+	{
+		mocca::styles::StyleSheet sheet;
+		if (!sheet.Add(selector, std::move(declarations)))
+		{
+			return false;
+		}
+
+		surface->StyleSheets().Add(std::move(sheet));
+		return true;
+	}
+
+	TEST_F(ZombieTest, ZombieRuleOptsIn)
+	{
+		auto harness = std::make_shared<ListHarness>();
+		auto* surface = listSurface(*this, harness, 3);
+
+		ASSERT_TRUE(addSheet(surface, ".card:zombie", {Opacity(0.0F)}));
+		Tick();
+
+		EXPECT_TRUE(surface->HasZombieRules());
+
+		auto* row = findNode(harness->Row);
+		ASSERT_NE(row, nullptr);
+		EXPECT_FALSE(row->SubtreeWantsZombie);
+
+		row->AddZombieHold();
+		harness->SetCount(0);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 1);
+		EXPECT_TRUE(row->HasState("zombie"));
+	}
+
+	TEST_F(ZombieTest, ZombieRuleWithoutExitPropertyDoesNotOptIn)
+	{
+		auto harness = std::make_shared<ListHarness>();
+		auto* surface = listSurface(*this, harness, 3);
+
+		ASSERT_TRUE(addSheet(
+			surface,
+			".card:zombie",
+			{PointerEvents(PointerEventsType::None)}
+		));
+		Tick();
+
+		EXPECT_FALSE(surface->HasZombieRules());
+
+		auto* row = findNode(harness->Row);
+		ASSERT_NE(row, nullptr);
+		auto rowId = row->Id;
+		row->AddZombieHold();
+		harness->SetCount(0);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 0);
+		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+	}
+
+	TEST_F(ZombieTest, ZombieRuleOnAncestorDoesNotOptIn)
+	{
+		auto harness = std::make_shared<ListHarness>();
+		auto* surface = listSurface(*this, harness, 3);
+
+		ASSERT_TRUE(addSheet(surface, ".card:zombie .inner", {Opacity(0.0F)}));
+		Tick();
+
+		EXPECT_FALSE(surface->HasZombieRules());
+	}
+
+	struct CardHarness
+	{
+		std::function<void()> Remove;
+		mocca::NodeRef* Card = nullptr;
+		int Blurs = 0;
+	};
+
+	auto cardSurface(SurfaceTest& t, const std::shared_ptr<CardHarness>& h)
+		-> mocca::Surface*
+	{
+		return t.AddSurface(
+			{.Width = 100, .Height = 100, .Title = "focus"},
+			[h]() -> mocca::Element
+			{
+				auto [present, setPresent] = mocca::useState(true);
+				h->Remove = [setPresent]() -> void { setPresent(false); };
+				h->Card = mocca::useNode();
+
+				std::vector<mocca::Element> kids;
+				if (present)
+				{
+					kids.push_back(
+						mocca::box({
+							.A11y = mocca::a11y(
+								{.Role = mocca::aria::Role::Button}
+							),
+							.Style =
+								{
+									mocca::styles::Width(
+										mocca::styles::px(20.0F)
+									),
+									mocca::styles::Height(
+										mocca::styles::px(20.0F)
+									),
+								},
+							.Events =
+								{
+									mocca::on(
+										mocca::events::Blur,
+										[h](mocca::FocusEvent&) -> void
+										{ h->Blurs++; }
+									),
+								},
+							.Ref = h->Card,
+							.Focus = mocca::FocusMode::Tab,
+							.Class = "card",
+						})
+					);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(100.0F)),
+							mocca::styles::Height(mocca::styles::px(100.0F)),
+						},
+					.Children = std::move(kids),
+				});
+			}
+		);
+	}
+
+	TEST_F(ZombieTest, FocusReleasedAtDetach)
+	{
+		auto harness = std::make_shared<CardHarness>();
+		auto* surface = cardSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Card, nullptr);
+		ASSERT_TRUE(harness->Card->Valid());
+		auto cardId = harness->Card->Id();
+
+		harness->Card->Focus();
+		Tick();
+		ASSERT_EQ(surface->GetFocusedNode(), cardId);
+
+		auto* card = mocca::useCtx()->FindNodeById(cardId);
+		ASSERT_NE(card, nullptr);
+		card->RequestZombie();
+		card->AddZombieHold();
+
+		harness->Remove();
+		Tick();
+
+		EXPECT_EQ(surface->GetFocusedNode(), 0);
+		EXPECT_EQ(harness->Blurs, 1);
+
+		Tick(3);
+		EXPECT_EQ(surface->GetFocusedNode(), 0);
+		EXPECT_EQ(harness->Blurs, 1);
+	}
+
+	TEST_F(ZombieTest, GhostNotInA11ySnapshot)
+	{
+		auto harness = std::make_shared<CardHarness>();
+		auto* surface = cardSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Card, nullptr);
+		auto cardId = harness->Card->Id();
+		auto before = snapshotOf(*surface);
+		ASSERT_TRUE(
+			std::ranges::any_of(
+				before->Nodes,
+				[cardId](const auto& n) -> bool { return n.Id == cardId; }
+			)
+		);
+
+		auto* card = mocca::useCtx()->FindNodeById(cardId);
+		ASSERT_NE(card, nullptr);
+		card->RequestZombie();
+		card->AddZombieHold();
+		harness->Remove();
+		Tick();
+
+		ASSERT_EQ(surface->ZombieCount(), 1);
+
+		auto after = snapshotOf(*surface);
+		EXPECT_FALSE(
+			std::ranges::any_of(
+				after->Nodes,
+				[cardId](const auto& n) -> bool { return n.Id == cardId; }
+			)
+		);
 	}
 
 	TEST_F(ZombieTest, ZombieSurvivesSurfaceTeardownCleanly)

@@ -674,6 +674,7 @@ namespace mocca
 		{
 			_sheetsFullDirty = false;
 			_styleDirtyNodes.clear();
+			_refreshZombieRules();
 			return;
 		}
 
@@ -763,6 +764,7 @@ namespace mocca
 		_sheetsFullDirty = false;
 		_appSheetsVersion = appSheets != nullptr ? appSheets->Version() : 0;
 		_sheetsVersion = _desc.Sheets.Version();
+		_refreshZombieRules();
 	}
 
 	void Surface::_advanceAnimations(double dt)
@@ -2666,6 +2668,7 @@ namespace mocca
 		}
 
 		_zombies.push_back(std::move(root));
+		MarkA11yDirty();
 	}
 
 	void Surface::RegisterGhostHost(detail::Node* parent)
@@ -2681,6 +2684,129 @@ namespace mocca
 		}
 
 		_ghostHosts.push_back(parent->Id);
+	}
+
+	auto isExitDeclaration(styles::StyleProperty prop) -> bool
+	{
+		switch (prop)
+		{
+#define mc_animatable(name)                                                    \
+	case styles::StyleProperty::name:                                          \
+		return true;
+		mc_animatableProperties
+#undef mc_animatable
+			case styles::StyleProperty::Transition:
+			return true;
+			default : return false;
+		}
+	}
+
+	void Surface::_refreshZombieRules()
+	{
+		const Application* app = Application::main;
+		std::uint64_t appVersion = app != nullptr ? app->StyleSheets().Version()
+												  : 0;
+		std::uint64_t version = _desc.Sheets.Version();
+
+		if (version == _zombieRulesVersion &&
+			appVersion == _zombieRulesAppVersion)
+		{
+			return;
+		}
+
+		_zombieRulesVersion = version;
+		_zombieRulesAppVersion = appVersion;
+		_zombieRules.clear();
+
+		auto collect = [this](const styles::StyleSheetList& list) -> void
+		{
+			for (const auto& entry : list.Entries())
+			{
+				for (const auto& rule : entry.Sheet.Rules())
+				{
+					if (rule.Selector.Empty() || !rule.Selector.Part().empty())
+					{
+						continue;
+					}
+
+					constexpr auto ZombieBit = detail::stateMask(
+						ElementState::Zombie
+					);
+					if ((rule.Selector.StateBits() & ZombieBit) != ZombieBit)
+					{
+						continue;
+					}
+
+					bool exits = std::ranges::any_of(
+						rule.Declarations.Entries(),
+						[](const styles::StyleEntry& e) -> bool
+						{ return isExitDeclaration(e.Prop); }
+					);
+					if (!exits)
+					{
+						continue;
+					}
+
+					_zombieRules.push_back(rule.Selector);
+				}
+			}
+		};
+
+		if (app != nullptr)
+		{
+			collect(app->StyleSheets());
+		}
+		collect(_desc.Sheets);
+	}
+
+	auto Surface::ZombieRuleMatches(const detail::Node& node) const -> bool
+	{
+		return std::ranges::any_of(
+			_zombieRules,
+			[&node](const Selector& selector) -> bool
+			{ return selector.Matches(node); }
+		);
+	}
+
+	void Surface::ReleaseSubtreeInteraction(const detail::Node& subtree)
+	{
+		auto findIn = [&subtree](detail::NodeId id) -> detail::Node*
+		{
+			if (id == 0)
+			{
+				return nullptr;
+			}
+
+			return detail::Node::FindNodeById(
+				const_cast<detail::Node*>(&subtree),
+				id
+			);
+		};
+
+		if (auto* focused = findIn(_focusedNode); focused != nullptr)
+		{
+			auto events = focused->Events;
+			_focusedNode = 0;
+			_spaceActivateNode = 0;
+			FireFocusEvent(events, EventType::Blur, FocusReason::Programmatic);
+			MarkA11yDirty();
+		}
+
+		if (findIn(_capturedNode) != nullptr)
+		{
+			_capturedNode = 0;
+		}
+
+		if (findIn(_hoveredNode) != nullptr)
+		{
+			_hoveredNode = 0;
+			_updateCursor(nullptr);
+		}
+
+		if (findIn(_spaceActivateNode) != nullptr)
+		{
+			_spaceActivateNode = 0;
+		}
 	}
 
 	auto Surface::ZombieCount() const -> std::size_t

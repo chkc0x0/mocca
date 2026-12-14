@@ -108,6 +108,15 @@ namespace mocca
 		void RegisterZombieRoot(std::unique_ptr<detail::Node> root);
 		void RegisterGhostHost(detail::Node* parent);
 
+		[[nodiscard]] auto HasZombieRules() const -> bool
+		{
+			return !_zombieRules.empty();
+		}
+		[[nodiscard]] auto ZombieRuleMatches(const detail::Node& node) const
+			-> bool;
+
+		void ReleaseSubtreeInteraction(const detail::Node& subtree);
+
 		[[nodiscard]] auto PaintCount() const -> std::uint64_t
 		{
 			return _paints;
@@ -506,6 +515,7 @@ namespace mocca
 		void _setFocusSurface(Surface* surface);
 		void _sweepChildren();
 		void _sweepZombies();
+		void _refreshZombieRules();
 		void _updateDirtyComponents(
 			const std::vector<detail::NodeId>& components,
 			double dt
@@ -533,6 +543,9 @@ namespace mocca
 		std::unique_ptr<detail::Node> _root = nullptr;
 		std::vector<std::unique_ptr<detail::Node>> _zombies;
 		std::vector<detail::NodeId> _ghostHosts;
+		std::vector<Selector> _zombieRules;
+		std::uint64_t _zombieRulesVersion = ~0ULL;
+		std::uint64_t _zombieRulesAppVersion = ~0ULL;
 		std::uint64_t _paints = 0;
 		SurfaceState _state = SurfaceState::Alive;
 		uint64_t _zOrder = 0;

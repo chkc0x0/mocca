@@ -355,9 +355,22 @@ namespace mocca::detail
 
 		auto* ctx = useCtx();
 		auto* surface = child->Surface;
+		bool live = surface != nullptr &&
+					surface->GetState() == SurfaceState::Alive;
 
-		if (!child->SubtreeWantsZombie || surface == nullptr ||
-			surface->GetState() != SurfaceState::Alive)
+		bool wanted = live && child->SubtreeWantsZombie;
+
+		if (live && !wanted && surface->HasZombieRules())
+		{
+			child->SetState(ElementState::Zombie);
+			wanted = surface->ZombieRuleMatches(*child);
+			if (!wanted)
+			{
+				child->SetState(ElementState::Zombie, false);
+			}
+		}
+
+		if (!wanted)
 		{
 			if (ctx != nullptr)
 			{
@@ -388,6 +401,9 @@ namespace mocca::detail
 					 : child->SubtreeBounds.Height,
 		};
 		child->Ghosts->Index = parent != nullptr ? parent->Children.size() : 0;
+		child->SetState(ElementState::Zombie);
+
+		surface->ReleaseSubtreeInteraction(*child);
 
 		if (parent == nullptr)
 		{
