@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -49,6 +50,28 @@ namespace mocca::detail
 		bool Initialized = false;
 	};
 
+	enum class NodeLife : std::uint8_t
+	{
+		Alive = 0,
+		Zombie = 1,
+		Dead = 2,
+	};
+
+	struct ZombieData
+	{
+		std::optional<Element> Element;
+		std::vector<std::unique_ptr<Node>> Children;
+
+		Vector2 Offset{.X = 0.0F, .Y = 0.0F};
+		Vector2 Size{.X = 0.0F, .Y = 0.0F};
+		std::size_t Index = 0;
+
+		double Deadline = 0.0;
+
+		bool ClosingRendered = false;
+		bool Retired = false;
+	};
+
 	struct Node
 	{
 		Node();
@@ -77,13 +100,17 @@ namespace mocca::detail
 		bool YogaDirty = true;
 		uint64_t TextStamp = 0;
 		bool DecoDirty = true;
+		NodeLife Life = NodeLife::Alive;
+		bool SubtreeWantsZombie = false;
 		FocusMode Focus = FocusMode::None;
 
 		float DecoWidth = -1.0F;
 		float DecoHeight = -1.0F;
 		std::uint32_t States = 0;
-		
+		int Holds = 0;
+
 		std::unique_ptr<styles::BoxVisual> Deco;
+		std::unique_ptr<ZombieData> Ghosts;
 
 		Vector2 ScrollOffset{.X = 0, .Y = 0};
 		Vector2 LayoutPos{.X = 0, .Y = 0};
@@ -112,6 +139,16 @@ namespace mocca::detail
 		[[nodiscard]] auto IsComponent() const -> bool
 		{
 			return std::holds_alternative<ComponentElement>(Kind);
+		}
+
+		[[nodiscard]] auto IsZombie() const -> bool
+		{
+			return Life == NodeLife::Zombie;
+		}
+
+		[[nodiscard]] auto HasGhosts() const -> bool
+		{
+			return Ghosts != nullptr;
 		}
 		[[nodiscard]] auto IsFragment() const -> bool
 		{
@@ -149,6 +186,18 @@ namespace mocca::detail
 		[[nodiscard]] auto QuerySelector(const Selector& selector) -> Node*;
 		auto QuerySelectorAll(const Selector& selector) const
 			-> std::vector<Node*>;
+
+		void RequestZombie();
+		void AddZombieHold(int count = 1);
+		void ReleaseZombie();
+		[[nodiscard]] auto ZombieHolds() const -> int;
+		void SetZombieDeadline(double atMs);
+
+		static void DetachChild(std::unique_ptr<Node> child);
+
+		auto AdvanceZombie(double nowMs) -> bool;
+		void KillZombie();
+		void ResyncZombieGeometry();
 
 		void SyncYogaChildren();
 		static auto BuildNodeTree(const Element& element)

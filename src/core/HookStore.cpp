@@ -220,6 +220,17 @@ namespace mocca::detail
 					stack.push_back(child.get());
 				}
 			}
+
+			if (n->Ghosts != nullptr)
+			{
+				for (auto& ghost : n->Ghosts->Children)
+				{
+					if (ghost)
+					{
+						stack.push_back(ghost.get());
+					}
+				}
+			}
 		}
 		if (ids.empty())
 		{

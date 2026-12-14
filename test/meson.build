@@ -29,6 +29,7 @@ test_exe = executable(
 		'ThreadGuardTest.cpp',
 		'ThreadSafetyTest.cpp',
 		'TimerTest.cpp',
+		'ZombieTest.cpp',
 		'behaviors/CollectionTest.cpp',
 		'behaviors/ControllableStateTest.cpp',
 		'behaviors/FocusBehaviorTest.cpp',

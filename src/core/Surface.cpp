@@ -451,6 +451,19 @@ namespace mocca
 			useCtx()->_store->RemoveComponent(_root.get());
 		}
 
+		if (Application::main != nullptr)
+		{
+			for (auto& ghost : _zombies)
+			{
+				if (ghost != nullptr)
+				{
+					ghost->KillZombie();
+				}
+			}
+		}
+
+		_zombies.clear();
+
 		if (Application::main != nullptr && IsPlatformBacked())
 		{
 			std::erase(Application::main->_platformSurfaces, this);
@@ -666,8 +679,8 @@ namespace mocca
 
 		const Application* app = Application::main;
 		const styles::StyleSheetList* appSheets = app != nullptr
-														 ? &app->StyleSheets()
-														 : nullptr;
+													  ? &app->StyleSheets()
+													  : nullptr;
 
 		auto resolveNode = [&](detail::Node* node) -> void
 		{
@@ -1011,6 +1024,8 @@ namespace mocca
 			ctx->_store->FlushLayoutEffects(this);
 		} while ((_dirty || !_dirtyComponents.empty()) && ++settle < 16);
 
+		_sweepZombies();
+
 		if (_dirty || !_dirtyComponents.empty())
 		{
 			mc_error(
@@ -1039,20 +1054,31 @@ namespace mocca
 
 		_canvas.Clear();
 		_repaint = false;
+		_paints++;
 
 		auto* ctx = useCtx();
 		Surface* previous = ctx->_currentSurface;
 		ctx->_currentSurface = this;
 
-		_root->Paint(
-			_canvas,
+		const Rectangle viewport{
+			.X = 0.0F,
+			.Y = 0.0F,
+			.Width = _desc.Width,
+			.Height = _desc.Height,
+		};
+
+		_root->Paint(_canvas, viewport);
+
+		for (auto& ghost : _zombies)
+		{
+			if (ghost == nullptr)
 			{
-				.X = 0.0F,
-				.Y = 0.0F,
-				.Width = _desc.Width,
-				.Height = _desc.Height,
+				continue;
 			}
-		);
+
+			ghost->ResyncZombieGeometry();
+			ghost->Paint(_canvas, viewport);
+		}
 
 		for (auto* c : _orderedChildren())
 		{
@@ -2629,6 +2655,124 @@ namespace mocca
 			{
 				c->_sweepChildren();
 			}
+		}
+	}
+
+	void Surface::RegisterZombieRoot(std::unique_ptr<detail::Node> root)
+	{
+		if (root == nullptr)
+		{
+			return;
+		}
+
+		_zombies.push_back(std::move(root));
+	}
+
+	void Surface::RegisterGhostHost(detail::Node* parent)
+	{
+		if (parent == nullptr)
+		{
+			return;
+		}
+
+		if (std::ranges::find(_ghostHosts, parent->Id) != _ghostHosts.end())
+		{
+			return;
+		}
+
+		_ghostHosts.push_back(parent->Id);
+	}
+
+	auto Surface::ZombieCount() const -> std::size_t
+	{
+		std::size_t count = _zombies.size();
+
+		auto walk = [&count](auto&& self, const detail::Node& node) -> void
+		{
+			if (node.Ghosts == nullptr)
+			{
+				return;
+			}
+
+			count += node.Ghosts->Children.size();
+			for (const auto& ghost : node.Ghosts->Children)
+			{
+				if (ghost != nullptr)
+				{
+					self(self, *ghost);
+				}
+			}
+		};
+
+		if (_root != nullptr)
+		{
+			walk(walk, *_root);
+		}
+
+		for (const auto& ghost : _zombies)
+		{
+			if (ghost != nullptr)
+			{
+				walk(walk, *ghost);
+			}
+		}
+
+		return count;
+	}
+
+	void Surface::_sweepZombies()
+	{
+		if (_zombies.empty() && _ghostHosts.empty())
+		{
+			return;
+		}
+
+		auto* ctx = useCtx();
+		double nowMs = ctx->TimeMs();
+		bool freed = false;
+
+		for (auto id : _ghostHosts)
+		{
+			if (auto* host = ctx->FindNodeById(id); host != nullptr)
+			{
+				host->AdvanceZombie(nowMs);
+			}
+		}
+
+		std::erase_if(
+			_ghostHosts,
+			[ctx](detail::NodeId id) -> bool
+			{
+				auto* host = ctx->FindNodeById(id);
+				return host == nullptr || host->Ghosts == nullptr ||
+					   host->Ghosts->Children.empty();
+			}
+		);
+
+		std::erase_if(
+			_zombies,
+			[nowMs, &freed](std::unique_ptr<detail::Node>& root) -> bool
+			{
+				if (root == nullptr)
+				{
+					return true;
+				}
+
+				if (!root->AdvanceZombie(nowMs))
+				{
+					return false;
+				}
+
+				root->KillZombie();
+				freed = true;
+				return true;
+			}
+		);
+
+		if (freed)
+		{
+			MarkA11yDirty();
+			RequestRepaint();
 		}
 	}
 

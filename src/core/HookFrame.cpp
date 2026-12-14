@@ -1,5 +1,7 @@
 #include "core/HookFrame.h"
+#include "core/Context.h"
 #include "core/Logger.h"
+#include "core/Node.h"
 
 namespace mocca::detail
 {
@@ -41,5 +43,21 @@ namespace mocca::detail
 	ComponentScope::~ComponentScope()
 	{
 		current = _prev;
+
+		if (!_frame.WantsZombie || _frame.Component == 0)
+		{
+			return;
+		}
+
+		auto* ctx = useCtx();
+		if (ctx == nullptr)
+		{
+			return;
+		}
+
+		if (auto* node = ctx->FindNodeById(_frame.Component); node != nullptr)
+		{
+			node->RequestZombie();
+		}
 	}
 }

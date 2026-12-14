@@ -301,6 +301,234 @@ namespace mocca::detail
 		AccumulateSubtreeBounds(*this, 0.0F, 0.0F);
 	}
 
+	void Node::RequestZombie()
+	{
+		for (Node* n = this; n != nullptr && !n->SubtreeWantsZombie;
+			 n = n->Parent)
+		{
+			n->SubtreeWantsZombie = true;
+		}
+	}
+
+	void Node::AddZombieHold(int count)
+	{
+		Holds += count;
+	}
+
+	auto Node::ZombieHolds() const -> int
+	{
+		return Holds;
+	}
+
+	void Node::ReleaseZombie()
+	{
+		if (Ghosts == nullptr)
+		{
+			return;
+		}
+
+		Holds = 0;
+		Ghosts->Deadline = 0.0;
+		Ghosts->Retired = true;
+
+		if (Surface != nullptr)
+		{
+			Surface->MarkDirty();
+			Surface->RequestRepaint();
+		}
+	}
+
+	void Node::SetZombieDeadline(double atMs)
+	{
+		if (Ghosts != nullptr)
+		{
+			Ghosts->Deadline = atMs;
+		}
+	}
+
+	void Node::DetachChild(std::unique_ptr<Node> child)
+	{
+		if (child == nullptr)
+		{
+			return;
+		}
+
+		auto* ctx = useCtx();
+		auto* surface = child->Surface;
+
+		if (!child->SubtreeWantsZombie || surface == nullptr ||
+			surface->GetState() != SurfaceState::Alive)
+		{
+			if (ctx != nullptr)
+			{
+				ctx->_store->RemoveComponent(child.get());
+			}
+			return;
+		}
+
+		Node* parent = child->Parent;
+
+		child->Life = NodeLife::Zombie;
+		child->Ghosts = std::make_unique<ZombieData>();
+		child->Ghosts->Element = std::nullopt;
+		child->Ghosts->Offset = {
+			.X = child->YogaNode != nullptr
+					 ? YGNodeLayoutGetLeft(child->YogaNode)
+					 : child->LayoutPos.X,
+			.Y = child->YogaNode != nullptr
+					 ? YGNodeLayoutGetTop(child->YogaNode)
+					 : child->LayoutPos.Y,
+		};
+		child->Ghosts->Size = {
+			.X = child->YogaNode != nullptr
+					 ? YGNodeLayoutGetWidth(child->YogaNode)
+					 : child->SubtreeBounds.Width,
+			.Y = child->YogaNode != nullptr
+					 ? YGNodeLayoutGetHeight(child->YogaNode)
+					 : child->SubtreeBounds.Height,
+		};
+		child->Ghosts->Index = parent != nullptr ? parent->Children.size() : 0;
+
+		if (parent == nullptr)
+		{
+			surface->RegisterZombieRoot(std::move(child));
+			return;
+		}
+
+		if (parent->Ghosts == nullptr)
+		{
+			parent->Ghosts = std::make_unique<ZombieData>();
+		}
+
+		parent->Ghosts->Children.push_back(std::move(child));
+		surface->RegisterGhostHost(parent);
+	}
+
+	auto Node::AdvanceZombie(double nowMs) -> bool
+	{
+		if (Ghosts != nullptr)
+		{
+			std::erase_if(
+				Ghosts->Children,
+				[nowMs](std::unique_ptr<Node>& ghost) -> bool
+				{
+					if (ghost == nullptr)
+					{
+						return true;
+					}
+
+					if (!ghost->AdvanceZombie(nowMs))
+					{
+						return false;
+					}
+
+					ghost->KillZombie();
+					return true;
+				}
+			);
+		}
+
+		if (Life != NodeLife::Zombie)
+		{
+			if (Ghosts != nullptr && Ghosts->Children.empty())
+			{
+				Ghosts.reset();
+			}
+			return false;
+		}
+
+		if (Ghosts == nullptr)
+		{
+			return false;
+		}
+
+		bool quiet = Holds <= 0 && Transitions.empty() &&
+					 PartTransitions.empty();
+		bool expired = Ghosts->Deadline > 0.0 && nowMs >= Ghosts->Deadline;
+
+		return Ghosts->Retired || quiet || expired;
+	}
+
+	void Node::KillZombie()
+	{
+		Life = NodeLife::Dead;
+
+		if (auto* ctx = useCtx(); ctx != nullptr)
+		{
+			ctx->_store->RemoveComponent(this);
+		}
+	}
+
+	auto accumulateZombieGeometry(Node& n, float parentX, float parentY)
+		-> Rectangle
+	{
+		float x = parentX;
+		float y = parentY;
+		float w = 0.0F;
+		float h = 0.0F;
+
+		if (n.Ghosts != nullptr)
+		{
+			x += n.Ghosts->Offset.X;
+			y += n.Ghosts->Offset.Y;
+			w = n.Ghosts->Size.X;
+			h = n.Ghosts->Size.Y;
+		}
+		else if (n.YogaNode != nullptr)
+		{
+			x += YGNodeLayoutGetLeft(n.YogaNode);
+			y += YGNodeLayoutGetTop(n.YogaNode);
+			w = YGNodeLayoutGetWidth(n.YogaNode);
+			h = YGNodeLayoutGetHeight(n.YogaNode);
+		}
+
+		n.LayoutPos = {.X = x, .Y = y};
+
+		Rectangle bounds{.X = x, .Y = y, .Width = w, .Height = h};
+
+		for (auto& child : n.Children)
+		{
+			if (child != nullptr)
+			{
+				bounds = bounds.Union(accumulateZombieGeometry(*child, x, y));
+			}
+		}
+
+		if (n.Ghosts != nullptr)
+		{
+			for (auto& ghost : n.Ghosts->Children)
+			{
+				if (ghost != nullptr)
+				{
+					bounds = bounds.Union(
+						accumulateZombieGeometry(*ghost, x, y)
+					);
+				}
+			}
+		}
+
+		n.SubtreeBounds = bounds;
+		return bounds;
+	}
+
+	void Node::ResyncZombieGeometry()
+	{
+		if (Ghosts == nullptr)
+		{
+			return;
+		}
+
+		float parentX = 0.0F;
+		float parentY = 0.0F;
+		if (Parent != nullptr)
+		{
+			parentX = Parent->LayoutPos.X;
+			parentY = Parent->LayoutPos.Y;
+		}
+
+		accumulateZombieGeometry(*this, parentX, parentY);
+	}
+
 	void Node::ApplyLayoutStyles() const
 	{
 		mc_profileFunction();
@@ -1686,6 +1914,20 @@ namespace mocca::detail
 			child->Paint(canvas, childCull, effective);
 		}
 
+		if (node.Ghosts != nullptr)
+		{
+			for (auto& ghost : node.Ghosts->Children)
+			{
+				if (ghost == nullptr)
+				{
+					continue;
+				}
+
+				ghost->ResyncZombieGeometry();
+				ghost->Paint(canvas, childCull, effective);
+			}
+		}
+
 		if (!hidden && node.Parts != nullptr)
 		{
 			paintParts(
@@ -1863,14 +2105,11 @@ namespace mocca::detail
 		// kill orphans
 		for (auto& [K, n] : oldKeyed)
 		{
-			if (n)
-			{
-				useCtx()->_store->RemoveComponent(n.get());
-			}
+			DetachChild(std::move(n));
 		}
 		for (size_t i = unkeyedCursor; i < oldUnkeyed.size(); i++)
 		{
-			useCtx()->_store->RemoveComponent(oldUnkeyed[i].get());
+			DetachChild(std::move(oldUnkeyed[i]));
 		}
 
 		return newChildren;
@@ -1916,10 +2155,7 @@ namespace mocca::detail
 			}
 			for (size_t i = kids.size(); i < old.size(); ++i)
 			{
-				if (old[i])
-				{
-					useCtx()->_store->RemoveComponent(old[i].get());
-				}
+				DetachChild(std::move(old[i]));
 			}
 			return out;
 		}
@@ -1952,7 +2188,7 @@ namespace mocca::detail
 		}
 		if (newElement == nullptr) // oldNode != nullptr implied
 		{
-			useCtx()->_store->RemoveComponent(oldNode.get());
+			DetachChild(std::move(oldNode));
 			return nullptr;
 		}
 
@@ -1966,8 +2202,8 @@ namespace mocca::detail
 			!sameComponentType(*oldNode, *newElement)
 		)
 		{
-			// TODO zombie later on
-			useCtx()->_store->RemoveComponent(oldNode.get());
+			// the old node may outlive this reconcile as a ghost
+			DetachChild(std::move(oldNode));
 			oldNode = BuildNodeTree(*newElement);
 		}
 

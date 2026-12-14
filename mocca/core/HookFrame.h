@@ -18,6 +18,7 @@ namespace mocca::detail
 		Surface* CurrentSurface = nullptr;
 		NodeId Component = 0;
 		std::uint32_t NextHook = 0;
+		bool WantsZombie = false;
 	};
 
 	auto currentFrame() -> HookFrame&;

@@ -105,6 +105,15 @@ namespace mocca
 		void SyncTextureConsumers(gfx::TextureRegistry& registry);
 		void Print(int depth = 0) const;
 
+		void RegisterZombieRoot(std::unique_ptr<detail::Node> root);
+		void RegisterGhostHost(detail::Node* parent);
+
+		[[nodiscard]] auto PaintCount() const -> std::uint64_t
+		{
+			return _paints;
+		}
+		[[nodiscard]] auto ZombieCount() const -> std::size_t;
+
 		void MarkDirty()
 		{
 			mc_assertUiThread("Surface::MarkDirty");
@@ -354,8 +363,7 @@ namespace mocca
 			return _desc.Sheets;
 		}
 
-		[[nodiscard]] auto StyleSheets() const
-			-> const styles::StyleSheetList&
+		[[nodiscard]] auto StyleSheets() const -> const styles::StyleSheetList&
 		{
 			return _desc.Sheets;
 		}
@@ -497,6 +505,7 @@ namespace mocca
 			-> bool;
 		void _setFocusSurface(Surface* surface);
 		void _sweepChildren();
+		void _sweepZombies();
 		void _updateDirtyComponents(
 			const std::vector<detail::NodeId>& components,
 			double dt
@@ -522,6 +531,9 @@ namespace mocca
 		std::unique_ptr<PlatformSurface> _platform;
 		detail::NodeId _rootId = 0;
 		std::unique_ptr<detail::Node> _root = nullptr;
+		std::vector<std::unique_ptr<detail::Node>> _zombies;
+		std::vector<detail::NodeId> _ghostHosts;
+		std::uint64_t _paints = 0;
 		SurfaceState _state = SurfaceState::Alive;
 		uint64_t _zOrder = 0;
 		std::vector<detail::NodeId> _dirtyComponents;
