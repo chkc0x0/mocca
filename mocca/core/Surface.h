@@ -117,6 +117,15 @@ namespace mocca
 
 		void ReleaseSubtreeInteraction(const detail::Node& subtree);
 
+		void SetZombieExitTimeoutMs(double ms)
+		{
+			_zombieExitTimeoutMs = ms;
+		}
+		[[nodiscard]] auto ZombieExitTimeoutMs() const -> double
+		{
+			return _zombieExitTimeoutMs;
+		}
+
 		[[nodiscard]] auto PaintCount() const -> std::uint64_t
 		{
 			return _paints;
@@ -514,8 +523,9 @@ namespace mocca
 			-> bool;
 		void _setFocusSurface(Surface* surface);
 		void _sweepChildren();
-		void _sweepZombies();
+		void _sweepZombies(double dt);
 		void _refreshZombieRules();
+		void _resolveGhostDeclared(detail::Node& node);
 		void _updateDirtyComponents(
 			const std::vector<detail::NodeId>& components,
 			double dt
@@ -544,6 +554,7 @@ namespace mocca
 		std::vector<std::unique_ptr<detail::Node>> _zombies;
 		std::vector<detail::NodeId> _ghostHosts;
 		std::vector<Selector> _zombieRules;
+		double _zombieExitTimeoutMs = 2000.0;
 		std::uint64_t _zombieRulesVersion = ~0ULL;
 		std::uint64_t _zombieRulesAppVersion = ~0ULL;
 		std::uint64_t _paints = 0;

@@ -1026,7 +1026,7 @@ namespace mocca
 			ctx->_store->FlushLayoutEffects(this);
 		} while ((_dirty || !_dirtyComponents.empty()) && ++settle < 16);
 
-		_sweepZombies();
+		_sweepZombies(dt);
 
 		if (_dirty || !_dirtyComponents.empty())
 		{
@@ -2669,6 +2669,11 @@ namespace mocca
 
 		_zombies.push_back(std::move(root));
 		MarkA11yDirty();
+
+		if (HasZombieRules() && _zombies.back() != nullptr)
+		{
+			_resolveGhostDeclared(*_zombies.back());
+		}
 	}
 
 	void Surface::RegisterGhostHost(detail::Node* parent)
@@ -2684,6 +2689,17 @@ namespace mocca
 		}
 
 		_ghostHosts.push_back(parent->Id);
+
+		if (HasZombieRules())
+		{
+			for (auto& ghost : parent->Ghosts->Children)
+			{
+				if (ghost != nullptr)
+				{
+					_resolveGhostDeclared(*ghost);
+				}
+			}
+		}
 	}
 
 	auto isExitDeclaration(styles::StyleProperty prop) -> bool
@@ -2846,7 +2862,32 @@ namespace mocca
 		return count;
 	}
 
-	void Surface::_sweepZombies()
+	void Surface::_resolveGhostDeclared(detail::Node& node)
+	{
+		styles::StyleList declared = node.InlineStyle;
+
+		if (const Application* app = Application::main; app != nullptr)
+		{
+			app->StyleSheets().ResolveInto(declared, node);
+		}
+		_desc.Sheets.ResolveInto(declared, node);
+
+		if (node.Declared.Assign(declared))
+		{
+			node.StyleDirty = true;
+			node.DepGroups = node.Declared.DependentGroups();
+		}
+
+		for (auto& child : node.Children)
+		{
+			if (child != nullptr)
+			{
+				_resolveGhostDeclared(*child);
+			}
+		}
+	}
+
+	void Surface::_sweepZombies(double dt)
 	{
 		if (_zombies.empty() && _ghostHosts.empty())
 		{
@@ -2857,11 +2898,17 @@ namespace mocca
 		double nowMs = ctx->TimeMs();
 		bool freed = false;
 
+		const auto& baseStyle = _root != nullptr
+									? _root->ResolveStyle()
+									: styles::detail::styleStore().Resolve(
+										  styles::DefaultStyleId
+									  );
+
 		for (auto id : _ghostHosts)
 		{
 			if (auto* host = ctx->FindNodeById(id); host != nullptr)
 			{
-				host->AdvanceZombie(nowMs);
+				host->TickGhost(nowMs, dt, host->ResolveStyle());
 			}
 		}
 
@@ -2877,18 +2924,21 @@ namespace mocca
 
 		std::erase_if(
 			_zombies,
-			[nowMs, &freed](std::unique_ptr<detail::Node>& root) -> bool
+			[ctx, nowMs, dt, &baseStyle, &freed](
+				std::unique_ptr<detail::Node>& root
+			) -> bool
 			{
 				if (root == nullptr)
 				{
 					return true;
 				}
 
-				if (!root->AdvanceZombie(nowMs))
+				if (!root->TickGhost(nowMs, dt, baseStyle))
 				{
 					return false;
 				}
 
+				(void)ctx;
 				root->KillZombie();
 				freed = true;
 				return true;
@@ -2899,6 +2949,14 @@ namespace mocca
 		{
 			MarkA11yDirty();
 			RequestRepaint();
+		}
+
+		if (!_zombies.empty() || !_ghostHosts.empty())
+		{
+			if (ctx->_store->ActiveAnimationCount() > 0)
+			{
+				MarkAnimating();
+			}
 		}
 	}
 

@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "behaviors/Motion.h"
 #include "core/Context.h"
 #include "core/Hooks.h"
 #include "core/Node.h"
@@ -445,6 +446,179 @@ namespace mtest
 				[cardId](const auto& n) -> bool { return n.Id == cardId; }
 			)
 		);
+	}
+
+	using namespace mocca::behaviors;
+
+	struct PresenceHarness
+	{
+		std::function<void(bool)> SetOpen;
+		std::function<void()> Drop;
+		mocca::NodeRef* Row = nullptr;
+		std::shared_ptr<bool> Open = std::make_shared<bool>(true);
+		float Progress = 1.0F;
+		bool SawExiting = false;
+	};
+
+	auto presenceSurface(
+		SurfaceTest& t,
+		const std::shared_ptr<PresenceHarness>& h,
+		float exitDuration = 0.08F
+	) -> mocca::Surface*
+	{
+		return t.AddSurface(
+			{.Width = 100, .Height = 100, .Title = "presence"},
+			[h, exitDuration]() -> mocca::Element
+			{
+				auto [shown, setShown] = mocca::useState(true);
+				auto [tick, setTick] = mocca::useState(0);
+
+				auto openFlag = h->Open;
+				h->SetOpen = [openFlag, setTick, setShown](bool next) -> void
+				{
+					*openFlag = next;
+					setShown(next);
+					setTick(0);
+				};
+				h->Drop = [setShown]() -> void { setShown(false); };
+
+				std::vector<mocca::Element> kids;
+				if (shown)
+				{
+					kids.push_back(
+						mocca::component(
+							{[h, exitDuration]() -> mocca::Element
+							 {
+								 h->Row = mocca::useNode();
+								 auto presence = usePresence({
+									 .Present = *h->Open,
+									 .ExitDuration = exitDuration,
+								 });
+
+								 h->Progress = presence.Progress();
+								 h->SawExiting = h->SawExiting ||
+												 presence.IsExiting();
+
+								 return mocca::box({
+									 .Style =
+										 {
+											 mocca::styles::Width(
+												 mocca::styles::px(20.0F)
+											 ),
+											 mocca::styles::Height(
+												 mocca::styles::px(10.0F)
+											 ),
+										 },
+									 .Ref = h->Row,
+									 .Class = "card",
+								 });
+							 }},
+							1,
+							"row"
+						)
+					);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(100.0F)),
+							mocca::styles::Height(mocca::styles::px(100.0F)),
+						},
+					.Children = std::move(kids),
+				});
+			}
+		);
+	}
+
+	TEST_F(ZombieTest, PresenceOptsSubtree)
+	{
+		auto harness = std::make_shared<PresenceHarness>();
+		(void)presenceSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Row, nullptr);
+
+		auto* box = mocca::useCtx()->FindNodeById(harness->Row->Id());
+		ASSERT_NE(box, nullptr);
+		ASSERT_NE(box->Parent, nullptr);
+		EXPECT_TRUE(box->Parent->IsComponent());
+		EXPECT_TRUE(box->Parent->SubtreeWantsZombie);
+		EXPECT_EQ(box->Parent->ZombieHolds(), 1);
+	}
+
+	TEST_F(ZombieTest, PresenceKeepsGhostUntilExit)
+	{
+		auto harness = std::make_shared<PresenceHarness>();
+		auto* surface = presenceSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Row, nullptr);
+		auto rowId = harness->Row->Id();
+
+		harness->SetOpen(false);
+
+		Tick();
+		EXPECT_EQ(surface->ZombieCount(), 1);
+		EXPECT_NE(mocca::useCtx()->FindNodeById(rowId), nullptr);
+
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; }
+		));
+
+		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_TRUE(harness->SawExiting);
+		EXPECT_LT(harness->Progress, 1.0F);
+	}
+
+	TEST_F(ZombieTest, ExitDeadlineRetiresLeakedHold)
+	{
+		auto harness = std::make_shared<PresenceHarness>();
+		auto* surface = presenceSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Row, nullptr);
+		auto rowId = harness->Row->Id();
+
+		surface->SetZombieExitTimeoutMs(50.0);
+
+		harness->Drop();
+		Tick();
+
+		ASSERT_NE(mocca::useCtx()->FindNodeById(rowId), nullptr);
+
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; }
+		));
+	}
+
+	TEST_F(ZombieTest, ZombieRuleAnimatesGhostOut)
+	{
+		auto harness = std::make_shared<ListHarness>();
+		auto* surface = listSurface(*this, harness, 3);
+
+		ASSERT_TRUE(addSheet(surface, ".card", {Transition(0.10F)}));
+		ASSERT_TRUE(addSheet(surface, ".card:zombie", {Opacity(0.0F)}));
+		Tick();
+
+		auto* row = findNode(harness->Row);
+		ASSERT_NE(row, nullptr);
+		auto rowId = row->Id;
+
+		harness->SetCount(0);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 3);
+
+		auto* ghost = mocca::useCtx()->FindNodeById(rowId);
+		ASSERT_NE(ghost, nullptr);
+		float opacity =
+			ghost->ResolveStyle().Get<mocca::styles::StyleProperty::Opacity>();
+		EXPECT_LT(opacity, 1.0F);
+
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; }
+		));
 	}
 
 	TEST_F(ZombieTest, ZombieSurvivesSurfaceTeardownCleanly)

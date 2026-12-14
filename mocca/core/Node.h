@@ -59,7 +59,6 @@ namespace mocca::detail
 
 	struct ZombieData
 	{
-		std::optional<Element> Element;
 		std::vector<std::unique_ptr<Node>> Children;
 
 		Vector2 Offset{.X = 0.0F, .Y = 0.0F};
@@ -195,7 +194,13 @@ namespace mocca::detail
 
 		static void DetachChild(std::unique_ptr<Node> child);
 
-		auto AdvanceZombie(double nowMs) -> bool;
+		auto TickGhost(
+			double nowMs,
+			double dt,
+			const styles::ComputedStyle& parentStyle
+		) -> bool;
+
+		void RenderClosingFrame();
 		void KillZombie();
 		void ResyncZombieGeometry();
 

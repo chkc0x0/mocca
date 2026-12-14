@@ -25,6 +25,7 @@
 #include "core/Application.h"
 #include "core/Context.h"
 #include "core/Surface.h"
+#include "core/Timer.h"
 
 namespace mocca::detail
 {
@@ -383,7 +384,6 @@ namespace mocca::detail
 
 		child->Life = NodeLife::Zombie;
 		child->Ghosts = std::make_unique<ZombieData>();
-		child->Ghosts->Element = std::nullopt;
 		child->Ghosts->Offset = {
 			.X = child->YogaNode != nullptr
 					 ? YGNodeLayoutGetLeft(child->YogaNode)
@@ -403,6 +403,30 @@ namespace mocca::detail
 		child->Ghosts->Index = parent != nullptr ? parent->Children.size() : 0;
 		child->SetState(ElementState::Zombie);
 
+		if (const double exitMs = surface->ZombieExitTimeoutMs(); exitMs > 0.0)
+		{
+			child->Ghosts->Deadline = useCtx()->TimeMs() + exitMs;
+
+			const auto id = child->Id;
+			setTimeout(
+				exitMs,
+				[id]() -> void
+				{
+					auto* nodeCtx = useCtx();
+					if (nodeCtx == nullptr)
+					{
+						return;
+					}
+
+					if (auto* node = nodeCtx->FindNodeById(id);
+						node != nullptr && node->IsZombie())
+					{
+						node->ReleaseZombie();
+					}
+				}
+			);
+		}
+
 		surface->ReleaseSubtreeInteraction(*child);
 
 		if (parent == nullptr)
@@ -420,41 +444,61 @@ namespace mocca::detail
 		surface->RegisterGhostHost(parent);
 	}
 
-	auto Node::AdvanceZombie(double nowMs) -> bool
+	auto Node::TickGhost(
+		double nowMs,
+		double dt,
+		const styles::ComputedStyle& parentStyle
+	) -> bool
 	{
-		if (Ghosts != nullptr)
+		if (Ghosts == nullptr)
 		{
-			std::erase_if(
-				Ghosts->Children,
-				[nowMs](std::unique_ptr<Node>& ghost) -> bool
-				{
-					if (ghost == nullptr)
-					{
-						return true;
-					}
-
-					if (!ghost->AdvanceZombie(nowMs))
-					{
-						return false;
-					}
-
-					ghost->KillZombie();
-					return true;
-				}
-			);
-		}
-
-		if (Life != NodeLife::Zombie)
-		{
-			if (Ghosts != nullptr && Ghosts->Children.empty())
-			{
-				Ghosts.reset();
-			}
 			return false;
 		}
 
-		if (Ghosts == nullptr)
+		bool ghost = Life == NodeLife::Zombie;
+
+		if (ghost)
 		{
+
+			if (!Ghosts->ClosingRendered || Holds > 0 || !Transitions.empty() ||
+				!PartTransitions.empty())
+			{
+				RenderClosingFrame();
+			}
+
+			Ghosts->ClosingRendered = true;
+
+			ComputeStyle(parentStyle, dt, 0);
+		}
+
+		const styles::ComputedStyle& childParent = ghost ? ResolveStyle()
+														 : parentStyle;
+
+		std::erase_if(
+			Ghosts->Children,
+			[nowMs, dt, &childParent](std::unique_ptr<Node>& g) -> bool
+			{
+				if (g == nullptr)
+				{
+					return true;
+				}
+
+				if (!g->TickGhost(nowMs, dt, childParent))
+				{
+					return false;
+				}
+
+				g->KillZombie();
+				return true;
+			}
+		);
+
+		if (!ghost)
+		{
+			if (Ghosts->Children.empty())
+			{
+				Ghosts.reset();
+			}
 			return false;
 		}
 
@@ -463,6 +507,27 @@ namespace mocca::detail
 		bool expired = Ghosts->Deadline > 0.0 && nowMs >= Ghosts->Deadline;
 
 		return Ghosts->Retired || quiet || expired;
+	}
+
+	void Node::RenderClosingFrame()
+	{
+		if (IsComponent())
+		{
+			const auto& comp = std::get<ComponentElement>(Kind);
+
+			Element produced = Element::Render(comp.Fn, comp.Props, Id);
+			std::span<const Element> kids{&produced, 1};
+			Children = ReconcileChildren(std::move(Children), kids, this);
+			return;
+		}
+
+		for (auto& child : Children)
+		{
+			if (child != nullptr)
+			{
+				child->RenderClosingFrame();
+			}
+		}
 	}
 
 	void Node::KillZombie()
