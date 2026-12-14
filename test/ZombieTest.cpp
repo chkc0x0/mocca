@@ -621,6 +621,81 @@ namespace mtest
 		));
 	}
 
+	TEST_F(ZombieTest, KeyedGhostRevivesWithSameNode)
+	{
+		auto harness = std::make_shared<PresenceHarness>();
+		auto* surface = presenceSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Row, nullptr);
+		const auto rowId = harness->Row->Id();
+		auto* component = mocca::useCtx()->FindNodeById(rowId);
+		ASSERT_NE(component, nullptr);
+		ASSERT_NE(component->Parent, nullptr);
+		const auto compId = component->Parent->Id;
+		const auto* host = component->Parent->Parent;
+		ASSERT_NE(host, nullptr);
+
+		harness->SetOpen(false);
+		Tick();
+		ASSERT_EQ(surface->ZombieCount(), 1);
+		ASSERT_NE(mocca::useCtx()->FindNodeById(compId), nullptr);
+
+		harness->SetOpen(true);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 0);
+		auto* revived = mocca::useCtx()->FindNodeById(compId);
+		ASSERT_NE(revived, nullptr);
+		EXPECT_FALSE(revived->IsZombie());
+		EXPECT_FALSE(revived->HasState("zombie"));
+		EXPECT_EQ(revived->Parent, host);
+	}
+
+	TEST_F(ZombieTest, NodeRefControlsTheGhost)
+	{
+		auto harness = std::make_shared<ListHarness>();
+		auto* surface = listSurface(*this, harness, 3);
+		Tick();
+
+		auto* row = findNode(harness->Row);
+		ASSERT_NE(row, nullptr);
+		auto rowId = row->Id;
+
+		row->RequestZombie();
+		row->AddZombieHold();
+		harness->SetCount(0);
+		Tick();
+
+		ASSERT_EQ(surface->ZombieCount(), 1);
+		EXPECT_TRUE(harness->Row->IsZombie());
+
+		harness->Row->ReleaseZombie();
+		Tick(2);
+
+		EXPECT_EQ(surface->ZombieCount(), 0);
+		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_FALSE(harness->Row->IsZombie());
+	}
+
+	TEST_F(ZombieTest, ReducedMotion)
+	{
+		auto harness = std::make_shared<PresenceHarness>();
+		auto* surface = presenceSurface(*this, harness);
+		Tick();
+
+		ASSERT_NE(harness->Row, nullptr);
+		auto compId =
+			mocca::useCtx()->FindNodeById(harness->Row->Id())->Parent->Id;
+
+		surface->SetZombieExitsEnabled(false);
+		harness->SetOpen(false);
+		Tick();
+
+		EXPECT_EQ(surface->ZombieCount(), 0);
+		EXPECT_EQ(mocca::useCtx()->FindNodeById(compId), nullptr);
+	}
+
 	TEST_F(ZombieTest, ZombieSurvivesSurfaceTeardownCleanly)
 	{
 		auto harness = std::make_shared<ListHarness>();

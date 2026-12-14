@@ -59,6 +59,10 @@ namespace mocca
 		void ScrollIntoView();
 		void ScrollRectIntoView(Rectangle target);
 
+		[[nodiscard]] auto IsZombie() const -> bool;
+		void ReleaseZombie();
+		void Revive();
+
 		void Focus(FocusReason reason = FocusReason::Programmatic);
 		void Blur();
 		[[nodiscard]] auto IsFocused() const -> bool;

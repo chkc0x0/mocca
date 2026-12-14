@@ -1,4 +1,5 @@
 #include "core/NodeRef.h"
+#include "core/Context.h"
 #include "core/Node.h"
 #include "core/Surface.h"
 #include "input/Scroll.h"
@@ -64,6 +65,52 @@ namespace mocca
 	auto NodeRef::Id() const -> detail::NodeId
 	{
 		return _id;
+	}
+
+	auto findGhost(detail::NodeId id, Surface* surface) -> detail::Node*
+	{
+		if (surface == nullptr || id == 0)
+		{
+			return nullptr;
+		}
+
+		auto* ctx = useCtx();
+		if (ctx == nullptr)
+		{
+			return nullptr;
+		}
+
+		auto* node = ctx->FindNodeById(id);
+		if (node == nullptr || node->Surface != surface)
+		{
+			return nullptr;
+		}
+
+		return node;
+	}
+
+	auto NodeRef::IsZombie() const -> bool
+	{
+		auto* node = findGhost(_id, _surface);
+		return node != nullptr && node->IsZombie();
+	}
+
+	void NodeRef::ReleaseZombie()
+	{
+		if (auto* node = findGhost(_id, _surface);
+			node != nullptr && node->IsZombie())
+		{
+			node->ReleaseZombie();
+		}
+	}
+
+	void NodeRef::Revive()
+	{
+		if (auto* node = findGhost(_id, _surface);
+			node != nullptr && node->IsZombie())
+		{
+			node->Revive();
+		}
 	}
 
 	auto NodeRef::Surface() -> class Surface*

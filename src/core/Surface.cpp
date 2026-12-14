@@ -2786,20 +2786,38 @@ namespace mocca
 
 	void Surface::ReleaseSubtreeInteraction(const detail::Node& subtree)
 	{
-		auto findIn = [&subtree](detail::NodeId id) -> detail::Node*
+		auto findIn = [](const detail::Node& root,
+						 detail::NodeId id) -> detail::Node*
 		{
 			if (id == 0)
 			{
 				return nullptr;
 			}
 
-			return detail::Node::FindNodeById(
-				const_cast<detail::Node*>(&subtree),
-				id
-			);
+			std::vector<const detail::Node*> stack{&root};
+			while (!stack.empty())
+			{
+				const detail::Node* node = stack.back();
+				stack.pop_back();
+
+				if (node->Id == id)
+				{
+					return const_cast<detail::Node*>(node);
+				}
+
+				for (const auto& child : node->Children)
+				{
+					if (child != nullptr)
+					{
+						stack.push_back(child.get());
+					}
+				}
+			}
+
+			return nullptr;
 		};
 
-		if (auto* focused = findIn(_focusedNode); focused != nullptr)
+		if (auto* focused = findIn(subtree, _focusedNode); focused != nullptr)
 		{
 			auto events = focused->Events;
 			_focusedNode = 0;
@@ -2808,18 +2826,18 @@ namespace mocca
 			MarkA11yDirty();
 		}
 
-		if (findIn(_capturedNode) != nullptr)
+		if (findIn(subtree, _capturedNode) != nullptr)
 		{
 			_capturedNode = 0;
 		}
 
-		if (findIn(_hoveredNode) != nullptr)
+		if (findIn(subtree, _hoveredNode) != nullptr)
 		{
 			_hoveredNode = 0;
 			_updateCursor(nullptr);
 		}
 
-		if (findIn(_spaceActivateNode) != nullptr)
+		if (findIn(subtree, _spaceActivateNode) != nullptr)
 		{
 			_spaceActivateNode = 0;
 		}

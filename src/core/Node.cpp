@@ -31,6 +31,8 @@ namespace mocca::detail
 {
 	mc_api std::atomic<NodeId> nextNodeId{1};
 
+	auto sameComponentType(const Node& node, const Element& element) -> bool;
+
 	Node::Node() = default;
 
 	Node::~Node()
@@ -356,12 +358,13 @@ namespace mocca::detail
 
 		auto* ctx = useCtx();
 		auto* surface = child->Surface;
-		bool live = surface != nullptr &&
-					surface->GetState() == SurfaceState::Alive;
+		bool exits = surface != nullptr &&
+					 surface->GetState() == SurfaceState::Alive &&
+					 surface->ZombieExitsEnabled();
 
-		bool wanted = live && child->SubtreeWantsZombie;
+		bool wanted = exits && child->SubtreeWantsZombie;
 
-		if (live && !wanted && surface->HasZombieRules())
+		if (exits && !wanted && surface->HasZombieRules())
 		{
 			child->SetState(ElementState::Zombie);
 			wanted = surface->ZombieRuleMatches(*child);
@@ -528,6 +531,111 @@ namespace mocca::detail
 				child->RenderClosingFrame();
 			}
 		}
+	}
+
+	void Node::_reviveFromGhost()
+	{
+		Life = NodeLife::Alive;
+		Ghosts.reset();
+		States &= ~stateMask(ElementState::Zombie);
+
+		YogaDirty = true;
+		StyleDirty = true;
+		DecoDirty = true;
+
+		if (Surface != nullptr)
+		{
+			Surface->MarkStyleSheetsStale(Id);
+			Surface->MarkDirty();
+			Surface->RequestRepaint();
+		}
+	}
+
+	auto Node::ReviveChild(Node* parent, const Element& element)
+		-> std::unique_ptr<Node>
+	{
+		if (parent == nullptr || parent->Ghosts == nullptr ||
+			element.Key == mc_keyNone)
+		{
+			return nullptr;
+		}
+
+		std::unique_ptr<Node> found;
+
+		std::erase_if(
+			parent->Ghosts->Children,
+			[&element, &found](std::unique_ptr<Node>& ghost) -> bool
+			{
+				if (ghost == nullptr || ghost->Key != element.Key)
+				{
+					return false;
+				}
+
+				if (ghost->Kind.index() != element.Node.index() ||
+					!sameComponentType(*ghost, element))
+				{
+					return false;
+				}
+
+				found = std::move(ghost);
+				return true;
+			}
+		);
+
+		if (found != nullptr)
+		{
+			found->_reviveFromGhost();
+			found->Parent = parent;
+		}
+
+		return found;
+	}
+
+	void Node::Revive()
+	{
+		if (Life != NodeLife::Zombie)
+		{
+			return;
+		}
+
+		Node* parent = Parent;
+		if (parent == nullptr || parent->Ghosts == nullptr)
+		{
+			return;
+		}
+
+		std::unique_ptr<Node> self;
+
+		std::erase_if(
+			parent->Ghosts->Children,
+			[this, &self](std::unique_ptr<Node>& ghost) -> bool
+			{
+				if (ghost.get() != this)
+				{
+					return false;
+				}
+
+				self = std::move(ghost);
+				return true;
+			}
+		);
+
+		if (self == nullptr)
+		{
+			return;
+		}
+
+		std::size_t index = std::min(
+			self->Ghosts != nullptr ? self->Ghosts->Index
+									: parent->Children.size(),
+			parent->Children.size()
+		);
+
+		self->_reviveFromGhost();
+		parent->Children.insert(
+			parent->Children.begin() + static_cast<std::ptrdiff_t>(index),
+			std::move(self)
+		);
 	}
 
 	void Node::KillZombie()
@@ -2169,6 +2277,10 @@ namespace mocca::detail
 					matchedOld = std::move(it->second);
 					oldKeyed.erase(it);
 				}
+				else
+				{
+					matchedOld = ReviveChild(parent, child);
+				}
 			}
 			else if (unkeyedCursor < oldUnkeyed.size())
 			{
@@ -2227,6 +2339,10 @@ namespace mocca::detail
 				if (i < old.size())
 				{
 					prev = std::move(old[i]);
+				}
+				else if (kids[i].Key != mc_keyNone)
+				{
+					prev = ReviveChild(parent, kids[i]);
 				}
 				if (auto n = Reconcile(std::move(prev), &kids[i]))
 				{

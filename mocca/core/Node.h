@@ -189,10 +189,14 @@ namespace mocca::detail
 		void RequestZombie();
 		void AddZombieHold(int count = 1);
 		void ReleaseZombie();
+		void Revive();
 		[[nodiscard]] auto ZombieHolds() const -> int;
 		void SetZombieDeadline(double atMs);
 
 		static void DetachChild(std::unique_ptr<Node> child);
+
+		static auto ReviveChild(Node* parent, const Element& element)
+			-> std::unique_ptr<Node>;
 
 		auto TickGhost(
 			double nowMs,
@@ -257,6 +261,8 @@ namespace mocca::detail
 
 	private:
 		void _resolveDecoration(float w, float h);
+
+		void _reviveFromGhost();
 
 		static auto ReconcileChildrenSlow(
 			std::vector<std::unique_ptr<Node>> oldChildren,

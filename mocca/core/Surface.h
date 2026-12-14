@@ -117,6 +117,15 @@ namespace mocca
 
 		void ReleaseSubtreeInteraction(const detail::Node& subtree);
 
+		void SetZombieExitsEnabled(bool on)
+		{
+			_zombieExitsEnabled = on;
+		}
+		[[nodiscard]] auto ZombieExitsEnabled() const -> bool
+		{
+			return _zombieExitsEnabled;
+		}
+
 		void SetZombieExitTimeoutMs(double ms)
 		{
 			_zombieExitTimeoutMs = ms;
@@ -555,6 +564,7 @@ namespace mocca
 		std::vector<detail::NodeId> _ghostHosts;
 		std::vector<Selector> _zombieRules;
 		double _zombieExitTimeoutMs = 2000.0;
+		bool _zombieExitsEnabled = true;
 		std::uint64_t _zombieRulesVersion = ~0ULL;
 		std::uint64_t _zombieRulesAppVersion = ~0ULL;
 		std::uint64_t _paints = 0;
