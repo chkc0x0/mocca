@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -22,7 +23,9 @@
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkFontArguments.h"
 #include "include/core/SkFontMgr.h"
+#include "include/core/SkFourByteTag.h"
 #include "include/core/SkFontTypes.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkMatrix.h"
@@ -32,6 +35,7 @@
 #include "include/core/SkPixmap.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkSamplingOptions.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTextBlob.h"
 #include "include/core/SkTypeface.h"
@@ -50,6 +54,24 @@ namespace mocca::backends
 	const SkSurfaceProps props(0, kUnknown_SkPixelGeometry, 0.2F, 1.2F);
 
 	constexpr GrGLenum GlRgba8 = 0x8058;
+
+	struct TypefaceKey
+	{
+		mocca::mtext::FontFaceId Face = SIZE_MAX;
+		size_t Variations = 0;
+
+		auto operator==(const TypefaceKey&) const -> bool = default;
+	};
+
+	struct TypefaceKeyHash
+	{
+		auto operator()(const TypefaceKey& key) const -> size_t
+		{
+			size_t h = std::hash<size_t>{}(key.Face);
+			h ^= key.Variations + 0x9E3779B97F4A7C15ULL + (h << 6) + (h >> 2);
+			return h;
+		}
+	};
 
 	auto toSkRect(const mocca::Rectangle& r) -> SkRect
 	{
@@ -560,9 +582,18 @@ namespace mocca::backends
 			_typefaces.clear();
 		}
 
-		auto _typeface(mocca::mtext::FontFaceId id) -> sk_sp<SkTypeface>
+		auto _typeface(
+			mocca::mtext::FontFaceId id,
+			const mocca::mtext::FontVariationList& variations
+		) -> sk_sp<SkTypeface>
 		{
-			auto found = _typefaces.find(id);
+			TypefaceKey key{
+				.Face = id,
+				.Variations =
+					std::hash<mocca::mtext::FontVariationList>{}(variations),
+			};
+
+			auto found = _typefaces.find(key);
 			if (found != _typefaces.end())
 			{
 				return found->second;
@@ -604,10 +635,47 @@ namespace mocca::backends
 					);
 					if (manager != nullptr)
 					{
-						typeface = manager->makeFromData(
-							data,
-							static_cast<int>(entry.Desc.FaceIndex)
-						);
+						std::vector<
+							SkFontArguments::VariationPosition::Coordinate>
+							coords;
+						coords.reserve(variations.Axes.size());
+						for (const auto& axis : variations.Axes)
+						{
+							coords.push_back(
+								SkFontArguments::VariationPosition::Coordinate{
+									.axis =
+										static_cast<SkFourByteTag>(axis.Tag),
+									.value = axis.Value,
+								}
+							);
+						}
+
+						if (coords.empty())
+						{
+							typeface = manager->makeFromData(
+								data,
+								static_cast<int>(entry.Desc.FaceIndex)
+							);
+						}
+						else
+						{
+							SkFontArguments args;
+							args.setCollectionIndex(
+								static_cast<int>(entry.Desc.FaceIndex)
+							);
+							args.setVariationDesignPosition(
+								SkFontArguments::VariationPosition{
+									.coordinates = coords.data(),
+									.coordinateCount =
+										static_cast<int>(coords.size()),
+								}
+							);
+
+							typeface = manager->makeFromStream(
+								SkMemoryStream::Make(data),
+								args
+							);
+						}
 					}
 				}
 			}
@@ -617,7 +685,7 @@ namespace mocca::backends
 				typeface = SkTypeface::MakeEmpty();
 			}
 
-			_typefaces.emplace(id, typeface);
+			_typefaces.emplace(key, typeface);
 			return typeface;
 		}
 
@@ -651,7 +719,7 @@ namespace mocca::backends
 						continue;
 					}
 
-					auto typeface = _typeface(run.Face);
+					auto typeface = _typeface(run.Face, run.Variations);
 					if (typeface == nullptr)
 					{
 						continue;
@@ -902,7 +970,7 @@ namespace mocca::backends
 		sk_sp<GrDirectContext> _gr;
 		sk_sp<SkSurface> _surface;
 		std::unique_ptr<SkiaTextureCache> _texCache;
-		std::unordered_map<mocca::mtext::FontFaceId, sk_sp<SkTypeface>>
+		std::unordered_map<TypefaceKey, sk_sp<SkTypeface>, TypefaceKeyHash>
 			_typefaces;
 		int _width = 0;
 		int _height = 0;

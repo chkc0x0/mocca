@@ -75,13 +75,31 @@ namespace mocca::mtext::detail
 		uint32_t Upem = 1000;
 	};
 
+	auto toVariationList(const std::vector<hb_variation_t>& variations)
+		-> FontVariationList
+	{
+		FontVariationList out;
+		out.Axes.reserve(variations.size());
+		for (const auto& variation : variations)
+		{
+			out.Axes.push_back(
+				FontVariation{
+					.Tag = variation.tag,
+					.Value = variation.value,
+				}
+			);
+		}
+		return out;
+	}
+
 	auto shapeItem(
 		hb_font_t* font,
 		hb_face_t* face,
 		std::string_view content,
 		const TextItem& item,
 		const std::vector<hb_feature_t>& features,
-		SpaceMetrics space
+		SpaceMetrics space,
+		const FontVariationList& variations
 	) -> ShapedItem
 	{
 		const char* data = content.empty() ? "" : content.data();
@@ -142,6 +160,7 @@ namespace mocca::mtext::detail
 
 		ShapedItem out;
 		out.Face = item.Face;
+		out.Variations = variations;
 		out.Upem = upem;
 		out.Start = item.Start;
 		out.End = item.End;
@@ -337,6 +356,7 @@ namespace mocca::mtext::detail
 		shaped->Content = std::string(content);
 
 		shaped->StrutFace = faces.front();
+		shaped->StrutVariations = toVariationList(strutVariations);
 		shaped->StrutUpem = strutUpem;
 		shaped->StrutAscender = strutMetrics.Ascender;
 		shaped->StrutDescender = strutMetrics.Descender;
@@ -357,9 +377,16 @@ namespace mocca::mtext::detail
 				buildVariations(face, style.Request, style.Variations);
 			auto font = FontFor(face, item.Face, variations);
 
-			shaped->Items.push_back(
-				shapeItem(font.get(), face, content, item, features, space)
+			ShapedItem shapedItem = shapeItem(
+				font.get(),
+				face,
+				content,
+				item,
+				features,
+				space,
+				toVariationList(variations)
 			);
+			shaped->Items.push_back(std::move(shapedItem));
 		}
 
 		cache.Insert(key, shaped);

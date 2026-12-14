@@ -83,7 +83,10 @@ namespace mocca::mtext
 		RegisterMemory(
 			detail::embeddedInterFont(),
 			false,
-			FontDescriptorOverrides{.Family = std::string(DefaultFamilyName)}
+			FontDescriptorOverrides{
+				.Family = std::string(DefaultFamilyName),
+				.Weight = {{100, 900}},
+			}
 		);
 
 		SetAlias("sans-serif", DefaultFamilyName);
@@ -163,7 +166,8 @@ namespace mocca::mtext
 			out.begin(),
 			out.end(),
 			out.begin(),
-			[](unsigned char c) -> char { return static_cast<char>(std::tolower(c)); }
+			[](unsigned char c) -> char
+			{ return static_cast<char>(std::tolower(c)); }
 		);
 		return out;
 	}

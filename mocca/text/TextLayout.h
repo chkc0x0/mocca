@@ -35,6 +35,7 @@ namespace mocca::mtext
 	struct ShapedRun
 	{
 		FontFaceId Face = SIZE_MAX;
+		FontVariationList Variations;
 		float Size = 0;
 		uint32_t Start = 0;
 		uint32_t End = 0;
@@ -71,8 +72,8 @@ namespace mocca::mtext
 		uint32_t ClusterEnd = 0;
 		uint8_t BaseLevel = 0;
 
-		[[nodiscard]] auto XOffset(float boxWidth, styles::TextAlignment align) const
-			-> float;
+		[[nodiscard]] auto
+		XOffset(float boxWidth, styles::TextAlignment align) const -> float;
 	};
 
 	struct TextLayout

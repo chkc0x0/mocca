@@ -215,4 +215,28 @@ namespace mtest
 		ASSERT_TRUE(r);
 		EXPECT_FLOAT_EQ(r.Slant, 0.0F);
 	}
+
+	TEST(FontVariations, HashSeparatesInstances)
+	{
+		constexpr uint32_t Wght = 0x77676874U;
+
+		auto variations = [](float weight) -> mocca::mtext::FontVariationList
+		{
+			mocca::mtext::FontVariationList list;
+			list.Axes.push_back({.Tag = Wght, .Value = weight});
+			return list;
+		};
+
+		auto regular = variations(400.0F);
+		auto bold = variations(700.0F);
+
+		EXPECT_EQ(regular, variations(400.0F));
+		EXPECT_NE(regular, bold);
+		EXPECT_NE(
+			std::hash<mocca::mtext::FontVariationList>{}(regular),
+			std::hash<mocca::mtext::FontVariationList>{}(bold)
+		);
+
+		EXPECT_TRUE(mocca::mtext::FontVariationList{}.Empty());
+	}
 }

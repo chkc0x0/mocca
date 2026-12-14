@@ -14,6 +14,7 @@
 #include "utils/Metrics.h"
 #include <cmath>
 #include <filesystem>
+#include <optional>
 
 #ifndef mc_testFont
 #	define mc_testFont ""
@@ -297,6 +298,99 @@ namespace mtest
 		EXPECT_EQ(mids.ShapeCalls - before.ShapeCalls, 1U);
 		EXPECT_EQ(afters.ShapeCalls - mids.ShapeCalls, 0U);
 		EXPECT_EQ(afterl.LayoutBuilds - midl.LayoutBuilds, 1U);
+	}
+
+	constexpr uint32_t WghtTag = 0x77676874U;
+
+	auto weightAxis(const mocca::mtext::FontVariationList& list)
+		-> std::optional<float>
+	{
+		for (const auto& axis : list.Axes)
+		{
+			if (axis.Tag == WghtTag)
+			{
+				return axis.Value;
+			}
+		}
+		return std::nullopt;
+	}
+
+	TEST_F(TextLayoutTest, WeightReachesRun)
+	{
+		auto style = testStyle();
+		style.Request.Weight = 700.0F;
+
+		auto shaped = TextShaper::Shape("Heavy", style);
+		ASSERT_NE(shaped, nullptr);
+
+		auto layout =
+			TextLayoutBuilder::LayoutFor(shaped, style, 1000.0F, false);
+		ASSERT_NE(layout, nullptr);
+		ASSERT_FALSE(layout->Runs.empty());
+
+		auto axis = weightAxis(layout->Runs[0].Variations);
+		ASSERT_TRUE(axis.has_value());
+		EXPECT_FLOAT_EQ(*axis, 700.0F);
+	}
+
+	TEST_F(TextLayoutTest, WeightPartOfShapeKey)
+	{
+		auto regular = testStyle();
+		auto bold = testStyle();
+		bold.Request.Weight = 700.0F;
+
+		auto first = TextShaper::Shape("same text", regular);
+		auto second = TextShaper::Shape("same text", bold);
+
+		ASSERT_NE(first, nullptr);
+		ASSERT_NE(second, nullptr);
+		EXPECT_NE(first->Id, second->Id);
+	}
+
+	TEST_F(TextLayoutTest, WeightChangesAdvances)
+	{
+		auto light = testStyle();
+		light.Request.Weight = 200.0F;
+		auto heavy = testStyle();
+		heavy.Request.Weight = 900.0F;
+
+		auto shapedLight = TextShaper::Shape("Heavy", light);
+		auto shapedHeavy = TextShaper::Shape("Heavy", heavy);
+
+		auto lightLayout =
+			TextLayoutBuilder::LayoutFor(shapedLight, light, 1000.0F, false);
+		auto heavyLayout =
+			TextLayoutBuilder::LayoutFor(shapedHeavy, heavy, 1000.0F, false);
+
+		ASSERT_NE(lightLayout, nullptr);
+		ASSERT_NE(heavyLayout, nullptr);
+		EXPECT_GT(heavyLayout->Lines[0].Width, lightLayout->Lines[0].Width);
+	}
+
+	TEST_F(TextLayoutTest, VariationSettingsOverrideWeight)
+	{
+		auto style = testStyle();
+		style.Request.Weight = 900.0F;
+		style.Variations = mocca::styles::detail::internFontVariations(
+			FontVariationsType{{
+				{
+					.Tag = FontTag("wght"),
+					.Value = 250.0F,
+				},
+			}}
+		);
+
+		auto shaped = TextShaper::Shape("Heavy", style);
+		ASSERT_NE(shaped, nullptr);
+
+		auto layout =
+			TextLayoutBuilder::LayoutFor(shaped, style, 1000.0F, false);
+		ASSERT_NE(layout, nullptr);
+		ASSERT_FALSE(layout->Runs.empty());
+
+		auto axis = weightAxis(layout->Runs[0].Variations);
+		ASSERT_TRUE(axis.has_value());
+		EXPECT_FLOAT_EQ(*axis, 250.0F);
 	}
 
 	TEST_F(TextLayoutTest, WrapsAtNarrowWidth)

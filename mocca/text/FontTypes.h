@@ -1,8 +1,10 @@
 #pragma once
 #include "utils/Range.h"
 #include "style/StyleEnums.h"
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -62,6 +64,29 @@ namespace mocca::mtext
 	using FontSource = std::variant<std::string, FontMemorySource>;
 	using FontFaceId = size_t;
 
+	struct FontVariation
+	{
+		uint32_t Tag = 0;
+		float Value = 0;
+
+		friend auto operator==(const FontVariation&, const FontVariation&)
+			-> bool = default;
+	};
+
+	struct FontVariationList
+	{
+		std::vector<FontVariation> Axes;
+
+		[[nodiscard]] auto Empty() const -> bool
+		{
+			return Axes.empty();
+		}
+
+		friend auto
+		operator==(const FontVariationList&, const FontVariationList&)
+			-> bool = default;
+	};
+
 	struct FontRequest
 	{
 		float Weight = 400.0F;
@@ -120,6 +145,7 @@ namespace mocca::mtext
 		struct ShapedItem
 		{
 			FontFaceId Face = SIZE_MAX;
+			FontVariationList Variations;
 			uint32_t Upem = 1000;
 			uint32_t Start = 0;
 			uint32_t End = 0;
@@ -145,6 +171,7 @@ namespace mocca::mtext
 			std::string Content;
 
 			FontFaceId StrutFace = SIZE_MAX;
+			FontVariationList StrutVariations;
 			uint32_t StrutUpem = 1000;
 			int32_t StrutAscender = 0;
 			int32_t StrutDescender = 0;
@@ -203,5 +230,26 @@ namespace mocca::mtext
 		No = 0,
 		Allow = 1,
 		Must = 2,
+	};
+}
+
+namespace std
+{
+	template <> struct hash<mocca::mtext::FontVariationList>
+	{
+		auto operator()(const mocca::mtext::FontVariationList& v) const noexcept
+			-> size_t
+		{
+			size_t h = std::hash<size_t>{}(v.Axes.size());
+			auto mix = [&h](size_t value) -> void
+			{ h ^= value + 0x9E3779B97F4A7C15ULL + (h << 6) + (h >> 2); };
+
+			for (const auto& axis : v.Axes)
+			{
+				mix(std::hash<uint32_t>{}(axis.Tag));
+				mix(std::hash<uint32_t>{}(std::bit_cast<uint32_t>(axis.Value)));
+			}
+			return h;
+		}
 	};
 }

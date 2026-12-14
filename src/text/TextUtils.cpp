@@ -186,6 +186,7 @@ namespace mocca::mtext::detail
 
 			ShapedRun run;
 			run.Face = item.Face;
+			run.Variations = item.Variations;
 			run.Size = Style.SizePx;
 			run.Start = Clusters[k].Start;
 			run.End = Clusters[j - 1].End;

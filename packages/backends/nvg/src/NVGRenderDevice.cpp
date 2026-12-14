@@ -414,6 +414,11 @@ namespace mocca::backends
 							return;
 						}
 
+						// README: nanovg is very incomplete, a lot actually. and due to that
+						// it does not handle stuff like font weights, nor does it shape properly
+						// (it shapes separately). The text you see on the nanovg backend is *not*
+						// a reflection of mocca capabilities. If you want true text, use Skia.
+
 						nvgGlobalAlpha(_vg, c.Paint.Opacity);
 						nvgTextLetterSpacing(_vg, 0.0F);
 						nvgTextAlign(_vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
