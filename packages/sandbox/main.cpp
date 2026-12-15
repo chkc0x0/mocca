@@ -8,6 +8,7 @@
 #include "style/StyleHelpers.h"
 #include "utils/StartupTrace.h"
 #include "widgets/Button.h"
+#include "widgets/Headings.h"
 #include "widgets/Separator.h"
 #include "widgets/Switch.h"
 
@@ -96,18 +97,21 @@ auto Sandbox() -> Element
 {
 	using namespace mocca::styles;
 
-	return box({
-		.Style =
-			{
-				BackgroundColor(Color(0x191919)),
-				Padding(px(16)),
-				GapVertical(px(16)),
-				FlexDirection(FlexDirections::Column),
-			},
-		.Children = {
-			buttonShowcase(),
-			widgets::Switch({}),
-			widgets::Separator(),
+	return box(
+		{.Style =
+			 {
+				 BackgroundColor(Color(0x191919)),
+				 Padding(px(16)),
+				 GapVertical(px(16)),
+				 FlexDirection(FlexDirections::Column),
+			 },
+		 .Children = {
+			 buttonShowcase(),
+			 widgets::Switch({}),
+			 widgets::Separator(),
+			 sandbox::h1("Hello"),
+			 sandbox::h2("Hello"),
+			 sandbox::h3("Hello")
 		},
 	});
 }

@@ -1,3 +1,8 @@
+sandbox_sources = [
+	'main.cpp',
+	'widgets/src/Headings.cpp'
+]
+
 mono_font = custom_target(
 	'sandbox-mono-font',
 	input: 'JetBrainsMono.ttf',
@@ -13,7 +18,7 @@ mono_font = custom_target(
 
 executable(
 	'sandbox',
-	sources: ['main.cpp', mono_font],
+	sources: [sandbox_sources, mono_font],
 	dependencies: [
 		dependency('mocca'),
 		dependency('mocca-backend-sdl'),
