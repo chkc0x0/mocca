@@ -28,66 +28,60 @@ ninja -C build
 
 ## getting started
 
-first you gotta write your own [PlatformInterface](mocca/platform/PlatformInterface.h),
-[PlatformSurface](mocca/platform/PlatformSurface.h), [RenderDevice](mocca/gfx/RenderDevice.h), and [Renderer](mocca/gfx/Renderer.h) implementations
-
-(looking back at it it's a lot damn)
+first you gotta link your app with `mocca` (of course, duh), then you can (optionally) link the 
+`mocca-backend-skia` and `mocca-backend-sdl` libraries to get ready-made backends.
+these are optional but they save a lot of hassle
 
 then you can write your app like normal, a bit like so:
 
 ```cpp
-#include "MyPlatformInterface.h"
+#include "sdl3/SDL3PlatformInterface.h"
 #include "core/Application.h"
 #include "core/Element.h"
 #include "core/Hooks.h"
-#include "MyRenderDevice.h"
+#include "skia/SkiaRenderDevice.h"
 #include "widgets/Button.h"
 
 using namespace mocca;
 
 auto App() -> Element
 {
- auto [counter, setCounter] = useState(0);
+	auto [counter, setCounter] = useState(0);
 
- return box({
-  .Style =
-   {
-    mocca::styles::FontFamily("My Font"),
-   },
-  .Children = {
-   widgets::basic::button({
-    .Children =
-     {
-      text("Counter: " + std::to_string(counter)),
-     },
-    .OnPress = [setCounter](auto& ev) -> auto
-    { setCounter([](auto& c) -> auto { return c + 1; }); },
-   }),
-  },
- });
+	return box({
+		.Children = {
+			widgets::Button({
+				.OnPress = [setCounter](auto& ev) -> auto
+				{ setCounter([](auto& c) -> auto { return c + 1; }); },
+				.Children = {
+					text("Counter: " + std::to_string(counter)),
+				},
+			}),
+		},
+	});
 }
 
 auto main(int argc, const char** argv) -> int
 {
- auto app = Application("com.my.app");
- app.SetRenderDevice<MyRenderDevice>();
- app.SetPlatformInterface(createMyPlatformInterface());
+	auto app = Application("com.my.app");
+	app.SetRenderDevice(backends::createSkiaRenderDevice());
+	app.SetPlatformInterface(backends::createSDL3PlatformInterface());
 
- app.RegisterSurface({
-  .Width = 800,
-  .Height = 600,
-  .Title = "App",
-  .Flags = SurfaceFlags::External,
-  .Root = App,
- });
+	app.RegisterSurface({
+		.Width = 800,
+		.Height = 600,
+		.Title = "App",
+		.Flags = SurfaceFlags::External,
+		.Root = App,
+	});
 
- while (app.IsRunning())
- {
-  app.Tick();
-  app.Render();
- }
+	while (app.IsRunning())
+	{
+		app.Tick();
+		app.Render();
+	}
 
- return 0;
+	return 0;
 }
 ```
 

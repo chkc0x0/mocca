@@ -19,10 +19,9 @@ namespace mocca
 
 	namespace styles
 	{
-
 		struct StyleRule
 		{
-			Selector Selector;
+			class Selector Selector;
 			StyleList Declarations;
 			std::uint32_t Specificity = 0;
 			std::uint32_t Order = 0;
