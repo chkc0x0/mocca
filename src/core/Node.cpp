@@ -102,6 +102,12 @@ namespace mocca::detail
 	void Node::SyncYogaChildren()
 	{
 		mc_profileFunction();
+
+		if (!SubtreeGeometryDirty)
+		{
+			return;
+		}
+
 		if (YogaNode != nullptr)
 		{
 			if (YogaDirty)
@@ -110,31 +116,36 @@ namespace mocca::detail
 				YogaDirty = false;
 			}
 
-			auto expected = std::vector<YGNodeRef>{};
-			CollectFlatYogaChildren(*this, expected);
-
-			size_t have = YGNodeGetChildCount(YogaNode);
-			size_t keep = 0;
-			while (keep < have && keep < expected.size() &&
-				   YGNodeGetChild(YogaNode, keep) == expected[keep])
+			if (ChildrenDirty)
 			{
-				++keep;
-			}
+				auto expected = std::vector<YGNodeRef>{};
+				CollectFlatYogaChildren(*this, expected);
 
-			while (YGNodeGetChildCount(YogaNode) > keep)
-			{
-				YGNodeRemoveChild(YogaNode, YGNodeGetChild(YogaNode, keep));
-			}
+				size_t have = YGNodeGetChildCount(YogaNode);
+				size_t keep = 0;
+				while (keep < have && keep < expected.size() &&
+					   YGNodeGetChild(YogaNode, keep) == expected[keep])
+				{
+					++keep;
+				}
 
-			for (size_t i = keep; i < expected.size(); ++i)
-			{
-				YGNodeInsertChild(YogaNode, expected[i], i);
+				while (YGNodeGetChildCount(YogaNode) > keep)
+				{
+					YGNodeRemoveChild(YogaNode, YGNodeGetChild(YogaNode, keep));
+				}
+
+				for (size_t i = keep; i < expected.size(); ++i)
+				{
+					YGNodeInsertChild(YogaNode, expected[i], i);
+				}
+
+				ChildrenDirty = false;
 			}
 		}
 
 		for (auto& child : Children)
 		{
-			if (child)
+			if (child && child->SubtreeGeometryDirty)
 			{
 				child->SyncYogaChildren();
 			}
@@ -268,33 +279,42 @@ namespace mocca::detail
 			y += YGNodeLayoutGetTop(n.YogaNode);
 		}
 
-		n.LayoutPos = {.X = x, .Y = y};
+		float w = n.YogaNode != nullptr ? YGNodeLayoutGetWidth(n.YogaNode)
+										: 0.0F;
+		float h = n.YogaNode != nullptr ? YGNodeLayoutGetHeight(n.YogaNode)
+										: 0.0F;
 
-		Rectangle rect{};
-		if (n.YogaNode != nullptr)
+		bool moved = x != n.LayoutPos.X || y != n.LayoutPos.Y ||
+					 w != n.LayoutSize.X || h != n.LayoutSize.Y;
+
+		if (!moved && !n.SubtreeGeometryDirty)
 		{
-			rect = {
-				.X = x,
-				.Y = y,
-				.Width = YGNodeLayoutGetWidth(n.YogaNode),
-				.Height = YGNodeLayoutGetHeight(n.YogaNode),
-			};
+			return n.SubtreeBounds;
 		}
+
+		n.LayoutPos = {.X = x, .Y = y};
+		n.LayoutSize = {.X = w, .Y = h};
+
+		Rectangle rect{.X = x, .Y = y, .Width = w, .Height = h};
 
 		gfx::Matrix transform = ComputeNodeTransform(n, rect);
 		Rectangle bounds = transform.MapRect(rect);
 
 		for (auto& child : n.Children)
 		{
-			if (child)
+			if (child == nullptr)
 			{
-				bounds = bounds.Union(
-					transform.MapRect(AccumulateSubtreeBounds(*child, x, y))
-				);
+				continue;
 			}
+
+			Rectangle childBounds = (moved || child->SubtreeGeometryDirty)
+										? AccumulateSubtreeBounds(*child, x, y)
+										: child->SubtreeBounds;
+			bounds = bounds.Union(transform.MapRect(childBounds));
 		}
 
 		n.SubtreeBounds = bounds;
+		n.SubtreeGeometryDirty = false;
 		return bounds;
 	}
 
@@ -547,6 +567,8 @@ namespace mocca::detail
 		YogaDirty = true;
 		StyleDirty = true;
 		DecoDirty = true;
+		MarkStyleUp();
+		MarkGeometryUp();
 
 		if (auto* ctx = useCtx(); ctx != nullptr)
 		{
@@ -767,6 +789,14 @@ namespace mocca::detail
 						(DepGroups & parentChangedGroups) != 0;
 		bool animating = !Transitions.empty();
 
+		bool hasParts = Parts != nullptr || !PartTransitions.empty() ||
+						SubtreeHasParts;
+		if (!needGoal && !animating && !SubtreeStyleDirty && !hasParts)
+		{
+			ChangedGroups = 0;
+			return;
+		}
+
 		auto& store = styles::detail::styleStore();
 
 		uint8_t changed = 0;
@@ -828,6 +858,11 @@ namespace mocca::detail
 			DecoDirty = true;
 		}
 
+		if ((changed & (styles::LayoutGroups | styles::TransformGroupBit)) != 0)
+		{
+			MarkGeometryUp();
+		}
+
 		if ((changed & styles::LayoutGroups) != 0)
 		{
 			YogaDirty = true;
@@ -853,13 +888,29 @@ namespace mocca::detail
 			}
 		}
 
+		const styles::ComputedStyle& self = ResolveStyle();
+		bool anyChildDirty = false;
+
 		for (auto& child : Children)
 		{
-			if (child)
+			if (!child)
 			{
-				child->ComputeStyle(ResolveStyle(), dt, changed);
+				continue;
 			}
+
+			if ((child->DepGroups & changed) == 0 &&
+				!child->SubtreeStyleDirty && !child->SubtreeHasParts &&
+				child->Parts == nullptr && child->PartTransitions.empty())
+			{
+				child->ChangedGroups = 0;
+				continue;
+			}
+
+			child->ComputeStyle(self, dt, changed);
+			anyChildDirty = anyChildDirty || child->SubtreeStyleDirty;
 		}
+
+		SubtreeStyleDirty = animating || anyChildDirty;
 	}
 
 	auto findActiveTransition(
@@ -2258,6 +2309,11 @@ namespace mocca::detail
 	{
 		mc_profileFunction();
 
+		if (parent != nullptr)
+		{
+			parent->MarkChildrenDirty();
+		}
+
 		std::unordered_map<ElementKey, std::unique_ptr<Node>> oldKeyed;
 		std::vector<std::unique_ptr<Node>> oldUnkeyed;
 		for (auto& child : oldChildren)
@@ -2301,6 +2357,14 @@ namespace mocca::detail
 			if (reconciled)
 			{
 				reconciled->Parent = parent;
+				if (reconciled->SubtreeStyleDirty)
+				{
+					reconciled->MarkStyleUp();
+				}
+				if (reconciled->SubtreeGeometryDirty)
+				{
+					reconciled->MarkGeometryUp();
+				}
 				newChildren.push_back(std::move(reconciled));
 			}
 		}
@@ -2341,6 +2405,7 @@ namespace mocca::detail
 
 		if (aligned)
 		{
+			bool childrenChanged = old.size() != kids.size();
 			std::vector<std::unique_ptr<Node>> out;
 			out.reserve(kids.size());
 			for (size_t i = 0; i < kids.size(); ++i)
@@ -2354,15 +2419,32 @@ namespace mocca::detail
 				{
 					prev = ReviveChild(parent, kids[i]);
 				}
+				auto* prevRaw = prev.get();
 				if (auto n = Reconcile(std::move(prev), &kids[i]))
 				{
 					n->Parent = parent;
+					if (n.get() != prevRaw)
+					{
+						childrenChanged = true;
+					}
+					if (n->SubtreeStyleDirty)
+					{
+						n->MarkStyleUp();
+					}
+					if (n->SubtreeGeometryDirty)
+					{
+						n->MarkGeometryUp();
+					}
 					out.push_back(std::move(n));
 				}
 			}
 			for (size_t i = kids.size(); i < old.size(); ++i)
 			{
 				DetachChild(std::move(old[i]));
+			}
+			if (childrenChanged && parent != nullptr)
+			{
+				parent->MarkChildrenDirty();
 			}
 			return out;
 		}
@@ -2423,6 +2505,7 @@ namespace mocca::detail
 			{
 				oldNode->Kind = incoming;
 				YGNodeMarkDirty(oldNode->YogaNode);
+				oldNode->MarkGeometryUp();
 			}
 
 			YGNodeSetMeasureFunc(
@@ -2434,6 +2517,10 @@ namespace mocca::detail
 		oldNode->Events = newElement->Events;
 		oldNode->Focus = newElement->Focus;
 		oldNode->Parts = newElement->Parts;
+		if (oldNode->Parts != nullptr || !oldNode->PartTransitions.empty())
+		{
+			oldNode->MarkHasPartsUp();
+		}
 		bool sheetsDirty = false;
 		if (oldNode->ElementId != newElement->Id)
 		{
@@ -2458,6 +2545,7 @@ namespace mocca::detail
 			oldNode->InlineStyle = newElement->Style;
 			oldNode->Declared.Assign(oldNode->InlineStyle);
 			oldNode->StyleDirty = true;
+			oldNode->MarkStyleUp();
 			oldNode->DepGroups = oldNode->Declared.DependentGroups();
 			sheetsDirty = true;
 		}
@@ -2710,6 +2798,7 @@ namespace mocca::detail
 		if (States != before)
 		{
 			StyleDirty = true;
+			MarkStyleUp();
 			if (Surface != nullptr)
 			{
 				Surface->MarkStyleSheetsDirty(Id);
@@ -2739,6 +2828,7 @@ namespace mocca::detail
 			{
 				CustomStates.erase(it);
 				StyleDirty = true;
+				MarkStyleUp();
 				if (Surface != nullptr)
 				{
 					Surface->MarkStyleSheetsDirty(Id);
@@ -2751,6 +2841,7 @@ namespace mocca::detail
 		{
 			CustomStates.push_back(hash);
 			StyleDirty = true;
+			MarkStyleUp();
 			if (Surface != nullptr)
 			{
 				Surface->MarkStyleSheetsDirty(Id);

@@ -695,7 +695,14 @@ namespace mocca
 			if (node->Declared.Assign(declared))
 			{
 				node->StyleDirty = true;
+				node->MarkStyleUp();
 				node->DepGroups = node->Declared.DependentGroups();
+			}
+
+			if (node->Parts != nullptr || !node->PartTransitions.empty())
+			{
+				node->StyleDirty = true;
+				node->MarkStyleUp();
 			}
 		};
 
@@ -822,46 +829,53 @@ namespace mocca
 			_root->YogaDirty = true;
 		}
 
-		_root->BuildYogaTree();
+		bool geometryDirty = _root->SubtreeGeometryDirty;
+
+		if (geometryDirty)
 		{
-			mc_profileScope("YGNodeCalculateLayout");
+			_root->BuildYogaTree();
 
-			float availableWidth = IsAutomaticSize() ? YGUndefined
-													 : _desc.Width;
-			float availableHeight = IsAutomaticSize() ? YGUndefined
-													  : _desc.Height;
-
-			YGNodeCalculateLayout(
-				_root->YogaNode,
-				availableWidth,
-				availableHeight,
-				static_cast<YGDirection>(
-					static_cast<int>(
-						_root->ResolveStyle()
-							.Get<styles::StyleProperty::LayoutDirection>()
-					) +
-					1
-				)
-			);
-		}
-
-		if (IsAutomaticSize())
-		{
-			float width = YGNodeLayoutGetWidth(_root->YogaNode);
-			float height = YGNodeLayoutGetHeight(_root->YogaNode);
-
-			if (!std::isnan(width))
+			if (YGNodeIsDirty(_root->YogaNode))
 			{
-				_desc.Width = width;
-			}
-			if (!std::isnan(height))
-			{
-				_desc.Height = height;
-			}
-		}
+				mc_profileScope("YGNodeCalculateLayout");
 
-		_root->UpdateSubtreeBounds();
-		detail::reclampScrollOffsets(_root.get());
+				float availableWidth = IsAutomaticSize() ? YGUndefined
+														 : _desc.Width;
+				float availableHeight = IsAutomaticSize() ? YGUndefined
+														  : _desc.Height;
+
+				YGNodeCalculateLayout(
+					_root->YogaNode,
+					availableWidth,
+					availableHeight,
+					static_cast<YGDirection>(
+						static_cast<int>(
+							_root->ResolveStyle()
+								.Get<styles::StyleProperty::LayoutDirection>()
+						) +
+						1
+					)
+				);
+			}
+
+			if (IsAutomaticSize())
+			{
+				float width = YGNodeLayoutGetWidth(_root->YogaNode);
+				float height = YGNodeLayoutGetHeight(_root->YogaNode);
+
+				if (!std::isnan(width))
+				{
+					_desc.Width = width;
+				}
+				if (!std::isnan(height))
+				{
+					_desc.Height = height;
+				}
+			}
+
+			_root->UpdateSubtreeBounds();
+			detail::reclampScrollOffsets(_root.get());
+		}
 	}
 
 	void Surface::Tick(double dt)
@@ -2888,6 +2902,7 @@ namespace mocca
 		if (node.Declared.Assign(declared))
 		{
 			node.StyleDirty = true;
+			node.MarkStyleUp();
 			node.DepGroups = node.Declared.DependentGroups();
 		}
 

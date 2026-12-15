@@ -99,6 +99,47 @@ namespace mocca::detail
 		bool YogaDirty = true;
 		uint64_t TextStamp = 0;
 		bool DecoDirty = true;
+
+		bool SubtreeStyleDirty = true;
+		bool SubtreeGeometryDirty = true;
+		bool ChildrenDirty = true;
+		bool SubtreeHasParts = false;
+
+		void MarkStyleUp()
+		{
+			SubtreeStyleDirty = true;
+			for (Node* n = Parent; n != nullptr && !n->SubtreeStyleDirty;
+				 n = n->Parent)
+			{
+				n->SubtreeStyleDirty = true;
+			}
+		}
+
+		void MarkGeometryUp()
+		{
+			SubtreeGeometryDirty = true;
+			for (Node* n = Parent; n != nullptr && !n->SubtreeGeometryDirty;
+				 n = n->Parent)
+			{
+				n->SubtreeGeometryDirty = true;
+			}
+		}
+
+		void MarkHasPartsUp()
+		{
+			SubtreeHasParts = true;
+			for (Node* n = Parent; n != nullptr && !n->SubtreeHasParts;
+				 n = n->Parent)
+			{
+				n->SubtreeHasParts = true;
+			}
+		}
+
+		void MarkChildrenDirty()
+		{
+			ChildrenDirty = true;
+			MarkGeometryUp();
+		}
 		NodeLife Life = NodeLife::Alive;
 		bool SubtreeWantsZombie = false;
 		FocusMode Focus = FocusMode::None;
@@ -113,6 +154,7 @@ namespace mocca::detail
 
 		Vector2 ScrollOffset{.X = 0, .Y = 0};
 		Vector2 LayoutPos{.X = 0, .Y = 0};
+		Vector2 LayoutSize{.X = -1.0F, .Y = -1.0F};
 		Rectangle SubtreeBounds{};
 		std::vector<std::unique_ptr<Node>> Children;
 		std::variant<
