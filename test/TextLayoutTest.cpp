@@ -7,6 +7,7 @@
 #include "text/Measure.h"
 #include "text/TextGeometry.h"
 #include "text/TextLayoutBuilder.h"
+#include "text/EmbeddedFont.h"
 #include "text/FontRegistry.h"
 #include "text/TextLayout.h"
 #include "text/TextShaper.h"
@@ -15,10 +16,6 @@
 #include <cmath>
 #include <filesystem>
 #include <optional>
-
-#ifndef mc_testFont
-#	define mc_testFont ""
-#endif
 
 #ifndef mc_testCjkFont
 #	define mc_testCjkFont ""
@@ -73,17 +70,14 @@ namespace mtest
 			TextShaper::PurgeCache();
 			TextLayoutBuilder::PurgeCache();
 
-			if (mc_testFont[0] == '\0')
-			{
-				GTEST_SKIP() << "test font path was not defined at build time";
-			}
-
-			App().Fonts().RegisterFile(
-				mc_testFont,
+			App().Fonts().RegisterMemory(
+				mocca::mtext::detail::embeddedInterFont(),
+				false,
 				FontDescriptorOverrides{.Family = "Test"}
 			);
-			App().Fonts().RegisterFile(
-				mc_testFont,
+			App().Fonts().RegisterMemory(
+				mocca::mtext::detail::embeddedInterFont(),
+				false,
 				FontDescriptorOverrides{.Family = "sans-serif"}
 			);
 
@@ -375,15 +369,17 @@ namespace mtest
 	TEST_F(TextLayoutTest, FamilyWeightsPickRequestedFace)
 	{
 		auto& fonts = App().Fonts();
-		fonts.RegisterFile(
-			mc_testFont,
+		fonts.RegisterMemory(
+			mocca::mtext::detail::embeddedInterFont(),
+			false,
 			FontDescriptorOverrides{
 				.Family = "Weights",
 				.Weight = mocca::Range<float>(300.0F),
 			}
 		);
-		fonts.RegisterFile(
-			mc_testFont,
+		fonts.RegisterMemory(
+			mocca::mtext::detail::embeddedInterFont(),
+			false,
 			FontDescriptorOverrides{
 				.Family = "Weights",
 				.Weight = mocca::Range<float>(700.0F),
@@ -785,12 +781,9 @@ namespace mtest
 		void SetUp() override
 		{
 			SurfaceTest::SetUp();
-			if (mc_testFont[0] == '\0')
-			{
-				GTEST_SKIP() << "test font path was not defined at build time";
-			}
-			App().Fonts().RegisterFile(
-				mc_testFont,
+			App().Fonts().RegisterMemory(
+				mocca::mtext::detail::embeddedInterFont(),
+				false,
 				FontDescriptorOverrides{.Family = "sans-serif"}
 			);
 		}
@@ -865,12 +858,9 @@ namespace mtest
 		void SetUp() override
 		{
 			SurfaceTest::SetUp();
-			if (mc_testFont[0] == '\0')
-			{
-				GTEST_SKIP() << "test font path was not defined at build time";
-			}
-			App().Fonts().RegisterFile(
-				mc_testFont,
+			App().Fonts().RegisterMemory(
+				mocca::mtext::detail::embeddedInterFont(),
+				false,
 				FontDescriptorOverrides{.Family = "sans-serif"}
 			);
 		}

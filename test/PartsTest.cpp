@@ -4,14 +4,8 @@
 #include "core/NodeRef.h"
 #include "core/Part.h"
 #include "style/StyleHelpers.h"
-#include "text/FontRegistry.h"
-#include "text/TextGeometry.h"
 #include "yoga/YGNode.h"
 #include <optional>
-
-#ifndef mc_testFont
-#	define mc_testFont ""
-#endif
 
 namespace mtest
 {
@@ -29,14 +23,6 @@ namespace mtest
 		void SetUp() override
 		{
 			SurfaceTest::SetUp();
-			if (mc_testFont[0] == '\0')
-			{
-				GTEST_SKIP() << "test font path was not defined at build time";
-			}
-			App().Fonts().RegisterFile(
-				mc_testFont,
-				mocca::mtext::FontDescriptorOverrides{.Family = "sans-serif"}
-			);
 		}
 	};
 
@@ -337,13 +323,14 @@ namespace mtest
 											FontSize(px(16)),
 										},
 									.Content = "hello world",
-									.Parts = {
-										partCaret(
-											"caret",
-											3,
-											{BackgroundColor(colors::Red)}
-										),
-									},
+									.Parts =
+										{
+											partCaret(
+												"caret",
+												3,
+												{BackgroundColor(colors::Red)}
+											),
+										},
 									.Ref = textRef,
 								}
 							),
@@ -449,13 +436,14 @@ namespace mtest
 											FontSize(px(16)),
 										},
 									.Content = "hello world hello world",
-									.Parts = {
-										partCaret(
-											"caret",
-											5,
-											{BackgroundColor(colors::Red)}
-										),
-									},
+									.Parts =
+										{
+											partCaret(
+												"caret",
+												5,
+												{BackgroundColor(colors::Red)}
+											),
+										},
 									.Ref = textRef,
 								}
 							),
@@ -536,19 +524,18 @@ namespace mtest
 				return box(
 					BoxDescriptor{
 						.Style = {Width(px(33)), Height(px(18))},
-						.Parts =
-							{
-								part(
-									"thumb",
-									{
-										Margin(px(2)),
-										Left(px(17)),
-										Width(px(18)),
-										Height(px(14)),
-										BackgroundColor(colors::Red),
-									}
-								),
-							},
+						.Parts = {
+							part(
+								"thumb",
+								{
+									Margin(px(2)),
+									Left(px(17)),
+									Width(px(18)),
+									Height(px(14)),
+									BackgroundColor(colors::Red),
+								}
+							),
+						},
 					}
 				);
 			}
@@ -636,42 +623,43 @@ namespace mtest
 								Overflow(OverflowType::Scroll),
 								FlexDirection(FlexDirections::Column),
 							},
-						.Children = {
-							box(BoxDescriptor{
-								.Style = {
-									Width(px(100)),
-									Height(px(400)),
-									FlexShrink(0),
-								},
-							}),
-						},
-						.Parts =
+						.Children =
 							{
-								part(
-									"host",
-									{
-										Left(px(0)),
-										Top(px(0)),
-										Width(px(5)),
-										Height(px(5)),
-										BackgroundColor(colors::Lime),
-									},
-									PartLayer::Above,
-									PartSpace::Host
-								),
-								part(
-									"content",
-									{
-										Left(px(0)),
-										Top(px(0)),
-										Width(px(5)),
-										Height(px(5)),
-										BackgroundColor(colors::Blue),
-									},
-									PartLayer::Above,
-									PartSpace::Content
-								),
+								box(BoxDescriptor{
+									.Style =
+										{
+											Width(px(100)),
+											Height(px(400)),
+											FlexShrink(0),
+										},
+								}),
 							},
+						.Parts = {
+							part(
+								"host",
+								{
+									Left(px(0)),
+									Top(px(0)),
+									Width(px(5)),
+									Height(px(5)),
+									BackgroundColor(colors::Lime),
+								},
+								PartLayer::Above,
+								PartSpace::Host
+							),
+							part(
+								"content",
+								{
+									Left(px(0)),
+									Top(px(0)),
+									Width(px(5)),
+									Height(px(5)),
+									BackgroundColor(colors::Blue),
+								},
+								PartLayer::Above,
+								PartSpace::Content
+							),
+						},
 					}
 				);
 			}
@@ -735,10 +723,8 @@ namespace mtest
 		ASSERT_TRUE(hostAfter.has_value());
 		ASSERT_TRUE(contentAfter.has_value());
 
-		EXPECT_FLOAT_EQ(hostAfter->Y, hostBefore->Y)
-			<< "host part stays still";
-		EXPECT_FLOAT_EQ(contentAfter->Y, contentBefore->Y - 40.0F)
-			<< "content part scrolls";
+		EXPECT_FLOAT_EQ(hostAfter->Y, hostBefore->Y);
+		EXPECT_FLOAT_EQ(contentAfter->Y, contentBefore->Y - 40.0F);
 	}
 
 	TEST_F(PartsTest, BoxHostPaintOrder)
@@ -750,40 +736,41 @@ namespace mtest
 				return box(
 					BoxDescriptor{
 						.Style = {Width(px(100)), Height(px(100))},
-						.Children = {
-							box(BoxDescriptor{
-								.Style = {
-									Width(px(10)),
-									Height(px(10)),
-									BackgroundColor(colors::Blue),
-								},
-							}),
-						},
-						.Parts =
+						.Children =
 							{
-								part(
-									"behind",
-									{
-										Left(px(0)),
-										Top(px(0)),
-										Right(px(0)),
-										Bottom(px(0)),
-										BackgroundColor(colors::Red),
-									},
-									PartLayer::Behind
-								),
-								part(
-									"above",
-									{
-										Left(px(0)),
-										Top(px(0)),
-										Right(px(0)),
-										Bottom(px(0)),
-										BackgroundColor(colors::Green),
-									},
-									PartLayer::Above
-								),
+								box(BoxDescriptor{
+									.Style =
+										{
+											Width(px(10)),
+											Height(px(10)),
+											BackgroundColor(colors::Blue),
+										},
+								}),
 							},
+						.Parts = {
+							part(
+								"behind",
+								{
+									Left(px(0)),
+									Top(px(0)),
+									Right(px(0)),
+									Bottom(px(0)),
+									BackgroundColor(colors::Red),
+								},
+								PartLayer::Behind
+							),
+							part(
+								"above",
+								{
+									Left(px(0)),
+									Top(px(0)),
+									Right(px(0)),
+									Bottom(px(0)),
+									BackgroundColor(colors::Green),
+								},
+								PartLayer::Above
+							),
+						},
 					}
 				);
 			}
@@ -816,18 +803,19 @@ namespace mtest
 				return box(
 					BoxDescriptor{
 						.Style = {Width(px(50)), Height(px(50))},
-						.Parts = {
-							part(
-								"huge",
-								{
-									Left(px(0)),
-									Top(px(0)),
-									Width(px(500)),
-									Height(px(500)),
-									BackgroundColor(colors::Red),
-								}
-							),
-						},
+						.Parts =
+							{
+								part(
+									"huge",
+									{
+										Left(px(0)),
+										Top(px(0)),
+										Width(px(500)),
+										Height(px(500)),
+										BackgroundColor(colors::Red),
+									}
+								),
+							},
 						.Ref = hostRef,
 					}
 				);

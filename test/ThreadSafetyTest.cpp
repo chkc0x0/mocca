@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "text/EmbeddedFont.h"
 #include "core/Logger.h"
 #include "text/FontCoverage.h"
 #include "text/FontRegistry.h"
@@ -14,10 +15,6 @@
 #include <thread>
 #include <vector>
 
-#ifndef mc_testFont
-#	define mc_testFont ""
-#endif
-
 namespace mtest
 {
 	using mocca::mtext::FontDescriptorOverrides;
@@ -30,13 +27,9 @@ namespace mtest
 		void SetUp() override
 		{
 			AppTest::SetUp();
-			if (mc_testFont[0] == '\0')
-			{
-				GTEST_SKIP() << "test font path was not defined at build time";
-			}
-
-			App().Fonts().RegisterFile(
-				mc_testFont,
+			App().Fonts().RegisterMemory(
+				mocca::mtext::detail::embeddedInterFont(),
+				false,
 				FontDescriptorOverrides{.Family = "Test"}
 			);
 

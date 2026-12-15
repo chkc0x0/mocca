@@ -15,15 +15,25 @@ subdir('src')
 
 cmake = import('cmake')
 
+third_party_opts = []
+if get_option('optimization') == '0'
+	third_party_opts = ['optimization=2']
+endif
+
 cmake_options = cmake.subproject_options()
 cmake_options.add_cmake_defines({'WITH_PIC': true})
+if third_party_opts.length() > 0
+	cmake_options.set_override_option('optimization', '2')
+endif
 
 yoga_dep = cmake.subproject('yoga', options: cmake_options).dependency('yogacore')
 
 dependencies = [
 	yoga_dep,
 	dependency('harfbuzz'),
-	subproject('SheenBidi').get_variable('sheenbidi_dep'),
+	subproject('SheenBidi', default_options: third_party_opts).get_variable(
+		'sheenbidi_dep',
+	),
 	subproject('stb').get_variable('stb_image_dep'),
 	dependency('libunibreak'),
 	dependency('libutf8proc'),

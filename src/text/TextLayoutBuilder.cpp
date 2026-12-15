@@ -12,7 +12,7 @@
 
 namespace mocca::mtext::detail
 {
-	LayoutCache TextLayoutBuilder::cache{64};
+	LayoutCache TextLayoutBuilder::cache{4096};
 	std::atomic<uint64_t> TextLayoutBuilder::layoutBuilds{0};
 	std::atomic<uint64_t> TextLayoutBuilder::layoutHits{0};
 

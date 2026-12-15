@@ -44,9 +44,6 @@ test_exe = executable(
 		'behaviors/TypeaheadTest.cpp',
 	),
 	include_directories: include_directories('.'),
-	cpp_args: [
-		'-Dmc_testFont="@0@"'.format(meson.project_source_root() / 'packages' / 'sandbox' / 'Inter.ttf'),
-	],
 	override_options: ['unity=on', 'unity_size=8'],
 )
 

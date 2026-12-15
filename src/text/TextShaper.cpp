@@ -20,7 +20,7 @@ namespace mocca::mtext::detail
 	std::atomic<uint64_t> TextShaper::shapeCalls{0};
 	std::atomic<uint64_t> TextShaper::shapeHits{0};
 	std::atomic<uint64_t> TextShaper::bidiResolves{0};
-	ShapeCache TextShaper::cache{64};
+	ShapeCache TextShaper::cache{4096};
 	std::atomic<uint64_t> TextShaper::nextShapedId{1};
 	std::atomic<bool> TextShaper::warnedNoFace{false};
 
