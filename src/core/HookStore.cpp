@@ -6,6 +6,27 @@
 
 namespace mocca::detail
 {
+	struct EffectScope
+	{
+		explicit EffectScope(HookStore& store) : _store(store)
+		{
+			_store.SetInEffect(true);
+		}
+
+		~EffectScope()
+		{
+			_store.SetInEffect(false);
+		}
+
+		EffectScope(const EffectScope&) = delete;
+		auto operator=(const EffectScope&) -> EffectScope& = delete;
+		EffectScope(EffectScope&&) = delete;
+		auto operator=(EffectScope&&) -> EffectScope& = delete;
+
+	private:
+		HookStore& _store;
+	};
+
 	auto HookStore::_indexHook(NodeId id, std::uint32_t hook) -> void
 	{
 		_hooksById[id].push_back(hook);
@@ -57,6 +78,7 @@ namespace mocca::detail
 			}
 			try
 			{
+				EffectScope scope(*this);
 				effect.Callback();
 			}
 			catch (const std::exception& e)
@@ -101,6 +123,7 @@ namespace mocca::detail
 				}
 				try
 				{
+					EffectScope scope(*this);
 					e.Callback();
 				}
 				catch (const std::exception& ex)
@@ -464,6 +487,7 @@ namespace mocca::detail
 	void HookStore::ClearDirty()
 	{
 		_dirtySet.clear();
+		_dirtyFromEffect = false;
 	}
 
 	void HookStore::InsertDirty(NodeId id)

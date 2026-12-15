@@ -81,7 +81,12 @@ namespace mocca
 				return key.Fallback();
 			}
 
-			detail::NodeId provider = _resolveProvider(key.Id());
+			return Read<T>(_resolveProvider(key.Id()), key);
+		}
+
+		template <class T>
+		auto Read(detail::NodeId provider, const ContextKey<T>& key) -> const T&
+		{
 			if (provider == 0)
 			{
 				return key.Fallback();
@@ -101,6 +106,21 @@ namespace mocca
 			}
 
 			return *static_cast<const T*>(vit->second.Value.get());
+		}
+
+		template <class T> auto Peek(const ContextKey<T>& key) -> const T&
+		{
+			if (!detail::hasCurrentFrame())
+			{
+				return key.Fallback();
+			}
+
+			return Read<T>(_resolveProvider(key.Id(), false), key);
+		}
+
+		template <class T> auto Peek(std::string_view key) -> const T&
+		{
+			return Peek<T>({key, {}});
 		}
 
 		template <class T> auto Get(std::string_view key, T fallback) -> T
@@ -127,6 +147,22 @@ namespace mocca
 
 		void RequestRepaint();
 
+	protected:
+		void NoteInput()
+		{
+			_inputThisFrame = true;
+		}
+		
+		[[nodiscard]] auto HadInputThisFrame() const -> bool
+		{
+			return _inputThisFrame;
+		}
+		
+		void ClearFrameInput()
+		{
+			_inputThisFrame = false;
+		}
+		
 	private:
 		struct ContextValue
 		{
@@ -154,6 +190,7 @@ namespace mocca
 		std::unordered_map<detail::NodeId, detail::Node*> _nodes;
 		Surface* _currentSurface{nullptr};
 		double _timeMs{0.0};
+		bool _inputThisFrame = false;
 
 		std::unordered_map<
 			detail::NodeId,
@@ -174,7 +211,8 @@ namespace mocca
 			std::shared_ptr<const void> value,
 			bool (*equals)(const void*, const void*)
 		);
-		auto _resolveProvider(std::uint64_t keyId) -> detail::NodeId;
+		auto _resolveProvider(std::uint64_t keyId, bool consume = true)
+			-> detail::NodeId;
 		void _endRender(detail::NodeId component);
 		void _removeComponents(const std::unordered_set<detail::NodeId>& ids);
 		void _invalidateConsumersOfKey(std::uint64_t keyId);

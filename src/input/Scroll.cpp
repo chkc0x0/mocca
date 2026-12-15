@@ -14,11 +14,12 @@ namespace mocca::detail
 	auto findScrollableAncestor(Node* node) -> Node*
 	{
 		mc_profileFunction();
-		
+
 		for (Node* n = node; n != nullptr; n = n->Parent)
 		{
-			if (n->IsBox() && n->ResolveStyle().Get<styles::StyleProperty::Overflow>() ==
-								  styles::OverflowType::Scroll)
+			if (n->IsBox() &&
+				n->ResolveStyle().Get<styles::StyleProperty::Overflow>() ==
+					styles::OverflowType::Scroll)
 			{
 				return n;
 			}
@@ -45,6 +46,81 @@ namespace mocca::detail
 		{
 			contentExtent(c.get(), maxX, maxY);
 		}
+	}
+
+	auto scrollMetrics(const Node* n) -> ScrollEvent
+	{
+		mc_profileFunction();
+
+		ScrollEvent ev{};
+		if (n == nullptr || n->YogaNode == nullptr)
+		{
+			return ev;
+		}
+
+		ev.OffsetX = n->ScrollOffset.X;
+		ev.OffsetY = n->ScrollOffset.Y;
+		ev.ViewportWidth = YGNodeLayoutGetWidth(n->YogaNode);
+		ev.ViewportHeight = YGNodeLayoutGetHeight(n->YogaNode);
+
+		const Rectangle& subtree = n->SubtreeBounds;
+		float contentMaxX = subtree.X + subtree.Width;
+		float contentMaxY = subtree.Y + subtree.Height;
+
+		ev.MaxX =
+			std::max<float>(0.0F, contentMaxX - (n->GetX() + ev.ViewportWidth));
+		ev.MaxY = std::max<float>(
+			0.0F,
+			contentMaxY - (n->GetY() + ev.ViewportHeight)
+		);
+		ev.ContentWidth = ev.ViewportWidth + ev.MaxX;
+		ev.ContentHeight = ev.ViewportHeight + ev.MaxY;
+
+		return ev;
+	}
+
+	void emitScroll(Node* n, Surface* surface, ScrollSource source)
+	{
+		if (n == nullptr || surface == nullptr)
+		{
+			return;
+		}
+
+		ScrollEvent ev = scrollMetrics(n);
+		ev.Source = source;
+
+		if (n->Events != nullptr && n->Events->Has(EventType::Scroll))
+		{
+			n->Events->Call(events::Scroll, ev);
+		}
+
+		surface->RequestRepaint();
+		surface->MarkA11yDirty();
+	}
+
+	auto
+	applyScroll(Node* n, Surface* surface, Vector2 offset, ScrollSource source)
+		-> bool
+	{
+		if (n == nullptr)
+		{
+			return false;
+		}
+
+		ScrollEvent before = scrollMetrics(n);
+		Vector2 next{
+			.X = std::clamp(offset.X, 0.0F, before.MaxX),
+			.Y = std::clamp(offset.Y, 0.0F, before.MaxY),
+		};
+
+		if (next == n->ScrollOffset)
+		{
+			return false;
+		}
+
+		n->ScrollOffset = next;
+		emitScroll(n, surface, source);
+		return true;
 	}
 
 	auto paintedRect(const Node& node) -> Rectangle
@@ -125,20 +201,9 @@ namespace mocca::detail
 		{
 			Rectangle viewport = paintedRect(*scrollable);
 
-			float contentMaxX = 0.0F;
-			float contentMaxY = 0.0F;
-			contentExtent(scrollable, contentMaxX, contentMaxY);
-
-			float maxSx = std::max<float>(
-				0.0F,
-				contentMaxX - (scrollable->GetX() +
-							   YGNodeLayoutGetWidth(scrollable->YogaNode))
-			);
-			float maxSy = std::max<float>(
-				0.0F,
-				contentMaxY - (scrollable->GetY() +
-							   YGNodeLayoutGetHeight(scrollable->YogaNode))
-			);
+			ScrollEvent metrics = scrollMetrics(scrollable);
+			float maxSx = metrics.MaxX;
+			float maxSy = metrics.MaxY;
 
 			float sx = scrollable->ScrollOffset.X;
 			float sy = scrollable->ScrollOffset.Y;
@@ -175,8 +240,12 @@ namespace mocca::detail
 				continue;
 			}
 
-			scrollable->ScrollOffset.X = sx;
-			scrollable->ScrollOffset.Y = sy;
+			applyScroll(
+				scrollable,
+				surface,
+				{.X = sx, .Y = sy},
+				ScrollSource::Keyboard
+			);
 			target.X -= dx;
 			target.Y -= dy;
 			changed = true;
@@ -201,20 +270,12 @@ namespace mocca::detail
 				styles::OverflowType::Scroll &&
 			n->YogaNode != nullptr)
 		{
-			float maxX = 0.0F;
-			float maxY = 0.0F;
-			contentExtent(n, maxX, maxY);
+			ScrollEvent metrics = scrollMetrics(n);
 
-			float vx = n->GetX();
-			float vy = n->GetY();
-			float vw = YGNodeLayoutGetWidth(n->YogaNode);
-			float vh = YGNodeLayoutGetHeight(n->YogaNode);
-
-			float maxSx = std::max(0.0F, maxX - (vx + vw));
-			float maxSy = std::max(0.0F, maxY - (vy + vh));
-
-			n->ScrollOffset.X = std::clamp(n->ScrollOffset.X, 0.0F, maxSx);
-			n->ScrollOffset.Y = std::clamp(n->ScrollOffset.Y, 0.0F, maxSy);
+			n->ScrollOffset.X =
+				std::clamp(n->ScrollOffset.X, 0.0F, metrics.MaxX);
+			n->ScrollOffset.Y =
+				std::clamp(n->ScrollOffset.Y, 0.0F, metrics.MaxY);
 		}
 
 		for (auto& c : n->Children)

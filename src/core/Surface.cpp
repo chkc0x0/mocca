@@ -1250,6 +1250,15 @@ namespace mocca
 			return;
 		}
 
+		if (!batch.Pointer.empty() || !batch.Keyboard.empty() ||
+			!batch.Text.empty())
+		{
+			if (auto* ctx = useCtx(); ctx != nullptr)
+			{
+				ctx->NoteInput();
+			}
+		}
+
 		for (const auto& ev : batch.Surface)
 		{
 			switch (ev.EventType)
@@ -1675,27 +1684,13 @@ namespace mocca
 		}
 
 		mc_profileScope("RouterPointer.Scroll");
-		scrollable->ScrollOffset.X += ev.ScrollX * mc_scrollStep;
-		scrollable->ScrollOffset.Y -= ev.ScrollY * mc_scrollStep;
 
-		float cw = YGNodeLayoutGetWidth(scrollable->YogaNode);
-		float ch = YGNodeLayoutGetHeight(scrollable->YogaNode);
+		Vector2 target{
+			.X = scrollable->ScrollOffset.X + (ev.ScrollX * mc_scrollStep),
+			.Y = scrollable->ScrollOffset.Y - (ev.ScrollY * mc_scrollStep),
+		};
 
-		float cmaxX = 0.0F;
-		float cmaxY = 0.0F;
-		detail::contentExtent(scrollable, cmaxX, cmaxY);
-
-		float maxSx = std::max<float>(0.0F, cmaxX - (scrollable->GetX() + cw));
-		float maxSy = std::max<float>(0.0F, cmaxY - (scrollable->GetY() + ch));
-
-		scrollable->ScrollOffset.X =
-			std::clamp(scrollable->ScrollOffset.X, 0.0F, maxSx);
-		scrollable->ScrollOffset.Y =
-			std::clamp(scrollable->ScrollOffset.Y, 0.0F, maxSy);
-
-		// TODO: if we add scroll dependent stuff, mark it dirty
-		RequestRepaint();
-		MarkA11yDirty();
+		detail::applyScroll(scrollable, this, target, ScrollSource::Wheel);
 	}
 
 	auto Surface::_dispatchToTree(PointerEvent& ev) -> detail::Node*

@@ -165,6 +165,13 @@ namespace mocca::behaviors
 		return instance.get();
 	}
 
+	template <class T>
+	auto usePrimitiveNoSubscribe(const PrimitiveKey<T>& key) -> T*
+	{
+		const auto& instance = useCtx()->Peek(key.Key);
+		return instance.get();
+	}
+
 	template <class T> class PrimitiveRef
 	{
 	public:

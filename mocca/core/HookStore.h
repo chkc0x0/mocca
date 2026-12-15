@@ -168,6 +168,10 @@ namespace mocca::detail
 			}
 
 			it->second = std::move(value);
+			if (_inEffect)
+			{
+				_dirtyFromEffect = true;
+			}
 			if (_markDirty)
 			{
 				_markDirty(id);
@@ -184,6 +188,10 @@ namespace mocca::detail
 				return;
 			}
 			fn(any_cast<T&>(it->second));
+			if (_inEffect)
+			{
+				_dirtyFromEffect = true;
+			}
 			if (_markDirty)
 			{
 				_markDirty(id);
@@ -217,6 +225,16 @@ namespace mocca::detail
 		auto DirtyCount() const -> size_t;
 		auto LastDirty() const -> uint64_t;
 
+		[[nodiscard]] auto DirtyFromEffect() const -> bool
+		{
+			return _dirtyFromEffect;
+		}
+
+		void SetInEffect(bool on)
+		{
+			_inEffect = on;
+		}
+
 	private:
 		auto _indexHook(NodeId id, std::uint32_t hook) -> void;
 		static auto CollectIds(Node* node) -> std::unordered_set<NodeId>;
@@ -233,5 +251,7 @@ namespace mocca::detail
 		std::function<void(NodeId)> _markDirty;
 
 		uint64_t _lastDirty = 0;
+		bool _inEffect = false;
+		bool _dirtyFromEffect = false;
 	};
 }

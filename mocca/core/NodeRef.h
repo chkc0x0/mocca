@@ -59,6 +59,11 @@ namespace mocca
 		void ScrollIntoView();
 		void ScrollRectIntoView(Rectangle target);
 
+		[[nodiscard]] auto ScrollOffset() const -> Vector2;
+		[[nodiscard]] auto ScrollExtent() const -> Vector2;
+		void ScrollTo(Vector2 offset);
+		void ScrollBy(Vector2 delta);
+
 		[[nodiscard]] auto IsZombie() const -> bool;
 		void ReleaseZombie();
 		void Revive();

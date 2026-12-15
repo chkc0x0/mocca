@@ -17,6 +17,7 @@ test_exe = executable(
 		'HarnessTest.cpp',
 		'HookTest.cpp',
 		'LayoutTest.cpp',
+		'ScrollAreaTest.cpp',
 		'NodeRefTest.cpp',
 		'PartsTest.cpp',
 		'RenderTest.cpp',

@@ -13,6 +13,11 @@
 - [ ] make color space a choice in anim (currently only oklab)
 - [ ] flip for properties without anim
 - [ ] widgets
+- [ ] scroll area: wheel over scrollbar
+- [ ] scroll area: stick to end, edge fades, corner, controller
+- [ ] scroll area: only make the viewport a tab stop when it overflows
+- [ ] split the scroll area primitive so scrolling does not rerender the content
+- [ ] leaving scroll area here to focus on other stuff
 - [ ] error boundaries
 - [ ] rt
 

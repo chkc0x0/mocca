@@ -29,7 +29,18 @@ namespace mocca::widgets
 						 };
 
 	template <class P>
-	concept PropsType = BaseProps<P> || ChildProps<P>;
+	concept PropsType = ChildProps<P> || BaseProps<P>;
+
+	struct BaseComponentProps
+	{
+		mc_baseComponentProps;
+	};
+
+	struct ChildComponentProps
+	{
+		mc_baseComponentProps;
+		mc_childComponentProps;
+	};
 
 	namespace detail
 	{
@@ -79,7 +90,7 @@ namespace mocca::widgets
 	template <class Derived, PropsType Props> struct Component
 	{
 	public:
-		auto operator()(const Props& p) const -> Element
+		auto operator()(const Props& p = {}) const -> Element
 		{
 			return component(
 				[](const Props& props) -> auto
@@ -115,13 +126,7 @@ private:                                                                       \
 	{                                                                          \
 		mc_defineComponentBody(name, props);                                   \
 	};                                                                         \
-	const name##_t name                                                        \
+	static constexpr name##_t name                                                        \
 	{                                                                          \
 	}
-
-	struct TestProps
-	{
-		mc_baseComponentProps;
-		mc_childComponentProps;
-	};
 }

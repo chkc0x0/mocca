@@ -123,7 +123,8 @@ namespace mocca
 		state.Provided.insert(keyId);
 	}
 
-	auto Context::_resolveProvider(std::uint64_t keyId) -> detail::NodeId
+	auto Context::_resolveProvider(std::uint64_t keyId, bool consume)
+		-> detail::NodeId
 	{
 		const auto& frame = detail::currentFrame();
 		detail::NodeId component = frame.Component;
@@ -204,16 +205,18 @@ namespace mocca
 			}
 		}
 
-		if (!_renders.empty())
+		if (!consume || _renders.empty())
 		{
-			RenderState& state = _renders.back();
-			state.Consumed.insert(keyId);
-
-			auto& record = _consumers[component][keyId];
-			record.Component = component;
-			record.Provider = provider;
-			record.Surface = surface;
+			return provider;
 		}
+
+		RenderState& state = _renders.back();
+		state.Consumed.insert(keyId);
+
+		auto& record = _consumers[component][keyId];
+		record.Component = component;
+		record.Provider = provider;
+		record.Surface = surface;
 
 		return provider;
 	}

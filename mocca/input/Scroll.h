@@ -1,4 +1,5 @@
 #pragma once
+#include "input/InputTypes.h"
 #include "utils/Math.h"
 
 namespace mocca
@@ -14,6 +15,17 @@ namespace mocca::detail
 
 	auto contentExtent(const Node* n, float& maxX, float& maxY) -> void;
 	auto reclampScrollOffsets(Node* n) -> void;
+
+	[[nodiscard]] auto scrollMetrics(const Node* n) -> ScrollEvent;
+
+	auto applyScroll(
+		Node* n,
+		Surface* surface,
+		Vector2 offset,
+		ScrollSource source = ScrollSource::Programmatic
+	) -> bool;
+
+	void emitScroll(Node* n, Surface* surface, ScrollSource source);
 
 	auto paintedRect(const Node& node) -> Rectangle;
 	auto contentRect(const Node& node) -> Rectangle;

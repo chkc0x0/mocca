@@ -32,6 +32,7 @@ namespace mocca
 		Blur,
 		Activate,
 		A11yAction,
+		Scroll,
 	};
 
 	constexpr uint32_t FirstCustomEventId = 1U << 16;
@@ -91,6 +92,9 @@ namespace mocca
 		};
 		inline constexpr EventKey<A11yActionEvent> A11yAction{
 			static_cast<uint32_t>(EventType::A11yAction),
+		};
+		inline constexpr EventKey<ScrollEvent> Scroll{
+			static_cast<uint32_t>(EventType::Scroll),
 		};
 	}
 

@@ -1,4 +1,4 @@
-Checks: "performance-*,readability-*,modernize-*,bugprone-*,-bugprone-easily-swappable-parameters,-modernize-use-ranges,-readability-identifier-length,-readability-magic-numbers,-modernize-use-std-print,-bugprone-reserved-identifier"
+Checks: "performance-*,readability-*,modernize-*,bugprone-*,-bugprone-easily-swappable-parameters,-modernize-use-ranges,-readability-identifier-length,-readability-magic-numbers,-modernize-use-std-print,-bugprone-reserved-identifier,-readability-static-accessed-through-instance"
 CheckOptions:
   - key: readability-identifier-naming.ClassCase
     value: "CamelCase"

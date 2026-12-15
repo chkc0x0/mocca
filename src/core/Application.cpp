@@ -1,5 +1,6 @@
 #include "core/Application.h"
 #include "core/HookStore.h"
+#include "core/Node.h"
 #include "core/Logger.h"
 #include "gfx/ImageDecoderRegistry.h"
 #include "gfx/RenderTarget.h"
@@ -341,18 +342,32 @@ namespace mocca
 			_context._store->FlushEffects();
 		}
 
-		if (_context._store->DirtyCount() != 0 && _animationsActive == 0)
+		bool hadInput = _context.HadInputThisFrame();
+		_context.ClearFrameInput();
+
+		if (_context._store->DirtyFromEffect() && !hadInput &&
+			_animationsActive == 0)
 		{
 			if (++_stateOnEffectStreak > 16 && !_stateOnEffectWarned)
 			{
 				_stateOnEffectWarned = true;
+
+				auto id = _context._store->LastDirty();
+				std::string_view kind = "unknown";
+				if (auto* node = _context.FindNodeById(id);
+					node != nullptr && node->IsComponent())
+				{
+					kind = node->NodeKind();
+				}
+
 				mc_error(
 					ErrorCode::InvalidState,
 					"effects have set state on {} frames with no "
 					"input. an effect is probably setting state "
-					"unconditionally (last dirty component: #{})",
+					"unconditionally ({}, component #{})",
 					_stateOnEffectStreak,
-					_context._store->LastDirty()
+					kind,
+					id
 				);
 			}
 		}

@@ -44,10 +44,10 @@
     mc_styleProperty(GapVertical, Length, false, (Length{0}))
 
 #define mc_layoutPosProps \
-    mc_styleProperty(Top, EnumValue<Length>, false, (EnumValue<Length>{0})) \
-    mc_styleProperty(Left, EnumValue<Length>, false, (EnumValue<Length>{0})) \
-    mc_styleProperty(Bottom, EnumValue<Length>, false, (EnumValue<Length>{0})) \
-    mc_styleProperty(Right, EnumValue<Length>, false, (EnumValue<Length>{0})) \
+    mc_styleProperty(Top, EnumValue<Length>, false, (EnumValue<Length>{Auto})) \
+    mc_styleProperty(Left, EnumValue<Length>, false, (EnumValue<Length>{Auto})) \
+    mc_styleProperty(Bottom, EnumValue<Length>, false, (EnumValue<Length>{Auto})) \
+    mc_styleProperty(Right, EnumValue<Length>, false, (EnumValue<Length>{Auto})) \
     mc_styleProperty(JustifyContent, Justification, false, Justification::FlexStart) \
     mc_styleProperty(JustifyItems, Justification, false, Justification::Stretch) \
     mc_styleProperty(JustifySelf, EnumValue<Justification>, false, Auto) \

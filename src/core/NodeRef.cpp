@@ -323,6 +323,41 @@ namespace mocca
 		detail::scrollRectIntoView(node, _surface, target);
 	}
 
+	auto NodeRef::ScrollOffset() const -> Vector2
+	{
+		auto* node = findNode(_id, _surface);
+		return node != nullptr ? node->ScrollOffset : Vector2{};
+	}
+
+	auto NodeRef::ScrollExtent() const -> Vector2
+	{
+		auto* node = findNode(_id, _surface);
+		if (node == nullptr)
+		{
+			return {};
+		}
+
+		auto ev = detail::scrollMetrics(node);
+		return {.X = ev.MaxX, .Y = ev.MaxY};
+	}
+
+	void NodeRef::ScrollTo(Vector2 offset)
+	{
+		auto* node = findNode(_id, _surface);
+		if (node == nullptr)
+		{
+			return;
+		}
+
+		detail::applyScroll(node, _surface, offset, ScrollSource::Programmatic);
+	}
+
+	void NodeRef::ScrollBy(Vector2 delta)
+	{
+		Vector2 current = ScrollOffset();
+		ScrollTo({.X = current.X + delta.X, .Y = current.Y + delta.Y});
+	}
+
 	auto NodeRef::PositionAtPoint(Vector2 surfacePoint) const
 		-> mtext::TextPosition
 	{

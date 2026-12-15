@@ -61,6 +61,38 @@ namespace mocca
 		bool StopPropagation = false;
 	};
 
+	enum class ScrollSource : uint8_t
+	{
+		Wheel,
+		Keyboard,
+		Drag,
+		Track,
+		Programmatic,
+	};
+
+	struct ScrollEvent
+	{
+		float OffsetX = 0.0F;
+		float OffsetY = 0.0F;
+		float MaxX = 0.0F;
+		float MaxY = 0.0F;
+		float ViewportWidth = 0.0F;
+		float ViewportHeight = 0.0F;
+		float ContentWidth = 0.0F;
+		float ContentHeight = 0.0F;
+		ScrollSource Source = ScrollSource::Programmatic;
+
+		[[nodiscard]] auto OverflowX() const -> bool
+		{
+			return MaxX > 0.5F;
+		}
+
+		[[nodiscard]] auto OverflowY() const -> bool
+		{
+			return MaxY > 0.5F;
+		}
+	};
+
 	struct Modifiers
 	{
 		bool Shift = false;
