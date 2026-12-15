@@ -4,6 +4,7 @@
 #include "core/NodeRef.h"
 #include "core/Part.h"
 #include "style/StyleHelpers.h"
+#include "text/TextGeometry.h"
 #include "yoga/YGNode.h"
 #include <optional>
 
