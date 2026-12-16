@@ -91,7 +91,13 @@
 #define mc_miscPropertiesInh \
 	mc_styleProperty(CursorShape, CursorShapeType, true, CursorShapeType::Default) \
 	mc_styleProperty(Visibility, VisibilityType, true, VisibilityType::Visible) \
-	mc_styleProperty(PointerEvents, PointerEventsType, true, PointerEventsType::Auto)
+	mc_styleProperty(PointerEvents, PointerEventsType, true, PointerEventsType::Auto) \
+	mc_styleProperty(FillColor, EnumValue<Color>, true, (EnumValue<Color>{CurrentColor})) \
+	mc_styleProperty(StrokeColor, EnumValue<Color>, true, (EnumValue<Color>{mocca::colors::Transparent})) \
+	mc_styleProperty(StrokeWidth, Length, true, (Length{0})) \
+	mc_styleProperty(StrokeCap, StrokeCapType, true, StrokeCapType::Butt) \
+	mc_styleProperty(StrokeJoin, StrokeJoinType, true, StrokeJoinType::Miter) \
+	mc_styleProperty(FillRule, FillRuleType, true, FillRuleType::NonZero)
 
 #define mc_transformProperties \
 	mc_styleProperty(Translate, Vector2Length, false, (Vector2Length){}) \
@@ -130,6 +136,9 @@
 	mc_animatable(OutlineColor) \
 	mc_animatable(OutlineOffset) \
 	mc_animatable(OutlineWidth) \
+	mc_animatable(FillColor) \
+	mc_animatable(StrokeColor) \
+	mc_animatable(StrokeWidth) \
 	mc_animatable(Width) \
 	mc_animatable(Height) \
 	mc_animatable(Left) \

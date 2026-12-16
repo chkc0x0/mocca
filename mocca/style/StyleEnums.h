@@ -196,6 +196,26 @@ namespace mocca::styles
 		None,
 	};
 
+	enum class StrokeCapType : char
+	{
+		Butt,
+		Round,
+		Square,
+	};
+
+	enum class StrokeJoinType : char
+	{
+		Miter,
+		Round,
+		Bevel,
+	};
+
+	enum class FillRuleType : char
+	{
+		NonZero,
+		EvenOdd,
+	};
+
 	constexpr auto alignOffset(
 		styles::Alignment align,
 		float container,

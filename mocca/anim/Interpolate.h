@@ -116,6 +116,35 @@ namespace mocca::anim
 		return lerpEnumLength(a, b, t, false);
 	}
 
+	inline auto lerpEnumColor(
+		const styles::EnumValue<Color>& a,
+		const styles::EnumValue<Color>& b,
+		float t
+	) -> styles::EnumValue<Color>
+	{
+		if (a.index() != b.index())
+		{
+			return t < 0.5F ? a : b;
+		}
+
+		const auto* from = std::get_if<Color>(&a);
+		if (from == nullptr)
+		{
+			return a;
+		}
+
+		return lerp(*from, std::get<Color>(b), t);
+	}
+
+	inline auto lerp(
+		const styles::EnumValue<Color>& a,
+		const styles::EnumValue<Color>& b,
+		float t
+	) -> styles::EnumValue<Color>
+	{
+		return lerpEnumColor(a, b, t);
+	}
+
 	inline auto lerp(const Vector2& a, const Vector2& b, float t) -> Vector2
 	{
 		return {
@@ -164,15 +193,12 @@ namespace mocca::anim
 	}
 
 	template <typename T>
-	inline constexpr bool IsInterpolatable = std::is_same_v<T, float> ||
-											 std::is_same_v<T, Color> ||
-											 std::is_same_v<T, Vector2> ||
-											 std::is_same_v<T, styles::Length> ||
-											 std::is_same_v<T, styles::Vector2Length> ||
-											 std::is_same_v<
-												 T,
-												 styles::EnumValue<
-													 styles::Length>>;
+	inline constexpr bool IsInterpolatable =
+		std::is_same_v<T, float> || std::is_same_v<T, Color> ||
+		std::is_same_v<T, Vector2> || std::is_same_v<T, styles::Length> ||
+		std::is_same_v<T, styles::Vector2Length> ||
+		std::is_same_v<T, styles::EnumValue<styles::Length>> ||
+		std::is_same_v<T, styles::EnumValue<Color>>;
 
 	template <typename T>
 	auto interpolate(const T& a, const T& b, float t) -> T

@@ -18,6 +18,7 @@ namespace mocca::styles
 		inline constexpr uint8_t FitContent = 2;
 		inline constexpr uint8_t Stretch = 3;
 		inline constexpr uint8_t Normal = 4;
+		inline constexpr uint8_t CurrentColor = 5;
 	}
 
 	template <typename T> using EnumValue = std::variant<T, uint8_t>;
@@ -40,7 +41,8 @@ namespace mocca::styles
 		auto internFontFeatures(const FontFeaturesType& features) -> uint32_t;
 		auto resolveFontFeatures(uint32_t ref) -> const FontFeaturesType&;
 
-		auto internBackgroundImage(const BackgroundImageType& image) -> uint32_t;
+		auto internBackgroundImage(const BackgroundImageType& image)
+			-> uint32_t;
 		auto resolveBackgroundImage(uint32_t ref) -> const BackgroundImageType&;
 
 		auto internVector2Length(const Vector2Length& value) -> uint32_t;
