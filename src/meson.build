@@ -19,6 +19,7 @@ mocca_sources = files(
 
 	'gfx/Canvas.cpp',
 	'gfx/Path.cpp',
+	'gfx/PathData.cpp',
 	'gfx/TextureRegistry.cpp',
 	'gfx/RenderTarget.cpp',
 	'gfx/TextureCache.cpp',

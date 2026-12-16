@@ -21,6 +21,7 @@ test_exe = executable(
 		'ScrollAreaTest.cpp',
 		'NodeRefTest.cpp',
 		'PartsTest.cpp',
+		'PathDataTest.cpp',
 		'RenderTest.cpp',
 		'SelectorTest.cpp',
 		'StyleSheetTest.cpp',

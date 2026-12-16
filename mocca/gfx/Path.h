@@ -1,7 +1,9 @@
 #pragma once
 #include "utils/Math.h"
+#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace mocca::gfx
@@ -21,11 +23,20 @@ namespace mocca::gfx
 		Close,
 	};
 
+	enum class PathFit : uint8_t
+	{
+		Contain,
+		Cover,
+		Fill,
+	};
+
 	struct PathPoint
 	{
 	public:
 		PathVerb Verb = PathVerb::Move;
 		Vector2 P[3]{};
+
+		constexpr auto operator==(const PathPoint&) const -> bool = default;
 	};
 
 	class Path
@@ -55,6 +66,9 @@ namespace mocca::gfx
 		auto AddOval(const Rectangle& rect) -> Path&;
 
 		void Reset();
+		void Truncate(std::size_t count);
+
+		[[nodiscard]] auto operator==(const Path& other) const -> bool;
 
 		[[nodiscard]] auto Segments() const -> std::span<const PathPoint>
 		{
@@ -70,6 +84,17 @@ namespace mocca::gfx
 		[[nodiscard]] auto CurrentPoint() const -> Vector2;
 
 		FillType Fill = FillType::Winding;
+
+		struct ParseError
+		{
+		public:
+			bool Ok = true;
+			std::size_t Offset = 0;
+			std::string_view Message;
+		};
+
+		static auto ParsePathData(std::string_view data, Path& out)
+			-> ParseError;
 
 	private:
 		std::vector<PathPoint> _points;

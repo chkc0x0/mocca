@@ -350,6 +350,19 @@ namespace mocca::gfx
 		_points.clear();
 	}
 
+	void Path::Truncate(std::size_t count)
+	{
+		if (count < _points.size())
+		{
+			_points.resize(count);
+		}
+	}
+
+	auto Path::operator==(const Path& other) const -> bool
+	{
+		return Fill == other.Fill && _points == other._points;
+	}
+
 	auto Path::Bounds() const -> Rectangle
 	{
 		if (_points.empty())
@@ -391,11 +404,29 @@ namespace mocca::gfx
 
 	auto Path::CurrentPoint() const -> Vector2
 	{
-		for (auto it = _points.rbegin(); it != _points.rend(); ++it)
+		if (_points.empty())
 		{
-			if (it->Verb != PathVerb::Close)
+			return {};
+		}
+
+		std::size_t end = _points.size();
+		bool closed = false;
+		while (end > 0 && _points[end - 1].Verb == PathVerb::Close)
+		{
+			closed = true;
+			--end;
+		}
+
+		if (!closed)
+		{
+			return endPoint(_points[end - 1]);
+		}
+
+		for (std::size_t i = end; i > 0; --i)
+		{
+			if (_points[i - 1].Verb == PathVerb::Move)
 			{
-				return endPoint(*it);
+				return _points[i - 1].P[0];
 			}
 		}
 
