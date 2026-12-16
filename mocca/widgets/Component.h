@@ -1,14 +1,20 @@
 #pragma once
 #include "ComponentName.h"
+#include "ComponentRegistry.h"
 #include "core/Element.h"
+#include <concepts>
+#include <string>
+#include <vector>
 
 namespace mocca::widgets
 {
 #define mc_baseComponentProps                                                  \
-	ElementKey Key = mc_keyNone;                                               \
-	NodeRef* Ref = nullptr;                                                    \
-	styles::StyleList Style;                                                   \
-	aria::A11y A11y = nullptr
+	mocca::ElementKey Key = mc_keyNone;                                        \
+	mocca::NodeRef* Ref = nullptr;                                             \
+	mocca::styles::StyleList Style;                                            \
+	mocca::aria::A11y A11y = nullptr;                                          \
+	std::string Id;                                                            \
+	std::string Class
 
 #define mc_childComponentProps std::vector<Element> Children
 
@@ -18,6 +24,8 @@ namespace mocca::widgets
 		{ p.Style } -> std::convertible_to<styles::StyleList>;
 		{ p.A11y } -> std::convertible_to<aria::A11y>;
 		{ p.Ref } -> std::convertible_to<NodeRef*>;
+		{ p.Id } -> std::convertible_to<std::string>;
+		{ p.Class } -> std::convertible_to<std::string>;
 	};
 
 	template <class P>
@@ -42,75 +50,47 @@ namespace mocca::widgets
 		mc_childComponentProps;
 	};
 
-	namespace detail
-	{
-		template <typename T> consteval auto className() -> std::string_view
-		{
-#ifdef __clang__
-			constexpr std::string_view Prefix = "[T = ";
-			constexpr std::string_view Suffix = "]";
-			constexpr std::string_view Function = __PRETTY_FUNCTION__;
-#elifdef __GNUC__
-			constexpr std::string_view Prefix = "with T = ";
-			constexpr std::string_view Suffix = ";";
-			constexpr std::string_view Function = __PRETTY_FUNCTION__;
-#elifdef _MSC_VER
-			constexpr std::string_view Prefix = "class_name<";
-			constexpr std::string_view Suffix = ">(void)";
-			constexpr std::string_view Function = __FUNCSIG__;
-#else
-#	error "Unsupported compiler"
-#endif
-
-			constexpr auto Start = Function.find(Prefix) + Prefix.size();
-			constexpr auto End = Function.rfind(Suffix);
-			auto name = Function.substr(Start, End - Start);
-
-			if (name.starts_with("class "))
-			{
-				name.remove_prefix(6);
-			}
-			else if (name.starts_with("struct "))
-			{
-				name.remove_prefix(7);
-			}
-
-			return name;
-		}
-
-		template <typename T> inline auto componentName() -> std::string_view
-		{
-			static const std::string Name{
-				mocca::detail::normalizeComponentName(className<T>()),
-			};
-			return Name;
-		}
-	}
-
 	template <class Derived, PropsType Props> struct Component
 	{
 	public:
+		using ComponentProps = Props;
+
+		static auto DefaultRenderer() -> ComponentPropsFn
+		{
+			static const ComponentPropsFn Fn = mocca::detail::bindProps<Props>(
+				[](const Props& props) -> Element
+				{ return Derived{}._render(props); }
+			);
+
+			return Fn;
+		}
+
 		auto operator()(const Props& p = {}) const -> Element
 		{
-			return component(
-				[](const Props& props) -> auto
-				{ return Derived{}._render(props); },
-				std::move(p),
-				{.Key = p.Key},
-				detail::componentName<Derived>()
+			return mocca::componentErased(
+				ComponentRegistry::Renderer<Derived>(),
+				p,
+				mocca::detail::componentName<Derived>(),
+				ComponentDescriptor{
+					.Key = p.Key,
+					.Id = p.Id,
+					.Class = p.Class,
+					.Type = static_cast<std::uint64_t>(componentKey<Derived>()),
+				}
 			);
 		}
 
 		friend Derived;
 	};
+}
 
 #define mc_defineComponentHead(name, props)                                    \
-	struct name##_t : Component<name##_t, props>
+	struct name##_t : mocca::widgets::Component<name##_t, props>
 
 #define mc_defineComponentBody(name, props)                                    \
 private:                                                                       \
-	friend struct Component<name##_t, props>;                                  \
-	auto _render(const props&) const -> Element
+	friend struct mocca::widgets::Component<name##_t, props>;                  \
+	auto _render(const props&) const -> mocca::Element
 
 #define mc_defineComponent(name, props)                                        \
 	mc_defineComponentHead(name, props)                                        \
@@ -126,7 +106,6 @@ private:                                                                       \
 	{                                                                          \
 		mc_defineComponentBody(name, props);                                   \
 	};                                                                         \
-	static constexpr name##_t name                                                        \
+	static constexpr name##_t name                                             \
 	{                                                                          \
 	}
-}

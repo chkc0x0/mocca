@@ -281,4 +281,66 @@ namespace mtest
 		EXPECT_TRUE(rendered.IsBox());
 		EXPECT_TRUE(Saw("props do not match"));
 	}
+
+	struct SwappedRootProps
+	{
+		mc_baseComponentProps;
+		bool Flip = false;
+	};
+
+	auto swappedRoot(const SwappedRootProps& props) -> mocca::Element
+	{
+		return mocca::box(
+			mocca::BoxDescriptor{
+				.Key = props.Flip ? 2 : 1,
+				.Style =
+					{
+						Width(px(props.Flip ? 70.0F : 30.0F)),
+						Height(px(30.0F)),
+					},
+				.Id = props.Flip ? "flipped" : "plain",
+			}
+		);
+	}
+
+	TEST_F(ComponentTest, SwappingProducedRootStillLaysOut)
+	{
+		static std::optional<mocca::StateSetter<bool>> setFlip;
+		setFlip.reset();
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "swapped-root"},
+			[]() -> mocca::Element
+			{
+				auto [flip, set] = mocca::useState(false);
+				setFlip.emplace(set);
+
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Children = {
+							mocca::component(
+								swappedRoot,
+								SwappedRootProps{.Flip = flip}
+							),
+						},
+					}
+				);
+			}
+		);
+
+		ASSERT_NE(s, nullptr);
+		Tick();
+
+		auto plain = s->GetElementById("plain");
+		ASSERT_TRUE(plain.Valid());
+		EXPECT_FLOAT_EQ(plain.Rect().Width, 30.0F);
+
+		ASSERT_TRUE(setFlip.has_value());
+		(*setFlip)(true);
+		Tick();
+
+		auto flipped = s->GetElementById("flipped");
+		ASSERT_TRUE(flipped.Valid());
+		EXPECT_FLOAT_EQ(flipped.Rect().Width, 70.0F);
+	}
 }

@@ -1291,6 +1291,7 @@ namespace mocca::detail
 						.Fn = arm.Fn,
 						.Props = arm.Props,
 						.Name = arm.Name,
+						.Type = arm.Type,
 					};
 				}
 				else if constexpr (std::is_same_v<T, FragmentElement>)
@@ -2462,6 +2463,16 @@ namespace mocca::detail
 			return true;
 		}
 
+		if (current->Type != incoming->Type)
+		{
+			return false;
+		}
+
+		if (current->Type != 0)
+		{
+			return true;
+		}
+
 		return current->Fn.target_type() == incoming->Fn.target_type();
 	}
 
@@ -2567,6 +2578,7 @@ namespace mocca::detail
 					.Fn = comp->Fn,
 					.Props = comp->Props,
 					.Name = comp->Name,
+					.Type = comp->Type,
 				};
 			}
 		}

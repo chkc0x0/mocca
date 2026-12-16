@@ -47,6 +47,7 @@ namespace mocca
 		ComponentPropsFn Fn;
 		std::any Props;
 		std::string_view Name;
+		std::uint64_t Type = 0;
 	};
 
 	struct FragmentElement
@@ -145,6 +146,7 @@ namespace mocca
 		ComponentFn Fn;
 		std::string Id;
 		std::string Class;
+		std::uint64_t Type = 0;
 	};
 
 	inline auto componentPropsTarget(Element& element) -> Element*
@@ -163,6 +165,43 @@ namespace mocca
 		}
 
 		return (current->IsBox() || current->IsText()) ? current : nullptr;
+	}
+
+	namespace detail
+	{
+		template <typename Props, typename Fn>
+		inline auto bindProps(Fn fn) -> ComponentPropsFn
+		{
+			return [fn = std::move(fn)](const std::any& boxed) -> Element
+			{
+				const auto& componentProps = std::any_cast<const Props&>(boxed);
+				auto produced = fn(componentProps);
+
+				auto* target = componentPropsTarget(produced);
+				if (target == nullptr)
+				{
+					return produced;
+				}
+
+				if constexpr (requires { componentProps.Style; })
+				{
+					if (!componentProps.Style.Empty())
+					{
+						target->Style = target->Style + componentProps.Style;
+					}
+				}
+
+				if constexpr (requires { componentProps.Ref; })
+				{
+					if (componentProps.Ref != nullptr)
+					{
+						target->Ref = componentProps.Ref;
+					}
+				}
+
+				return produced;
+			};
+		}
 	}
 
 	template <typename... Names>
@@ -274,11 +313,38 @@ namespace mocca
 		ComponentPropsFn erased = [desc](const std::any&) -> auto
 		{ return desc.Fn(); };
 		return Element{
-			.Node = ComponentElement{.Fn = erased, .Name = name},
+			.Node =
+				ComponentElement{
+					.Fn = erased,
+					.Name = name,
+					.Type = desc.Type,
+				},
 			.Key = desc.Key,
 			.Style = desc.Style,
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+		};
+	}
+
+	inline auto componentErased(
+		ComponentPropsFn fn,
+		std::any props,
+		std::string_view name,
+		const ComponentDescriptor& desc = {}
+	) -> Element
+	{
+		return Element{
+			.Node =
+				ComponentElement{
+					.Fn = std::move(fn),
+					.Props = std::move(props),
+					.Name = name,
+					.Type = desc.Type,
+				},
+			.Key = desc.Key,
+			.Style = desc.Style,
+			.Id = desc.Id,
+			.Class = desc.Class,
 		};
 	}
 
@@ -305,38 +371,14 @@ namespace mocca
 		std::string_view name = std::source_location::current().function_name()
 	) -> Element
 	{
-		ComponentPropsFn erased = [fn](const std::any& boxed) -> Element
-		{
-			const auto& componentProps = std::any_cast<const Props&>(boxed);
-			auto produced = fn(componentProps);
-
-			auto* target = componentPropsTarget(produced);
-			if (target == nullptr)
-			{
-				return produced;
-			}
-
-			if constexpr (requires { componentProps.Style; })
-			{
-				if (!componentProps.Style.Empty())
-				{
-					target->Style = target->Style + componentProps.Style;
-				}
-			}
-
-			if constexpr (requires { componentProps.Ref; })
-			{
-				if (componentProps.Ref != nullptr)
-				{
-					target->Ref = componentProps.Ref;
-				}
-			}
-
-			return produced;
-		};
 		return Element{
 			.Node =
-				ComponentElement{.Fn = erased, .Props = props, .Name = name},
+				ComponentElement{
+					.Fn = detail::bindProps<Props>(std::move(fn)),
+					.Props = std::move(props),
+					.Name = name,
+					.Type = desc.Type,
+				},
 			.Key = desc.Key,
 			.Style = desc.Style,
 			.Id = desc.Id,

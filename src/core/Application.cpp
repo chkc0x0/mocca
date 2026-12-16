@@ -1,5 +1,6 @@
 #include "core/Application.h"
 #include "core/HookStore.h"
+#include "widgets/ComponentRegistry.h"
 #include "core/Node.h"
 #include "core/Logger.h"
 #include "gfx/ImageDecoderRegistry.h"
@@ -325,6 +326,34 @@ namespace mocca
 		}
 
 		_animationsActive = _context._store->FlushAnimations(dt);
+
+		if (auto generation = widgets::ComponentRegistry::Generation();
+			generation != _componentGeneration)
+		{
+			_componentGeneration = generation;
+
+			std::vector<Surface*> stack;
+			stack.reserve(_surfaces.size());
+			for (auto& surface : _surfaces)
+			{
+				stack.push_back(surface.get());
+			}
+
+			while (!stack.empty())
+			{
+				auto* surface = stack.back();
+				stack.pop_back();
+
+				surface->MarkDirty();
+				surface->MarkRootComponentDirty();
+				surface->RequestRepaint();
+
+				for (auto& child : surface->_children)
+				{
+					stack.push_back(child.get());
+				}
+			}
+		}
 
 		{
 			auto surfaceSpan = SpanIf(firstTick, "first.tick.surfaces");

@@ -13,6 +13,7 @@
 #include "text/FontRegistry.h"
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace mocca
@@ -116,8 +117,7 @@ namespace mocca
 			return _sheets;
 		}
 
-		[[nodiscard]] auto StyleSheets() const
-			-> const styles::StyleSheetList&
+		[[nodiscard]] auto StyleSheets() const -> const styles::StyleSheetList&
 		{
 			return _sheets;
 		}
@@ -196,6 +196,7 @@ namespace mocca
 
 		bool _inTick = false;
 		bool _init = false;
+		std::uint64_t _componentGeneration = 0;
 		bool _stateOnEffectWarned = false;
 		bool _hasLast = false;
 		uint32_t _stateOnEffectStreak = 0;

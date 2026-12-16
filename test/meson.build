@@ -5,6 +5,7 @@ test_exe = executable(
 		'A11yTest.cpp',
 		'AnimationTest.cpp',
 		'ApplicationIdTest.cpp',
+		'ComponentRegistryTest.cpp',
 		'ComponentTest.cpp',
 		'ConcurrencyTest.cpp',
 		'ContextTest.cpp',

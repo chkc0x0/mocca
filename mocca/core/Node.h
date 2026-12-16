@@ -138,6 +138,19 @@ namespace mocca::detail
 		void MarkChildrenDirty()
 		{
 			ChildrenDirty = true;
+
+			if (YogaNode == nullptr)
+			{
+				for (Node* n = Parent; n != nullptr; n = n->Parent)
+				{
+					if (n->YogaNode != nullptr)
+					{
+						n->ChildrenDirty = true;
+						break;
+					}
+				}
+			}
+
 			MarkGeometryUp();
 		}
 		NodeLife Life = NodeLife::Alive;
