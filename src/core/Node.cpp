@@ -273,8 +273,12 @@ namespace mocca::detail
 		);
 	}
 
-	static auto AccumulateSubtreeBounds(Node& n, float parentX, float parentY)
-		-> Rectangle
+	static auto AccumulateSubtreeBounds(
+		Node& n,
+		float parentX,
+		float parentY,
+		bool inherited = false
+	) -> Rectangle
 	{
 		float x = parentX;
 		float y = parentY;
@@ -292,7 +296,9 @@ namespace mocca::detail
 		bool moved = x != n.LayoutPos.X || y != n.LayoutPos.Y ||
 					 w != n.LayoutSize.X || h != n.LayoutSize.Y;
 
-		if (!moved && !n.SubtreeGeometryDirty)
+		bool refresh = inherited || n.SubtreeGeometryDirty;
+
+		if (!moved && !refresh)
 		{
 			return n.SubtreeBounds;
 		}
@@ -312,9 +318,10 @@ namespace mocca::detail
 				continue;
 			}
 
-			Rectangle childBounds = (moved || child->SubtreeGeometryDirty)
-										? AccumulateSubtreeBounds(*child, x, y)
-										: child->SubtreeBounds;
+			Rectangle childBounds =
+				(moved || refresh)
+					? AccumulateSubtreeBounds(*child, x, y, refresh)
+					: child->SubtreeBounds;
 			bounds = bounds.Union(transform.MapRect(childBounds));
 		}
 
@@ -1336,8 +1343,8 @@ namespace mocca::detail
 
 		bool widthFixed = widthMode == YGMeasureModeExactly;
 		bool heightFixed = heightMode == YGMeasureModeExactly;
-		bool hasAspect = element.ViewBox.has_value() &&
-							   natural.X > 0.0F && natural.Y > 0.0F;
+		bool hasAspect = element.ViewBox.has_value() && natural.X > 0.0F &&
+						 natural.Y > 0.0F;
 
 		float resolvedWidth = widthFixed ? width : natural.X;
 		float resolvedHeight = heightFixed ? height : natural.Y;
