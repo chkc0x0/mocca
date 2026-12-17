@@ -16,17 +16,16 @@ namespace mocca::widgets
 	public:
 		AccordionController() = default;
 
-		[[nodiscard]] auto Bound() const -> bool;
-		[[nodiscard]] auto GetValue() const -> std::vector<std::string>;
-		[[nodiscard]] auto IsOpen(std::string_view value) const -> bool;
+		auto Bound() const -> bool;
+		auto GetValue() const -> std::vector<std::string>;
+		auto IsOpen(std::string_view value) const -> bool;
 
-		[[nodiscard]] auto SetValue(std::vector<std::string> value) const
-			-> bool;
-		[[nodiscard]] auto Open(std::string_view value) const -> bool;
-		[[nodiscard]] auto Close(std::string_view value) const -> bool;
-		[[nodiscard]] auto Toggle(std::string_view value) const -> bool;
-		[[nodiscard]] auto OpenAll() const -> bool;
-		[[nodiscard]] auto CloseAll() const -> bool;
+		auto SetValue(std::vector<std::string> value) const -> bool;
+		auto Open(std::string_view value) const -> bool;
+		auto Close(std::string_view value) const -> bool;
+		auto Toggle(std::string_view value) const -> bool;
+		auto OpenAll() const -> bool;
+		auto CloseAll() const -> bool;
 		void Focus(std::optional<std::string_view> value = std::nullopt) const;
 
 	private:
@@ -102,7 +101,7 @@ namespace mocca::widgets
 	mc_defineComponentHead(Accordion, AccordionProps)
 	{
 	public:
-		[[nodiscard]] static auto Controller()  -> AccordionController
+		[[nodiscard]] static auto Controller() -> AccordionController
 		{
 			return AccordionController{};
 		}

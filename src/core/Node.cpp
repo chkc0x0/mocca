@@ -922,7 +922,7 @@ namespace mocca::detail
 			anyChildDirty = anyChildDirty || child->SubtreeStyleDirty;
 		}
 
-		SubtreeStyleDirty = animating || anyChildDirty;
+		SubtreeStyleDirty = animating || !Transitions.empty() || anyChildDirty;
 	}
 
 	auto findActiveTransition(

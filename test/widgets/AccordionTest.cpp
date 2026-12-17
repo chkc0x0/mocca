@@ -654,4 +654,395 @@ namespace mtest
 
 		EXPECT_FALSE(controller.Open("a"));
 	}
+
+	TEST_F(AccordionTest, OpenChangeCompleteInstantWithoutTransition)
+	{
+		mocca::NodeRef trigger;
+		std::vector<std::string> completes;
+		auto controller = Accordion.Controller();
+
+		AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-instant"},
+			[&trigger, &completes, controller]() -> mocca::Element
+			{
+				return Accordion({
+					.Controller = controller,
+					.Children = {
+						Accordion.Item({
+							.Value = "a",
+							.OnOpenChangeComplete =
+								[&completes](bool open) -> void
+							{ completes.emplace_back(open ? "open" : "close"); },
+							.Children = {
+								Accordion.Header({
+									.Children =
+										{
+											Accordion.Trigger({
+												.Ref = &trigger,
+												.Children =
+													{mocca::text("Alpha")},
+											}),
+										},
+								}),
+								Accordion.Panel({
+									.Children = {mocca::text("alpha body")},
+								}),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick(2);
+		EXPECT_TRUE(completes.empty());
+
+		controller.Open("a");
+		Tick(2);
+
+		ASSERT_EQ(completes.size(), 1U);
+		EXPECT_EQ(completes[0], "open");
+
+		controller.Close("a");
+		Tick(2);
+
+		ASSERT_EQ(completes.size(), 2U);
+		EXPECT_EQ(completes[1], "close");
+	}
+
+	TEST_F(AccordionTest, OnOpenChangeCompleteWaitsForTransition)
+	{
+		mocca::NodeRef trigger;
+		mocca::NodeRef panel;
+		std::vector<std::string> completes;
+		auto controller = Accordion.Controller();
+
+		AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-motion"},
+			[&trigger, &panel, &completes, controller]() -> mocca::Element
+			{
+				return Accordion({
+					.Controller = controller,
+					.Children = {
+						Accordion.Item({
+							.Value = "a",
+							.OnOpenChangeComplete =
+								[&completes](bool open) -> void
+							{ completes.emplace_back(open ? "open" : "close"); },
+							.Children =
+								{
+									Accordion.Header({
+										.Children =
+											{
+												Accordion.Trigger({
+													.Ref = &trigger,
+													.Children =
+														{mocca::text("Alpha")},
+												}),
+											},
+									}),
+									Accordion
+										.Panel(
+											{
+												.Ref = &panel,
+												.Style =
+													{
+														mocca::
+															styles::Transition(
+																mocca::
+																	styles::StyleProperty::
+																		Height,
+																0.1F
+															),
+													},
+												.Children =
+													{mocca::text("alpha body")},
+											}
+										),
+								},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick(2);
+
+		controller.Open("a");
+		Tick();
+		Tick();
+
+		EXPECT_TRUE(panel.Valid());
+		EXPECT_LT(panel.Rect().Height, 20.0F);
+		EXPECT_TRUE(completes.empty());
+
+		Tick(10);
+		ASSERT_EQ(completes.size(), 1U);
+		EXPECT_EQ(completes[0], "open");
+		EXPECT_FLOAT_EQ(panel.Rect().Height, 20.0F);
+
+		controller.Close("a");
+		Tick();
+		Tick();
+
+		EXPECT_TRUE(panel.Valid());
+		EXPECT_LT(panel.Rect().Height, 20.0F);
+		EXPECT_GT(panel.Rect().Height, 0.0F);
+		EXPECT_EQ(completes.size(), 1U);
+
+		Tick(10);
+
+		EXPECT_FALSE(panel.Valid());
+		ASSERT_EQ(completes.size(), 2U);
+		EXPECT_EQ(completes[1], "close");
+
+		controller.Open("a");
+		Tick();
+		Tick();
+
+		EXPECT_TRUE(panel.Valid());
+		EXPECT_LT(panel.Rect().Height, 20.0F);
+
+		Tick(10);
+
+		EXPECT_FLOAT_EQ(panel.Rect().Height, 20.0F);
+		ASSERT_EQ(completes.size(), 3U);
+		EXPECT_EQ(completes[2], "open");
+	}
+
+	TEST_F(AccordionTest, ClosingFocusedPanelReturnsFocusToTrigger)
+	{
+		mocca::NodeRef trigger;
+		mocca::NodeRef button;
+		auto controller = Accordion.Controller();
+
+		auto* s = AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-focus-return"},
+			[&trigger, &button, controller]() -> mocca::Element
+			{
+				return Accordion({
+					.DefaultValue = {"a"},
+					.Controller = controller,
+					.Children = {
+						Accordion.Item({
+							.Value = "a",
+							.Children = {
+								Accordion.Header({
+									.Children =
+										{
+											Accordion.Trigger({
+												.Ref = &trigger,
+												.Children =
+													{mocca::text("Alpha")},
+											}),
+										},
+								}),
+								Accordion.Panel({
+									.Children = {
+										mocca::box({
+											.Ref = &button,
+											.Focus = mocca::FocusMode::Tab,
+										}),
+									},
+								}),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick(2);
+
+		button.Focus();
+		Tick(2);
+		ASSERT_EQ(s->GetFocusedNode(), button.Id());
+
+		controller.Close("a");
+		Tick(2);
+
+		EXPECT_EQ(s->GetFocusedNode(), trigger.Id());
+	}
+
+	TEST_F(AccordionTest, KeepMountedPanelStaysHidden)
+	{
+		mocca::NodeRef panel;
+		auto controller = Accordion.Controller();
+
+		AccordionProps props{};
+		props.Controller = controller;
+		props.KeepMounted = true;
+
+		auto* s = AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-kept"},
+			[&panel, props]() -> mocca::Element
+			{
+				AccordionProps local = props;
+				local.Children = {
+					Accordion.Item({
+						.Value = "a",
+						.Children = {
+							Accordion.Header({
+								.Children =
+									{
+										Accordion.Trigger({
+											.Children = {mocca::text("Alpha")},
+										}),
+									},
+							}),
+							Accordion.Panel({
+								.Ref = &panel,
+								.Children = {mocca::text("alpha body")},
+							}),
+						},
+					}),
+				};
+
+				return Accordion(local);
+			}
+		);
+
+		Tick(2);
+
+		ASSERT_TRUE(panel.Valid());
+		EXPECT_FLOAT_EQ(panel.Rect().Height, 0.0F);
+
+		auto snapshot = snapshotOf(s);
+		for (const auto& node : snapshot->Nodes)
+		{
+			EXPECT_NE(node.Role, mocca::aria::Role::Region);
+		}
+
+		controller.Open("a");
+		Tick(2);
+
+		EXPECT_FLOAT_EQ(panel.Rect().Height, 20.0F);
+	}
+
+	TEST_F(AccordionTest, PanelHeightTracksContent)
+	{
+		mocca::NodeRef second;
+		std::function<void(bool)> grow;
+
+		auto body = [&second, &grow]() -> mocca::Element
+		{
+			auto [tall, setTall] = mocca::useState(false);
+			grow = [setTall](bool next) -> void { setTall(next); };
+
+			return Accordion({
+				.DefaultValue = {"a"},
+				.Children = {
+					Accordion.Item({
+						.Value = "a",
+						.Children = {
+							Accordion.Header({
+								.Children = {
+									Accordion.Trigger({
+										.Children = {mocca::text("Alpha")},
+									}),
+								},
+							}),
+							Accordion.Panel({
+								.Children = {
+									mocca::box({
+										.Style = {
+											mocca::styles::Height(
+												mocca::styles::px(
+													tall ? 40 : 20
+												)
+											),
+										},
+									}),
+								},
+							}),
+						},
+					}),
+					Accordion.Item({
+						.Value = "b",
+						.Children = {
+							Accordion.Header({
+								.Children = {
+									Accordion.Trigger({
+										.Ref = &second,
+										.Children = {mocca::text("Bravo")},
+									}),
+								},
+							}),
+							Accordion.Panel({
+								.Children = {mocca::text("b body")},
+							}),
+						},
+					}),
+				},
+			});
+		};
+
+		AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-grow"},
+			[&body]() -> mocca::Element { return mocca::component(body); }
+		);
+
+		Tick(2);
+
+		float shortY = second.Rect().Y;
+
+		grow(true);
+		Tick(2);
+
+		EXPECT_FLOAT_EQ(second.Rect().Y, shortY + 20.0F);
+	}
+
+	TEST_F(AccordionTest, RemountAfterCloseKeepsSameHeight)
+	{
+		mocca::NodeRef trigger;
+		mocca::NodeRef panel;
+		auto controller = Accordion.Controller();
+
+		AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-remount"},
+			[&trigger, &panel, controller]() -> mocca::Element
+			{
+				return Accordion({
+					.Controller = controller,
+					.Children = {
+						Accordion.Item({
+							.Value = "a",
+							.Children = {
+								Accordion.Header({
+									.Children =
+										{
+											Accordion.Trigger({
+												.Ref = &trigger,
+												.Children =
+													{mocca::text("Alpha")},
+											}),
+										},
+								}),
+								Accordion.Panel({
+									.Ref = &panel,
+									.Children = {mocca::text("alpha body")},
+								}),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick(2);
+
+		controller.Open("a");
+		Tick(2);
+		float firstOpen = panel.Rect().Height;
+
+		controller.Close("a");
+		Tick(2);
+		EXPECT_FALSE(panel.Valid());
+
+		controller.Open("a");
+		Tick(2);
+
+		ASSERT_TRUE(panel.Valid());
+		EXPECT_FLOAT_EQ(panel.Rect().Height, firstOpen);
+	}
 }

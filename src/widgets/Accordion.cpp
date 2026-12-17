@@ -3,12 +3,15 @@
 #include "core/Hooks.h"
 #include "core/Node.h"
 #include "core/NodeRef.h"
+#include "core/Surface.h"
+#include "core/Timer.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
 #include "utils/Color.h"
 #include "widgets/ComponentTypes.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -80,6 +83,12 @@ namespace mocca::widgets
 		bool TriggerDisabled = false;
 		bool KeepMounted = false;
 		int Index = -1;
+
+		bool LastOpen = false;
+		bool Holding = false;
+		float Measured = 0.0F;
+		float RenderedHeight = -1.0F;
+		bool MeasuredOnce = false;
 
 		std::function<void(bool, behaviors::ChangeDetails&)> OnOpenChange;
 		std::function<void(bool)> OnOpenChangeComplete;
@@ -179,6 +188,72 @@ namespace mocca::widgets
 			for (const auto& child : node->Children)
 			{
 				CollectItems(child.get(), st, out);
+			}
+		}
+	}
+
+	namespace
+	{
+		auto NodeOf(NodeRef& ref) -> detail::Node*
+		{
+			auto* surface = ref.Surface();
+			if (surface == nullptr || ref.Id() == 0)
+			{
+				return nullptr;
+			}
+
+			return detail::Node::FindNodeById(surface->Tree(), ref.Id());
+		}
+
+		auto TreeContains(const detail::Node* node, detail::NodeId id) -> bool
+		{
+			if (node == nullptr)
+			{
+				return false;
+			}
+
+			if (node->Id == id)
+			{
+				return true;
+			}
+
+			for (const auto& child : node->Children)
+			{
+				if (TreeContains(child.get(), id))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		auto Transitioning(AccordionItemRecord& record) -> bool
+		{
+			auto* node = NodeOf(record.PanelNode);
+			return node != nullptr &&
+				   node->FindTransition(styles::StyleProperty::Height) !=
+					   nullptr;
+		}
+
+		auto ReturnFocusToTrigger(AccordionItemRecord& record) -> void
+		{
+			auto* panel = NodeOf(record.PanelNode);
+			auto* surface = record.PanelNode.Surface();
+			if (panel == nullptr || surface == nullptr)
+			{
+				return;
+			}
+
+			auto focused = surface->GetFocusedNode();
+			if (focused == 0 || !TreeContains(panel, focused))
+			{
+				return;
+			}
+
+			if (record.TriggerNode.Valid())
+			{
+				record.TriggerNode.Focus(FocusReason::Keyboard);
 			}
 		}
 	}
@@ -414,6 +489,16 @@ namespace mocca::widgets
 
 		if (record != nullptr)
 		{
+			if (!open && record->LastOpen)
+			{
+				record->Holding = true;
+			}
+
+			record->LastOpen = open;
+		}
+
+		if (record != nullptr)
+		{
 			if (auto* self = useCtx()->FindNodeById(
 					::mocca::detail::currentFrame().Component
 				);
@@ -642,6 +727,11 @@ namespace mocca::widgets
 		auto* node = props.Ref != nullptr ? props.Ref : hookNode;
 		auto* contentRef = std::addressof(useRef<NodeRef>().Current);
 
+		auto [version, setVersion] = useState<int>(0);
+		auto quiet = useRef<int>(0);
+		auto reported = useRef<bool>(false);
+		auto watcher = useRef<TimerId>(0);
+
 		std::string value = item != nullptr ? item->Value : std::string{};
 		bool open = item != nullptr && item->Open;
 		bool disabled = item != nullptr && item->Disabled;
@@ -656,8 +746,17 @@ namespace mocca::widgets
 			record->KeepMounted = keepMounted;
 		}
 
+		bool holding = record != nullptr && record->Holding;
+
+		bool measured = record != nullptr && record->MeasuredOnce;
+		bool startsOpen = open && measured &&
+						  (record == nullptr || !record->PanelNode.Valid());
+		float height = (open && measured && !startsOpen) ? record->Measured
+														 : 0.0F;
+
 		useLayoutEffect(
-			[record, node, contentRef]() -> void
+			[record, node, contentRef, open, setVersion, quiet, reported]()
+				-> void
 			{
 				if (record == nullptr)
 				{
@@ -670,10 +769,87 @@ namespace mocca::widgets
 				}
 
 				record->ContentNode = *contentRef;
+
+				if (contentRef != nullptr && contentRef->Valid())
+				{
+					float height = contentRef->LayoutRect().Height;
+					if (!record->MeasuredOnce ||
+						std::abs(height - record->Measured) > 0.5F)
+					{
+						record->Measured = height;
+						record->MeasuredOnce = true;
+						setVersion([](int count) { return count + 1; });
+					}
+				}
+
+				bool animating = Transitioning(*record);
+				quiet.Current = animating ? 0 : quiet.Current + 1;
+
+				bool done = record->MeasuredOnce &&
+							record->RenderedHeight != 0.0F;
+
+				if (open && !reported.Current && done && quiet.Current >= 1)
+				{
+					reported.Current = true;
+
+					if (record->OnOpenChangeComplete)
+					{
+						record->OnOpenChangeComplete(true);
+					}
+				}
+				else if (!open && !animating && quiet.Current >= 1)
+				{
+					if (record->Holding)
+					{
+						record->Holding = false;
+						setVersion([](int count) { return count + 1; });
+					}
+
+					if (reported.Current)
+					{
+						reported.Current = false;
+
+						if (record->OnOpenChangeComplete)
+						{
+							record->OnOpenChangeComplete(false);
+						}
+					}
+
+					ReturnFocusToTrigger(*record);
+				}
 			}
 		);
 
-		if (!open && !keepMounted)
+		useEffect(
+			[record, watcher, setVersion, reported]() -> std::function<void()>
+			{
+				bool pending = record != nullptr &&
+							   (record->Holding || Transitioning(*record) ||
+								!reported.Current || record->Holding);
+
+				if (pending && watcher.Current == 0)
+				{
+					watcher.Current = requestFrame(
+						[watcher, setVersion]() -> void
+						{
+							watcher.Current = 0;
+							setVersion([](int count) { return count + 1; });
+						}
+					);
+				}
+
+				return [watcher]() -> void
+				{
+					if (watcher.Current != 0)
+					{
+						clearTimer(watcher.Current);
+						watcher.Current = 0;
+					}
+				};
+			}
+		);
+
+		if (!open && !keepMounted && !holding)
 		{
 			return fragment(FragmentDescriptor{});
 		}
@@ -698,13 +874,16 @@ namespace mocca::widgets
 		node->SetState(ElementState::Disabled, disabled);
 		node->SetState("closed", !open);
 
+		if (record != nullptr)
+		{
+			record->RenderedHeight = height;
+		}
+
 		StyleList style = {
 			Width(percent(100)),
 			Overflow(OverflowType::Hidden),
-			Height(Auto),
+			Height(px(height)),
 		};
-
-		style.AddIf(!open, {Height(px(0))});
 
 		return box({
 			.A11y = a11y_,
@@ -714,10 +893,12 @@ namespace mocca::widgets
 					box({
 						.Style =
 							{
-								Width(percent(100)),
+								Position(PositionType::Absolute),
+								Top(0),
+								Left(0),
+								Right(0),
 								FlexDirection(FlexDirections::Column),
 								AlignItems(Alignment::Stretch),
-								FlexShrink(0.0F),
 							},
 						.Children = props.Children,
 						.Ref = contentRef,
