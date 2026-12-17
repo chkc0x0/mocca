@@ -166,8 +166,10 @@ namespace mtest
 		const StyleEntry* entry = style.Find(StyleProperty::Transition);
 		ASSERT_NE(entry, nullptr);
 
-		const auto& specs =
-			detail::resolveTransition(entry->Payload.Handle).Specs;
+		const auto& specs = mocca::styles::detail::resolveTransition(
+								entry->Payload.Handle
+		)
+								.Specs;
 		ASSERT_EQ(specs.size(), 1U);
 		EXPECT_TRUE(specs[0].Props.Test(StyleProperty::FlexDirection));
 		EXPECT_TRUE(specs[0].Props.Intersects(PropertySet::LayoutAffecting()));
@@ -226,8 +228,10 @@ namespace mtest
 		const StyleEntry* entry = style.Find(StyleProperty::Transition);
 		ASSERT_NE(entry, nullptr);
 
-		const auto& specs =
-			detail::resolveTransition(entry->Payload.Handle).Specs;
+		const auto& specs = mocca::styles::detail::resolveTransition(
+								entry->Payload.Handle
+		)
+								.Specs;
 		ASSERT_EQ(specs.size(), 2U);
 		EXPECT_TRUE(specs[0].Props.Test(StyleProperty::BackgroundColor));
 		EXPECT_TRUE(specs[1].Props.Test(StyleProperty::BorderColor));
@@ -338,12 +342,7 @@ namespace mtest
 		auto* s = AddSurface(
 			{.Width = 50, .Height = 50, .Title = "hook"},
 			[]() -> mocca::Element
-			{
-				return AnimComponent(
-					mocca::anim::presets::cubic::InOut,
-					0.16F
-				);
-			}
+			{ return AnimComponent(mocca::anim::presets::cubic::InOut, 0.16F); }
 		);
 		(void)s;
 

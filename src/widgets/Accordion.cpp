@@ -42,6 +42,21 @@ namespace mocca::widgets
 			);
 		}
 
+		auto JoinValue(const std::vector<std::string>& value) -> std::string
+		{
+			std::string out;
+			for (const auto& item : value)
+			{
+				if (!out.empty())
+				{
+					out += ", ";
+				}
+				out += item;
+			}
+
+			return out;
+		}
+
 		auto RemoveValue(std::vector<std::string>& list, std::string_view value)
 			-> void
 		{
@@ -99,7 +114,7 @@ namespace mocca::widgets
 
 		[[nodiscard]] auto IndexOf(std::string_view value) const -> int
 		{
-			for (auto i = 0; std::cmp_less(i ,Order.size()); ++i)
+			for (auto i = 0; std::cmp_less(i, Order.size()); ++i)
 			{
 				if (SameText(Order[static_cast<std::size_t>(i)], value))
 				{
@@ -225,13 +240,42 @@ namespace mocca::widgets
 				}
 			}
 
-			if (normalized == state.Current())
+			const auto& current = state.Current();
+			if (normalized == current)
 			{
 				return false;
 			}
 
 			behaviors::ChangeDetails details{};
 			details.Reason = reason;
+
+			for (const auto& value : st->Order)
+			{
+				auto it = st->Items.find(value);
+				if (it == st->Items.end() || it->second.OnOpenChange == nullptr)
+				{
+					continue;
+				}
+
+				bool was = Contains(current, value);
+				bool willBe = Contains(normalized, value);
+				if (was == willBe)
+				{
+					continue;
+				}
+
+				it->second.OnOpenChange(willBe, details);
+
+				if (details.Canceled)
+				{
+					if (out != nullptr)
+					{
+						*out = details;
+					}
+
+					return false;
+				}
+			}
 
 			bool changed = state.Set(normalized, details);
 
@@ -243,6 +287,16 @@ namespace mocca::widgets
 			if (!changed)
 			{
 				return false;
+			}
+
+			if (st->Debug)
+			{
+				mc_debug(
+					"accordion: [{}] -> [{}] ({})",
+					JoinValue(current),
+					JoinValue(normalized),
+					behaviors::changeReasonToString(reason)
+				);
 			}
 
 			st->Notify();
@@ -320,7 +374,7 @@ namespace mocca::widgets
 		}
 
 		std::string value = props.Value.empty() ? generated.Current
-													  : props.Value;
+												: props.Value;
 
 		auto item = behaviors::useProvidePrimitive(
 			accordionItemKey(),
@@ -450,8 +504,8 @@ namespace mocca::widgets
 		std::string value = item != nullptr ? item->Value : std::string{};
 		bool open = item != nullptr && item->Open;
 		bool itemDisabled = item != nullptr && item->Disabled;
-		bool cannotClose = st != nullptr && !st->Multiple &&
-								 !st->Collapsible && open;
+		bool cannotClose = st != nullptr && !st->Multiple && !st->Collapsible &&
+						   open;
 		bool disabled = props.Disabled || itemDisabled || cannotClose;
 
 		auto* record = (st != nullptr && !value.empty()) ? st->Record(value)

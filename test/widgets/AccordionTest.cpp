@@ -9,7 +9,6 @@
 
 namespace mtest
 {
-	using namespace mocca::styles;
 	using mocca::widgets::Accordion;
 	using mocca::widgets::AccordionController;
 	using mocca::widgets::AccordionProps;
@@ -27,12 +26,15 @@ namespace mtest
 		const std::string& value,
 		const std::string& label,
 		mocca::NodeRef* trigger,
-		bool disabled = false
+		bool disabled = false,
+		std::function<void(bool, mocca::behaviors::ChangeDetails&)>
+			onOpenChange = nullptr
 	) -> mocca::Element
 	{
 		return Accordion.Item({
 			.Value = value,
 			.Disabled = disabled,
+			.OnOpenChange = std::move(onOpenChange),
 			.Children = {
 				Accordion.Header({
 					.Children =
@@ -453,5 +455,203 @@ namespace mtest
 		Tick(2);
 
 		EXPECT_EQ(s->GetFocusedNode(), refs.First.Id());
+	}
+
+	TEST_F(AccordionTest, ItemCallbackRunsBeforeAccordionCallback)
+	{
+		AccordionRefs refs;
+		std::vector<std::string> order;
+
+		AccordionProps props{};
+		props.OnValueChange = [&order](
+								  const std::vector<std::string>&,
+								  mocca::behaviors::ChangeDetails&
+							  ) -> void { order.emplace_back("accordion"); };
+
+		auto* s = AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-order"},
+			[&refs, &order, props]() -> mocca::Element
+			{
+				AccordionProps local = props;
+				local.Children = {
+					item(
+						"a",
+						"Alpha",
+						&refs.First,
+						false,
+						[&order](bool open, mocca::behaviors::ChangeDetails&)
+							-> void
+						{ order.emplace_back(open ? "a:open" : "a:close"); }
+					),
+					item(
+						"b",
+						"Bravo",
+						&refs.Second,
+						false,
+						[&order](bool open, mocca::behaviors::ChangeDetails&)
+							-> void
+						{ order.emplace_back(open ? "b:open" : "b:close"); }
+					),
+				};
+
+				return Accordion(local);
+			}
+		);
+
+		Tick(2);
+
+		clickTrigger(s, refs.First);
+		Tick(2);
+
+		ASSERT_EQ(order.size(), 2U);
+		EXPECT_EQ(order[0], "a:open");
+		EXPECT_EQ(order[1], "accordion");
+	}
+
+	TEST_F(AccordionTest, ClosingItemIsNotifiedWhenAnotherOpens)
+	{
+		AccordionRefs refs;
+		std::vector<std::string> order;
+		auto controller = Accordion.Controller();
+
+		AccordionProps props{};
+		props.Controller = controller;
+
+		auto* s = AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-swap"},
+			[&refs, &order, props]() -> mocca::Element
+			{
+				AccordionProps local = props;
+				local.Children = {
+					item(
+						"a",
+						"Alpha",
+						&refs.First,
+						false,
+						[&order](bool open, mocca::behaviors::ChangeDetails&)
+							-> void
+						{ order.emplace_back(open ? "a:open" : "a:close"); }
+					),
+					item(
+						"b",
+						"Bravo",
+						&refs.Second,
+						false,
+						[&order](bool open, mocca::behaviors::ChangeDetails&)
+							-> void
+						{ order.emplace_back(open ? "b:open" : "b:close"); }
+					),
+				};
+
+				return Accordion(local);
+			}
+		);
+
+		Tick(2);
+
+		clickTrigger(s, refs.First);
+		Tick(2);
+		order.clear();
+
+		clickTrigger(s, refs.Second);
+		Tick(2);
+
+		ASSERT_EQ(order.size(), 2U);
+		EXPECT_EQ(order[0], "a:close");
+		EXPECT_EQ(order[1], "b:open");
+		EXPECT_FALSE(controller.IsOpen("a"));
+		EXPECT_TRUE(controller.IsOpen("b"));
+	}
+
+	TEST_F(AccordionTest, CancelFromItemAborts)
+	{
+		AccordionRefs refs;
+		bool accordionCalled = false;
+		auto controller = Accordion.Controller();
+
+		AccordionProps props{};
+		props.Controller = controller;
+		props.OnValueChange = [&accordionCalled](
+								  const std::vector<std::string>&,
+								  mocca::behaviors::ChangeDetails&
+							  ) -> void { accordionCalled = true; };
+
+		auto* s = AddSurface(
+			{.Width = 300, .Height = 400, .Title = "accordion-cancel"},
+			[&refs, props]() -> mocca::Element
+			{
+				AccordionProps local = props;
+				local.Children = {
+					item(
+						"a",
+						"Alpha",
+						&refs.First,
+						false,
+						[](bool open,
+						   mocca::behaviors::ChangeDetails& details) -> void
+						{
+							if (open)
+							{
+								details.Cancel();
+							}
+						}
+					),
+					item("b", "Bravo", &refs.Second),
+				};
+
+				return Accordion(local);
+			}
+		);
+
+		Tick(2);
+
+		clickTrigger(s, refs.First);
+		Tick(2);
+
+		EXPECT_FALSE(controller.IsOpen("a"));
+		EXPECT_FALSE(accordionCalled);
+	}
+
+	TEST_F(AccordionTest, CancelFromAccordionAborts)
+	{
+		AccordionRefs refs;
+		auto controller = Accordion.Controller();
+
+		AccordionProps props{};
+		props.Controller = controller;
+		props.OnValueChange = [](
+								  const std::vector<std::string>&,
+								  mocca::behaviors::ChangeDetails& details
+							  ) -> void { details.Cancel(); };
+
+		auto* s = addAccordion(*this, refs, std::move(props));
+		Tick(2);
+
+		clickTrigger(s, refs.First);
+		Tick(2);
+
+		EXPECT_FALSE(controller.IsOpen("a"));
+		EXPECT_TRUE(controller.GetValue().empty());
+	}
+
+	TEST_F(AccordionTest, ControllerWriteReportsCancel)
+	{
+		AccordionRefs refs;
+		auto controller = Accordion.Controller();
+
+		AccordionProps props{};
+		props.Controller = controller;
+		props.OnValueChange = [](
+								  const std::vector<std::string>&,
+								  mocca::behaviors::ChangeDetails& details
+							  ) -> void { details.Cancel(); };
+
+		addAccordion(*this, refs, std::move(props));
+		Tick(2);
+
+		EXPECT_FALSE(controller.Open("a"));
+		EXPECT_FALSE(controller.IsOpen("a"));
+
+		EXPECT_FALSE(controller.Open("a"));
 	}
 }
