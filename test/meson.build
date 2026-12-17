@@ -22,6 +22,7 @@ test_exe = executable(
 		'NodeRefTest.cpp',
 		'PartsTest.cpp',
 		'PathDataTest.cpp',
+		'PathRenderTest.cpp',
 		'PathStyleTest.cpp',
 		'RenderTest.cpp',
 		'SelectorTest.cpp',

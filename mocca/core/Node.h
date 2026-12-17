@@ -174,8 +174,11 @@ namespace mocca::detail
 			std::monostate,
 			TextElement,
 			ComponentElement,
-			FragmentElement>
+			FragmentElement,
+			PathElement>
 			Kind;
+
+		std::shared_ptr<const gfx::Path> Shape;
 
 		std::shared_ptr<EventView> Events;
 		aria::A11y A11y = nullptr;
@@ -207,6 +210,10 @@ namespace mocca::detail
 		[[nodiscard]] auto IsFragment() const -> bool
 		{
 			return std::holds_alternative<FragmentElement>(Kind);
+		}
+		[[nodiscard]] auto IsPath() const -> bool
+		{
+			return std::holds_alternative<PathElement>(Kind);
 		}
 		[[nodiscard]] auto IsTransparent() const -> bool
 		{

@@ -26,6 +26,7 @@
 #include "core/Context.h"
 #include "core/Surface.h"
 #include "core/Timer.h"
+#include <numbers>
 
 namespace mocca::detail
 {
@@ -95,6 +96,10 @@ namespace mocca::detail
 		if (IsFragment())
 		{
 			return "fragment";
+		}
+		if (IsPath())
+		{
+			return "path";
 		}
 
 		return "unknown";
@@ -1246,6 +1251,121 @@ namespace mocca::detail
 		);
 	}
 
+	auto samePathSource(const PathElement& a, const PathElement& b) -> bool
+	{
+		if (a.Source.index() != b.Source.index())
+		{
+			return false;
+		}
+
+		if (const auto* data = std::get_if<std::string>(&a.Source))
+		{
+			return *data == std::get<std::string>(b.Source);
+		}
+
+		return std::get<gfx::Path>(a.Source) == std::get<gfx::Path>(b.Source);
+	}
+
+	auto resolvePathGeometry(const PathElement& element)
+		-> std::shared_ptr<const gfx::Path>
+	{
+		if (const auto* geometry = std::get_if<gfx::Path>(&element.Source))
+		{
+			return std::make_shared<gfx::Path>(*geometry);
+		}
+
+		auto geometry = std::make_shared<gfx::Path>();
+		auto error = gfx::Path::ParsePathData(
+			std::get<std::string>(element.Source),
+			*geometry
+		);
+
+		if (!error.Ok)
+		{
+			mc_error(
+				ErrorCode::UserSide,
+				"invalid path data at offset {}: {}",
+				error.Offset,
+				error.Message
+			);
+		}
+
+		return geometry;
+	}
+
+	auto pathNaturalSize(const Node& node) -> Vector2
+	{
+		const auto& element = std::get<PathElement>(node.Kind);
+
+		if (element.ViewBox.has_value())
+		{
+			return {
+				.X = element.ViewBox->Width,
+				.Y = element.ViewBox->Height,
+			};
+		}
+
+		if (node.Shape != nullptr && !node.Shape->IsEmpty())
+		{
+			Rectangle bounds = node.Shape->Bounds();
+			return {
+				.X = std::max(0.0F, bounds.X + bounds.Width),
+				.Y = std::max(0.0F, bounds.Y + bounds.Height),
+			};
+		}
+
+		return {};
+	}
+
+	auto measurePath(
+		const YGNode* ref,
+		float width,
+		YGMeasureMode widthMode,
+		float height,
+		YGMeasureMode heightMode
+	) -> YGSize
+	{
+		auto* self = static_cast<Node*>(YGNodeGetContext(ref));
+		if (self == nullptr || !self->IsPath())
+		{
+			return {.width = 0.0F, .height = 0.0F};
+		}
+
+		Vector2 natural = pathNaturalSize(*self);
+		const auto& element = std::get<PathElement>(self->Kind);
+
+		bool widthFixed = widthMode == YGMeasureModeExactly;
+		bool heightFixed = heightMode == YGMeasureModeExactly;
+		bool hasAspect = element.ViewBox.has_value() &&
+							   natural.X > 0.0F && natural.Y > 0.0F;
+
+		float resolvedWidth = widthFixed ? width : natural.X;
+		float resolvedHeight = heightFixed ? height : natural.Y;
+
+		if (hasAspect && widthFixed && !heightFixed)
+		{
+			resolvedHeight = resolvedWidth * (natural.Y / natural.X);
+		}
+		else if (hasAspect && heightFixed && !widthFixed)
+		{
+			resolvedWidth = resolvedHeight / (natural.Y / natural.X);
+		}
+
+		if (widthMode == YGMeasureModeAtMost)
+		{
+			resolvedWidth = std::min(resolvedWidth, width);
+		}
+		if (heightMode == YGMeasureModeAtMost)
+		{
+			resolvedHeight = std::min(resolvedHeight, height);
+		}
+
+		return {
+			.width = resolvedWidth,
+			.height = resolvedHeight,
+		};
+	}
+
 	auto Node::BuildNodeTree(const Element& element) -> std::unique_ptr<Node>
 	{
 		mc_profileFunction();
@@ -1304,6 +1424,11 @@ namespace mocca::detail
 						node->Children.push_back(std::move(childNode));
 					}
 				}
+				else if constexpr (std::is_same_v<T, PathElement>)
+				{
+					node->Kind = arm;
+					node->Shape = resolvePathGeometry(arm);
+				}
 			},
 			element.Node
 		);
@@ -1323,6 +1448,10 @@ namespace mocca::detail
 					node->YogaNode,
 					&mocca::mtext::detail::measureFunc
 				);
+			}
+			else if (node->IsPath())
+			{
+				YGNodeSetMeasureFunc(node->YogaNode, &measurePath);
 			}
 		}
 
@@ -2034,6 +2163,178 @@ namespace mocca::detail
 		);
 	}
 
+	auto toGfxStrokeCap(styles::StrokeCapType cap) -> gfx::StrokeCap
+	{
+		switch (cap)
+		{
+		case styles::StrokeCapType::Round:
+			return gfx::StrokeCap::Round;
+		case styles::StrokeCapType::Square:
+			return gfx::StrokeCap::Square;
+		case styles::StrokeCapType::Butt:
+			break;
+		}
+
+		return gfx::StrokeCap::Butt;
+	}
+
+	auto toGfxStrokeJoin(styles::StrokeJoinType join) -> gfx::StrokeJoin
+	{
+		switch (join)
+		{
+		case styles::StrokeJoinType::Round:
+			return gfx::StrokeJoin::Round;
+		case styles::StrokeJoinType::Bevel:
+			return gfx::StrokeJoin::Bevel;
+		case styles::StrokeJoinType::Miter:
+			break;
+		}
+
+		return gfx::StrokeJoin::Miter;
+	}
+
+	auto toGfxFillRule(styles::FillRuleType rule) -> gfx::FillType
+	{
+		return rule == styles::FillRuleType::EvenOdd ? gfx::FillType::EvenOdd
+													 : gfx::FillType::Winding;
+	}
+
+	auto pathStrokeBasis(
+		const Rectangle& contentBox,
+		const std::optional<Rectangle>& viewBox
+	) -> float
+	{
+		Rectangle viewport = viewBox.value_or(contentBox);
+		float diagonal = std::sqrt(
+			(viewport.Width * viewport.Width) +
+			(viewport.Height * viewport.Height)
+		);
+
+		return diagonal / std::numbers::sqrt2_v<float>;
+	}
+
+	auto pathFitMatrix(
+		const Rectangle& box,
+		const Rectangle& viewBox,
+		gfx::PathFit fit
+	) -> gfx::Matrix
+	{
+		if (box.IsEmpty() || viewBox.Width <= 0.0F || viewBox.Height <= 0.0F)
+		{
+			return gfx::Matrix::Identity();
+		}
+
+		float scaleX = box.Width / viewBox.Width;
+		float scaleY = box.Height / viewBox.Height;
+
+		if (fit == gfx::PathFit::Contain)
+		{
+			scaleX = scaleY = std::min(scaleX, scaleY);
+		}
+		else if (fit == gfx::PathFit::Cover)
+		{
+			scaleX = scaleY = std::max(scaleX, scaleY);
+		}
+
+		float tx = box.X + ((box.Width - (viewBox.Width * scaleX)) * 0.5F) -
+				   (viewBox.X * scaleX);
+		float ty = box.Y + ((box.Height - (viewBox.Height * scaleY)) * 0.5F) -
+				   (viewBox.Y * scaleY);
+
+		return gfx::Matrix::Concat(
+			gfx::Matrix::Translate(tx, ty),
+			gfx::Matrix::Scale(scaleX, scaleY)
+		);
+	}
+
+	void paintPathContent(
+		Node& node,
+		gfx::Canvas& canvas,
+		const Rectangle& contentBox,
+		float opacity
+	)
+	{
+		if (contentBox.IsEmpty() || node.Shape == nullptr ||
+			node.Shape->IsEmpty())
+		{
+			return;
+		}
+
+		const auto& element = std::get<PathElement>(node.Kind);
+		const auto& nodeStyle = node.ResolveStyle();
+
+		Color textColor = nodeStyle.Get<styles::StyleProperty::TextColor>();
+		Color fillColor = styles::resolveColor(
+			nodeStyle.Get<styles::StyleProperty::FillColor>(),
+			textColor
+		);
+		Color strokeColor = styles::resolveColor(
+			nodeStyle.Get<styles::StyleProperty::StrokeColor>(),
+			textColor
+		);
+		float strokeWidth = std::max(
+			0.0F,
+			styles::detail::resolveLengthPx(
+				nodeStyle.Get<styles::StyleProperty::StrokeWidth>(),
+				pathStrokeBasis(contentBox, element.ViewBox)
+			)
+		);
+
+		bool hasFill = fillColor.A > 0;
+		bool hasStroke = strokeColor.A > 0 && strokeWidth > 0.0F;
+		if (!hasFill && !hasStroke)
+		{
+			return;
+		}
+
+		gfx::Matrix fit = gfx::Matrix::Identity();
+		if (element.ViewBox.has_value())
+		{
+			fit = pathFitMatrix(contentBox, *element.ViewBox, element.Fit);
+		}
+		else
+		{
+			fit = gfx::Matrix::Translate(contentBox.X, contentBox.Y);
+		}
+
+		bool transformed = !fit.IsIdentity();
+		if (transformed)
+		{
+			canvas.Save();
+			canvas.Concat(fit);
+		}
+
+		gfx::Path geometry = *node.Shape;
+		geometry.Fill = toGfxFillRule(
+			nodeStyle.Get<styles::StyleProperty::FillRule>()
+		);
+
+		if (hasFill)
+		{
+			auto paint = gfx::Paint::Fill(fillColor);
+			paint.Opacity = opacity;
+			canvas.DrawPath(geometry, paint);
+		}
+
+		if (hasStroke)
+		{
+			auto paint = gfx::Paint::Stroke(strokeColor, strokeWidth);
+			paint.Opacity = opacity;
+			paint.Cap = toGfxStrokeCap(
+				nodeStyle.Get<styles::StyleProperty::StrokeCap>()
+			);
+			paint.Join = toGfxStrokeJoin(
+				nodeStyle.Get<styles::StyleProperty::StrokeJoin>()
+			);
+			canvas.DrawPath(geometry, paint);
+		}
+
+		if (transformed)
+		{
+			canvas.Restore();
+		}
+	}
+
 	void paintNode(
 		Node& node,
 		gfx::Canvas& canvas,
@@ -2159,6 +2460,11 @@ namespace mocca::detail
 			);
 		}
 
+		if (!hidden && node.IsPath())
+		{
+			paintPathContent(node, canvas, contentRect(node, box), effective);
+		}
+
 		Rectangle childCull = narrowCull(cull, space, box, node.ScrollOffset);
 		for (auto& child : node.Children)
 		{
@@ -2280,6 +2586,20 @@ namespace mocca::detail
 		if (Key != mc_keyNone)
 		{
 			std::cout << " key=\"" << Key << "\"";
+		}
+
+		if (IsPath())
+		{
+			const auto& pathNode = std::get<PathElement>(Kind);
+			std::cout << " segments="
+					  << (Shape != nullptr ? Shape->Segments().size() : 0);
+			if (pathNode.ViewBox.has_value())
+			{
+				std::cout << " viewBox=\"" << pathNode.ViewBox->X << ' '
+						  << pathNode.ViewBox->Y << ' '
+						  << pathNode.ViewBox->Width << ' '
+						  << pathNode.ViewBox->Height << "\"";
+			}
 		}
 
 		std::cout << ((Children.empty() && kind != "text") ? "/>" : ">")
@@ -2523,6 +2843,26 @@ namespace mocca::detail
 				oldNode->YogaNode,
 				&mocca::mtext::detail::measureFunc
 			);
+		}
+
+		if (oldNode->IsPath())
+		{
+			const auto& incoming = std::get<PathElement>(newElement->Node);
+			const auto& current = std::get<PathElement>(oldNode->Kind);
+
+			bool changed = !samePathSource(current, incoming) ||
+						   current.ViewBox != incoming.ViewBox ||
+						   current.Fit != incoming.Fit;
+
+			if (changed)
+			{
+				oldNode->Kind = incoming;
+				oldNode->Shape = resolvePathGeometry(incoming);
+				YGNodeMarkDirty(oldNode->YogaNode);
+				oldNode->MarkGeometryUp();
+			}
+
+			YGNodeSetMeasureFunc(oldNode->YogaNode, &measurePath);
 		}
 
 		oldNode->Events = newElement->Events;

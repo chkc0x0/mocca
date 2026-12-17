@@ -236,11 +236,10 @@ namespace mocca::styles
 
 					if constexpr (std::is_same_v<V, uint8_t>)
 					{
-						assert(arg == 0);
 						return {
 							.Prop = prop,
 							.Type = StyleValueType::AuxKeyword,
-							.Aux = 0,
+							.Aux = arg,
 						};
 					}
 					else
@@ -352,11 +351,10 @@ namespace mocca::styles
 
 					if constexpr (std::is_same_v<V, uint8_t>)
 					{
-						assert(arg == 0);
 						return {
 							.Prop = prop,
 							.Type = StyleValueType::AuxKeyword,
-							.Aux = 0,
+							.Aux = arg,
 						};
 					}
 					else

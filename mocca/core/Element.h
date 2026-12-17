@@ -2,12 +2,14 @@
 #include "a11y/A11y.h"
 #include "core/ElementEvents.h"
 #include "core/Part.h"
+#include "gfx/Path.h"
 #include "Identifiers.h"
 #include "style/StyleList.h"
 #include <any>
 #include <concepts>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -55,9 +57,21 @@ namespace mocca
 		std::vector<Element> Children;
 	};
 
+	struct PathElement
+	{
+		std::variant<std::string, gfx::Path> Source;
+		std::optional<Rectangle> ViewBox;
+		gfx::PathFit Fit = gfx::PathFit::Contain;
+	};
+
 	struct Element
 	{
-		std::variant<BoxElement, TextElement, ComponentElement, FragmentElement>
+		std::variant<
+			BoxElement,
+			TextElement,
+			ComponentElement,
+			FragmentElement,
+			PathElement>
 			Node;
 		ElementKey Key = mc_keyNone;
 		styles::StyleList Style;
@@ -84,6 +98,10 @@ namespace mocca
 		[[nodiscard]] auto IsFragment() const -> bool
 		{
 			return std::holds_alternative<FragmentElement>(Node);
+		}
+		[[nodiscard]] auto IsPath() const -> bool
+		{
+			return std::holds_alternative<PathElement>(Node);
 		}
 
 		static auto Render(const ComponentFn& fn, std::uint64_t id) -> Element;
@@ -138,6 +156,23 @@ namespace mocca
 		std::string Class;
 	};
 
+	struct PathDescriptor
+	{
+	public:
+		std::variant<std::string, gfx::Path> Source;
+		std::optional<Rectangle> ViewBox;
+		gfx::PathFit Fit = gfx::PathFit::Contain;
+		aria::A11y A11y = nullptr;
+		ElementKey Key = mc_keyNone;
+		styles::StyleList Style;
+		EventView Events;
+		std::vector<Part> Parts;
+		NodeRef* Ref = nullptr;
+		FocusMode Focus = FocusMode::None;
+		std::string Id;
+		std::string Class;
+	};
+
 	struct ComponentDescriptor
 	{
 	public:
@@ -164,7 +199,9 @@ namespace mocca
 			current = &fragment->Children.front();
 		}
 
-		return (current->IsBox() || current->IsText()) ? current : nullptr;
+		return (current->IsBox() || current->IsText() || current->IsPath())
+				   ? current
+				   : nullptr;
 	}
 
 	namespace detail
@@ -301,6 +338,43 @@ namespace mocca
 	{
 		return Element{
 			.Node = TextElement{.Content = std::move(content)},
+			.Key = key,
+		};
+	}
+
+	inline auto path(PathDescriptor desc) -> Element
+	{
+		return Element{
+			.Node =
+				PathElement{
+					.Source = std::move(desc.Source),
+					.ViewBox = desc.ViewBox,
+					.Fit = desc.Fit,
+				},
+			.Key = desc.Key,
+			.Style = desc.Style,
+			.Events = EventView::From(std::move(desc.Events)),
+			.Ref = desc.Ref,
+			.Focus = desc.Focus,
+			.A11y = std::move(desc.A11y),
+			.Parts = partList(std::move(desc.Parts)),
+			.Id = std::move(desc.Id),
+			.Class = std::move(desc.Class),
+		};
+	}
+
+	inline auto path(std::string data, ElementKey key = mc_keyNone) -> Element
+	{
+		return Element{
+			.Node = PathElement{.Source = std::move(data)},
+			.Key = key,
+		};
+	}
+
+	inline auto path(gfx::Path geometry, ElementKey key = mc_keyNone) -> Element
+	{
+		return Element{
+			.Node = PathElement{.Source = std::move(geometry)},
 			.Key = key,
 		};
 	}

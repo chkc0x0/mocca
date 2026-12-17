@@ -34,6 +34,8 @@ namespace mocca
 		float Width;
 		float Height;
 
+		constexpr auto operator==(const Rectangle&) const -> bool = default;
+
 		static auto FromPoints(Vector2 a, Vector2 b) -> Rectangle;
 		[[nodiscard]] auto Inset(const EdgeSizes& by) const -> Rectangle;
 		[[nodiscard]] auto Center() const -> Vector2;

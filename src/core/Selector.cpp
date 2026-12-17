@@ -474,6 +474,13 @@ namespace mocca
 					return std::nullopt;
 				}
 			}
+			else if (kind == "path")
+			{
+				if (!node.IsPath())
+				{
+					return std::nullopt;
+				}
+			}
 			else
 			{
 				if (!node.IsComponent())
