@@ -3,21 +3,11 @@
 
 namespace mocca::widgets
 {
-	enum class ButtonVariant : char
-	{
-		Default,
-		Secondary,
-		Outline,
-		Ghost,
-		Destructive,
-	};
-
 	struct ButtonProps
 	{
 	public:
 		mc_baseComponentProps;
 
-		ButtonVariant Variant = ButtonVariant::Default;
 		bool Disabled = false;
 		std::function<void(PointerEvent&)> OnPress;
 

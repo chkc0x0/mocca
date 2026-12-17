@@ -25,45 +25,8 @@ auto buttonShowcase() -> Element
 {
 	using namespace mocca::styles;
 
-	std::vector<widgets::ButtonProps> buttons = {
-		{.Variant = widgets::ButtonVariant::Default},
-		{.Variant = widgets::ButtonVariant::Secondary},
-		{.Variant = widgets::ButtonVariant::Outline},
-		{.Variant = widgets::ButtonVariant::Ghost},
-		{.Variant = widgets::ButtonVariant::Destructive},
-	};
-
 	auto press = [](auto& ev) -> auto {};
-
-	std::vector<Element> childrenNormal;
-	std::vector<Element> disabledChildren;
-
-	childrenNormal.reserve(buttons.size());
-
-	for (auto& btn : buttons)
-	{
-		childrenNormal.push_back(Button({
-			.Variant = btn.Variant,
-			.OnPress = press,
-			.Children = {
-				text("Click me!"),
-			},
-		}));
-	}
-
-	disabledChildren.reserve(buttons.size());
-	for (auto& btn : buttons)
-	{
-		disabledChildren.push_back(Button({
-			.Variant = btn.Variant,
-			.Disabled = true,
-			.OnPress = press,
-			.Children = {
-				text("Click me!"),
-			},
-		}));
-	}
-
+	
 	return box({
 		.Style =
 			{
@@ -77,7 +40,16 @@ auto buttonShowcase() -> Element
 						FlexDirection(FlexDirections::Row),
 						GapHorizontal(px(16)),
 					},
-				.Children = childrenNormal,
+				.Children =
+					{
+						Button({
+							.OnPress = press,
+							.Children =
+								{
+									text("Click me!"),
+								},
+						}),
+					},
 			}),
 			box({
 				.Style =
@@ -85,7 +57,15 @@ auto buttonShowcase() -> Element
 						FlexDirection(FlexDirections::Row),
 						GapHorizontal(px(16)),
 					},
-				.Children = disabledChildren,
+				.Children = {
+					Button({
+						.Disabled = true,
+						.OnPress = press,
+						.Children = {
+							text("Click me!"),
+						},
+					}),
+				},
 			}),
 		},
 	});

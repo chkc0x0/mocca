@@ -200,7 +200,7 @@ namespace mocca::widgets
 		);
 
 		auto* st = handle.Instance();
-		auto shared = handle.Shared();
+		const auto& shared = handle.Shared();
 
 		st->Type = props.Type;
 		st->HideDelay = props.ScrollHideDelay;
@@ -703,9 +703,6 @@ namespace mocca::widgets
 			Position(PositionType::Absolute),
 			BackgroundColor(dragging ? thumbActiveColor() : thumbColor()),
 			BorderRadius(px(ScrollbarThickness * 0.5F)),
-			CursorShape(
-				dragging ? CursorShapeType::Grabbing : CursorShapeType::Grab
-			),
 			Transition(
 				StyleProperty::BackgroundColor,
 				anim::presets::springs::Smooth
