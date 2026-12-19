@@ -9,3 +9,4 @@ subprojects/*-*
 packagecache
 .clangd
 !accesskit-c.wrap
+AGENTS.md
