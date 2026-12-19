@@ -51,7 +51,8 @@ namespace mocca::widgets
 				styles::Border(styles::px(2)),
 				styles::Transition(
 					styles::StyleProperty::Scale,
-					anim::presets::springs::Lively
+					0.16F,
+					anim::presets::cubic::Press
 				)
 			};
 
@@ -71,7 +72,7 @@ namespace mocca::widgets
 				}
 			);
 
-			base.AddIf(press.State.Pressed, {styles::Scale(0.95F)});
+			base.AddIf(press.State.Pressed, {styles::Scale(0.97F)});
 		}
 
 		return box({

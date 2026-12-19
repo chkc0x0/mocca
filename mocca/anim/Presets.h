@@ -31,6 +31,9 @@ namespace mocca::anim::presets::cubic
 	inline constexpr Curve In = bezier(0.42, 0, 1, 1);
 	inline constexpr Curve Out = bezier(0, 0, 0.58, 1);
 	inline constexpr Curve Linear = bezier(0, 0, 1, 1);
+
+	inline constexpr Curve Press = bezier(0.16, 1, 0.3, 1);
+	inline constexpr Curve Layout = bezier(0.77, 0, 0.175, 1);
 }
 
 namespace mocca::anim::presets::springs
