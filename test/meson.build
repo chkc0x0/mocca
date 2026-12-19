@@ -13,7 +13,6 @@ test_exe = executable(
 		'behaviors/SelectionTest.cpp',
 		'behaviors/SlotTest.cpp',
 		'behaviors/TypeaheadTest.cpp',
-		'widgets/AccordionTest.cpp',
 		'widgets/ScrollAreaTest.cpp',
 		'A11yTest.cpp',
 		'AnimationTest.cpp',

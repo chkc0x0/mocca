@@ -78,7 +78,6 @@ mocca_sources = files(
 	'widgets/Switch.cpp',
 	'widgets/Separator.cpp',
 	'widgets/ScrollArea.cpp',
-	'widgets/Accordion.cpp',
 
 	'a11y/A11y.cpp',
 	'a11y/Snapshot.cpp',
