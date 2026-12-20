@@ -54,6 +54,48 @@ namespace mocca::anim
 			_configure(duration, ::mocca::anim::Easing(easing), carried);
 		}
 
+		auto StartWithOptions(
+			const T& target,
+			float duration,
+			const Curve& easing,
+			float delay,
+			std::int32_t repeat,
+			::mocca::anim::RepeatType repeatType,
+			float repeatDelay,
+			float initialVelocity = 0.0F
+		) -> void
+		{
+			float carried = initialVelocity != 0.0F ? initialVelocity
+													: InitialVelocity;
+
+			if (carried == 0.0F && this->Active && EasingFunction == nullptr &&
+				Easing.Kind == CurveKind::Spring &&
+				easing.Kind == CurveKind::Spring)
+			{
+				float oldDelta = delta(From, Target);
+				float newDelta = delta(this->Value, target);
+				if (oldDelta != 0.0F && newDelta != 0.0F)
+				{
+					carried = this->Spring.Velocity * (oldDelta / newDelta);
+				}
+			}
+
+			InitialVelocity = 0.0F;
+			From = this->Value;
+			Target = target;
+			Easing = easing;
+			EasingFunction = nullptr;
+			_configure(
+				duration,
+				::mocca::anim::Easing(easing),
+				carried,
+				delay,
+				repeat,
+				repeatType,
+				repeatDelay
+			);
+		}
+
 		auto Start(
 			const T& target,
 			float duration,
@@ -106,17 +148,21 @@ namespace mocca::anim
 		auto _configure(
 			float duration,
 			const ::mocca::anim::Easing& easing,
-			float initialVelocity
+			float initialVelocity,
+			float delay = 0.0F,
+			std::int32_t repeat = 0,
+			RepeatType repeatType = RepeatType::Loop,
+			float repeatDelay = 0.0F
 		) -> void
 		{
 			this->Keyframes = {From, Target};
 			this->Times.clear();
 			this->SegmentEasings.clear();
 			this->Duration = duration;
-			this->Options.Delay = 0.0F;
-			this->Options.Repeat = 0;
-			this->Options.RepeatType = RepeatType::Loop;
-			this->Options.RepeatDelay = 0.0F;
+			this->Options.Delay = delay;
+			this->Options.Repeat = repeat;
+			this->Options.RepeatType = repeatType;
+			this->Options.RepeatDelay = repeatDelay;
 			this->Options.Easing = easing;
 			this->Options.InitialVelocity = initialVelocity;
 			this->Options.RestDelta = 1e-3F;

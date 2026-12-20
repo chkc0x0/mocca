@@ -10,21 +10,14 @@
 
 namespace mocca::anim
 {
-	enum class RepeatType : std::uint8_t
-	{
-		Loop = 0,
-		Reverse = 1,
-		Mirror = 2,
-	};
-
 	struct RecordOptions
 	{
 	public:
 		float Delay = 0.0F;
 		std::int32_t Repeat = 0;
-		RepeatType RepeatType = RepeatType::Loop;
+		::mocca::anim::RepeatType RepeatType = ::mocca::anim::RepeatType::Loop;
 		float RepeatDelay = 0.0F;
-		Easing Easing;
+		::mocca::anim::Easing Easing{};
 		float InitialVelocity = 0.0F;
 		float RestDelta = 1e-3F;
 		float RestSpeed = 1e-3F;
@@ -170,7 +163,7 @@ namespace mocca::anim
 	auto Track<T>::_segmentEasing(int forwardIndex) const -> const Easing&
 	{
 		if (forwardIndex >= 0 &&
-			std::cmp_less(forwardIndex ,SegmentEasings.size()))
+			std::cmp_less(forwardIndex, SegmentEasings.size()))
 		{
 			return SegmentEasings[static_cast<std::size_t>(forwardIndex)];
 		}
@@ -180,11 +173,12 @@ namespace mocca::anim
 	template <typename T>
 	auto Track<T>::_modeFor(std::int32_t iteration) const -> Mode
 	{
-		if (Options.RepeatType == RepeatType::Loop || (iteration & 1) == 0)
+		if (Options.RepeatType == ::mocca::anim::RepeatType::Loop ||
+			(iteration & 1) == 0)
 		{
 			return Mode::Forward;
 		}
-		if (Options.RepeatType == RepeatType::Mirror)
+		if (Options.RepeatType == ::mocca::anim::RepeatType::Mirror)
 		{
 			return Mode::Mirrored;
 		}

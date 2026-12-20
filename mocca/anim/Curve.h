@@ -20,6 +20,13 @@ namespace mocca::anim
 		Both = 3,
 	};
 
+	enum class RepeatType : std::uint8_t
+	{
+		Loop = 0,
+		Reverse = 1,
+		Mirror = 2,
+	};
+
 	struct Curve
 	{
 	public:

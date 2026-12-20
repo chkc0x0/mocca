@@ -1,6 +1,7 @@
 #pragma once
 #include "core/TypeKey.h"
 #include "input/InputTypes.h"
+#include "style/StyleProperty.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -33,6 +34,15 @@ namespace mocca
 		Activate,
 		A11yAction,
 		Scroll,
+		TransitionComplete,
+	};
+
+	struct TransitionComplete
+	{
+	public:
+		std::uint64_t Node = 0;
+		styles::StyleProperty Property = styles::StyleProperty::None;
+		std::uint64_t Sequence = 0;
 	};
 
 	constexpr uint32_t FirstCustomEventId = 1U << 16;
@@ -95,6 +105,9 @@ namespace mocca
 		};
 		inline constexpr EventKey<ScrollEvent> Scroll{
 			static_cast<uint32_t>(EventType::Scroll),
+		};
+		inline constexpr EventKey<TransitionComplete> TransitionComplete{
+			static_cast<uint32_t>(EventType::TransitionComplete),
 		};
 	}
 

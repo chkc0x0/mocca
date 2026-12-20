@@ -1056,4 +1056,406 @@ namespace mtest
 
 		EXPECT_EQ(firstFillColor(commandsOf(*s)), mocca::colors::Red);
 	}
+
+	TEST_F(AnimationTest, StyleTransitionDelay)
+	{
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "delay"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style = {
+						Width(px(40)),
+						Height(px(40)),
+						Translate({
+							.X = px(on ? 100.0F : 0.0F),
+							.Y = px(0),
+						}),
+						Transition(
+							StyleProperty::Translate,
+							0.2F,
+							mocca::anim::presets::cubic::Linear,
+							0.1F
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		EXPECT_EQ(firstConcat(commandsOf(*s)), nullptr);
+
+		(*setOnOuter)(true);
+		Tick(0.05F, 1);
+		EXPECT_EQ(firstConcat(commandsOf(*s)), nullptr);
+		Tick(0.02F, 1);
+		EXPECT_EQ(firstConcat(commandsOf(*s)), nullptr);
+		Tick(0.05F, 1);
+		const auto* moving = firstConcat(commandsOf(*s));
+		ASSERT_NE(moving, nullptr);
+		EXPECT_NEAR(moving->Matrix.M[2], 10.0F, 0.5F);
+
+		Tick(0.2F, 1);
+		const auto* end = firstConcat(commandsOf(*s));
+		ASSERT_NE(end, nullptr);
+		EXPECT_FLOAT_EQ(end->Matrix.M[2], 100.0F);
+	}
+
+	TEST_F(AnimationTest, StyleTransitionRepeatMirror)
+	{
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "repeat-mirror"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {
+							Width(px(40)),
+							Height(px(40)),
+							Translate({
+								.X = px(on ? 100.0F : 0.0F),
+								.Y = px(0),
+							}),
+							Transition(
+								StyleProperty::Translate,
+								0.2F,
+								mocca::anim::presets::cubic::Linear,
+								0.0F,
+								1,
+								mocca::anim::RepeatType::Mirror
+							),
+						},
+					}
+				);
+			}
+		);
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.1F, 1);
+		{
+			const auto* mid = firstConcat(commandsOf(*s));
+			ASSERT_NE(mid, nullptr);
+			EXPECT_NEAR(mid->Matrix.M[2], 50.0F, 0.5F);
+		}
+		Tick(0.1F, 1);
+		{
+			const auto* boundary = firstConcat(commandsOf(*s));
+			ASSERT_NE(boundary, nullptr);
+			EXPECT_NEAR(boundary->Matrix.M[2], 100.0F, 0.5F);
+		}
+		Tick(0.05F, 1);
+		{
+			const auto* back = firstConcat(commandsOf(*s));
+			ASSERT_NE(back, nullptr);
+			EXPECT_NEAR(back->Matrix.M[2], 75.0F, 0.5F);
+		}
+		Tick(0.2F, 1);
+		if (const auto* end = firstConcat(commandsOf(*s)); end != nullptr)
+		{
+			EXPECT_NEAR(end->Matrix.M[2], 0.0F, 0.5F);
+		}
+	}
+
+	TEST_F(AnimationTest, StyleTransitionRetargetCancelsDelay)
+	{
+		std::optional<mocca::StateSetter<int>> setStageOuter;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "retarget-delay"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [stage, setStage] = mocca::useState(0);
+				if (!setStageOuter)
+				{
+					setStageOuter.emplace(setStage);
+				}
+
+				return mocca::box({
+					.Style = {
+						Width(px(40)),
+						Height(px(40)),
+						Translate({
+							.X =
+								px(stage == 1	? 100.0F
+								   : stage == 2 ? 50.0F
+												: 0.0F),
+							.Y = px(0),
+						}),
+						Transition(
+							StyleProperty::Translate,
+							0.2F,
+							mocca::anim::presets::cubic::Linear,
+							0.1F
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		(*setStageOuter)(1);
+		Tick(0.05F, 1);
+		EXPECT_EQ(firstConcat(commandsOf(*s)), nullptr);
+
+		(*setStageOuter)(2);
+		Tick(0.06F, 1);
+		EXPECT_EQ(firstConcat(commandsOf(*s)), nullptr);
+
+		Tick(0.05F, 1);
+		const auto* moving = firstConcat(commandsOf(*s));
+		ASSERT_NE(moving, nullptr);
+		EXPECT_NEAR(moving->Matrix.M[2], 2.5F, 0.5F);
+	}
+
+	TEST_F(AnimationTest, StyleTransitionEmitsCompleteEvent)
+	{
+		struct Recorder
+		{
+			int Count = 0;
+			mocca::styles::StyleProperty Prop =
+				mocca::styles::StyleProperty::None;
+			std::uint64_t Seq = 0;
+		};
+		Recorder rec;
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "complete-event"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style =
+							{
+								Width(px(40)),
+								Height(px(40)),
+								Translate({
+									.X = px(on ? 50.0F : 0.0F),
+									.Y = px(0),
+								}),
+								Transition(
+									StyleProperty::Translate,
+									0.1F,
+									mocca::anim::presets::cubic::Linear
+								),
+							},
+						.Events = {
+							mocca::on(
+								mocca::events::TransitionComplete,
+								[&rec](mocca::TransitionComplete& ev) -> void
+								{
+									rec.Count++;
+									rec.Prop = ev.Property;
+									rec.Seq = ev.Sequence;
+								}
+							),
+						},
+					}
+				);
+			}
+		);
+		(void)s;
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.05F, 1);
+		EXPECT_EQ(rec.Count, 0);
+		Tick(0.1F, 1);
+		EXPECT_EQ(rec.Count, 1);
+		EXPECT_EQ(rec.Prop, mocca::styles::StyleProperty::Translate);
+		EXPECT_GT(rec.Seq, 0U);
+		std::uint64_t firstSeq = rec.Seq;
+
+		(*setOnOuter)(false);
+		Tick(0.2F, 1);
+		EXPECT_EQ(rec.Count, 2);
+		EXPECT_GT(rec.Seq, firstSeq);
+	}
+
+	struct HookOptionsProbe
+	{
+		float Value = -1.0F;
+		int Completes = 0;
+		std::optional<mocca::StateSetter<float>> SetTarget;
+	};
+	HookOptionsProbe hookOpts;
+
+	auto optionsComponent() -> mocca::Element
+	{
+		auto [target, setTarget] = mocca::useState(0.0F);
+		if (!hookOpts.SetTarget)
+		{
+			hookOpts.SetTarget.emplace(setTarget);
+		}
+		mocca::AnimationOptions opts;
+		opts.Curve = mocca::anim::presets::cubic::Linear;
+		opts.Duration = 0.1F;
+		opts.Delay = 0.05F;
+		opts.Repeat = 1;
+		opts.RepeatType = mocca::anim::RepeatType::Mirror;
+		opts.OnComplete = []() -> void { hookOpts.Completes++; };
+		auto [value, control] = mocca::useAnimation(target, opts);
+		(void)control;
+		hookOpts.Value = value;
+		return box(50, 50);
+	}
+
+	struct HookRetargetProbe
+	{
+		float Value = -1.0F;
+		std::optional<mocca::StateSetter<float>> SetTarget;
+	};
+	HookRetargetProbe hookRetarget;
+
+	auto retargetComponent() -> mocca::Element
+	{
+		auto [target, setTarget] = mocca::useState(0.0F);
+		if (!hookRetarget.SetTarget)
+		{
+			hookRetarget.SetTarget.emplace(setTarget);
+		}
+		mocca::AnimationOptions opts;
+		opts.Curve = mocca::anim::presets::cubic::Linear;
+		opts.Duration = 0.1F;
+		opts.Delay = 0.1F;
+		auto [value, control] = mocca::useAnimation(target, opts);
+		(void)control;
+		hookRetarget.Value = value;
+		return box(50, 50);
+	}
+
+	struct KeyframesProbe
+	{
+		float Value = -1.0F;
+		std::optional<mocca::AnimationControl<float>> Control;
+	};
+	KeyframesProbe kfProbe;
+
+	auto keyframesComponent() -> mocca::Element
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 10.0F, 0.0F};
+		track.Duration = 0.2F;
+		track.Options.Easing = mocca::anim::presets::cubic::Linear;
+		auto [value, control] = mocca::useKeyframes(track);
+		kfProbe.Value = value;
+		kfProbe.Control = control;
+		return box(50, 50);
+	}
+
+	TEST_F(AnimationTest, HookAnimationOptions)
+	{
+		hookOpts = {};
+		auto* s = AddSurface(
+			{.Width = 50, .Height = 50, .Title = "hook-options"},
+			[]() -> mocca::Element { return optionsComponent(); }
+		);
+		(void)s;
+
+		Tick();
+		EXPECT_FLOAT_EQ(hookOpts.Value, 0.0F);
+
+		(*hookOpts.SetTarget)(1.0F);
+		Tick(0.0F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.0F, 1e-4F);
+		Tick(0.03F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.0F, 1e-4F);
+		Tick(0.03F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.1F, 2e-2F);
+		Tick(0.05F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.6F, 2e-2F);
+		EXPECT_EQ(hookOpts.Completes, 0);
+		Tick(0.1F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.4F, 2e-2F);
+		Tick(0.2F, 1);
+		EXPECT_NEAR(hookOpts.Value, 0.0F, 1e-3F);
+		EXPECT_EQ(hookOpts.Completes, 1);
+		Tick(0.2F, 1);
+		EXPECT_EQ(hookOpts.Completes, 1);
+	}
+
+	TEST_F(AnimationTest, HookRetargetCancelsDelay)
+	{
+		hookRetarget = {};
+		auto* s = AddSurface(
+			{.Width = 50, .Height = 50, .Title = "hook-retarget-delay"},
+			[]() -> mocca::Element { return retargetComponent(); }
+		);
+		(void)s;
+
+		Tick();
+		EXPECT_FLOAT_EQ(hookRetarget.Value, 0.0F);
+
+		(*hookRetarget.SetTarget)(1.0F);
+		Tick(0.0F, 1);
+		Tick(0.06F, 1);
+		EXPECT_FLOAT_EQ(hookRetarget.Value, 0.0F);
+
+		(*hookRetarget.SetTarget)(0.5F);
+		Tick(0.0F, 1);
+		Tick(0.06F, 1);
+		EXPECT_FLOAT_EQ(hookRetarget.Value, 0.0F);
+
+		Tick(0.06F, 1);
+		EXPECT_NEAR(hookRetarget.Value, 0.1F, 2e-2F);
+		Tick(0.1F, 1);
+		EXPECT_NEAR(hookRetarget.Value, 0.5F, 1e-3F);
+	}
+
+	TEST_F(AnimationTest, HookKeyframesControl)
+	{
+		kfProbe = {};
+		auto* s = AddSurface(
+			{.Width = 50, .Height = 50, .Title = "keyframes-hook"},
+			[]() -> mocca::Element { return keyframesComponent(); }
+		);
+		(void)s;
+
+		Tick();
+		EXPECT_FLOAT_EQ(kfProbe.Value, 0.0F);
+		ASSERT_TRUE(kfProbe.Control.has_value());
+		EXPECT_TRUE(kfProbe.Control->IsActive());
+
+		Tick(0.1F, 1);
+		EXPECT_NEAR(kfProbe.Value, 10.0F, 1e-3F);
+		Tick(0.05F, 1);
+		EXPECT_NEAR(kfProbe.Value, 5.0F, 1e-3F);
+
+		kfProbe.Control->Stop();
+		EXPECT_FALSE(kfProbe.Control->IsActive());
+		Tick(0.1F, 1);
+		EXPECT_NEAR(kfProbe.Value, 5.0F, 1e-3F);
+
+		kfProbe.Control->Jump(3.0F);
+		Tick(0.01F, 1);
+		EXPECT_FLOAT_EQ(kfProbe.Value, 3.0F);
+		EXPECT_FALSE(kfProbe.Control->IsActive());
+	}
 }

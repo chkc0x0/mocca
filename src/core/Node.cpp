@@ -1,5 +1,6 @@
 #include "core/Node.h"
 #include "anim/Interpolate.h"
+#include "core/ElementEvents.h"
 #include "core/HookStore.h"
 #include "core/NodeRef.h"
 #include "core/Part.h"
@@ -952,13 +953,21 @@ namespace mocca::detail
 		);
 	}
 
+	auto nextTransitionSequence() -> std::uint64_t
+	{
+		static std::atomic<std::uint64_t> counter{0};
+		return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+	}
+
 	template <styles::StyleProperty P>
 	void StepOne(
 		styles::ComputedStyle& current,
 		std::vector<ActiveTransition>& transitions,
 		styles::ComputedStyle& target,
 		double dt,
-		bool& anyActive
+		bool& anyActive,
+		std::uint64_t ownerId,
+		std::vector<TransitionComplete>* completed
 	)
 	{
 		uint32_t transitionRef =
@@ -987,6 +996,14 @@ namespace mocca::detail
 		Value goal = target.Get<P>();
 		ActiveTransition* tr = findActiveTransition(transitions, P);
 
+		auto isBackward = [](const ActiveTransition& t) -> bool
+		{
+			return t.RepeatType != anim::RepeatType::Loop &&
+				   (t.Iteration & 1) != 0;
+		};
+		auto hasMoreIterations = [](const ActiveTransition& t) -> bool
+		{ return t.Repeat < 0 || t.Iteration < t.Repeat; };
+
 		if (tr == nullptr)
 		{
 			Value present = current.Get<P>();
@@ -1001,7 +1018,13 @@ namespace mocca::detail
 			fresh.Goal = styles::detail::encodeStyleEntry(P, goal);
 			fresh.Duration = spec->Duration;
 			fresh.Curve = spec->Curve;
+			fresh.Delay = spec->Delay;
+			fresh.Repeat = spec->Repeat;
+			fresh.RepeatType = spec->RepeatType;
+			fresh.RepeatDelay = 0.0F;
+			fresh.Iteration = 0;
 			fresh.Spring.Reset(spec->InitialVelocity);
+			fresh.Seq = nextTransitionSequence();
 			transitions.push_back(fresh);
 			tr = &transitions.back();
 		}
@@ -1029,41 +1052,207 @@ namespace mocca::detail
 			tr->Spring.Reset(carried);
 			tr->Duration = spec->Duration;
 			tr->Curve = spec->Curve;
+			tr->Delay = spec->Delay;
+			tr->RepeatDelay = 0.0F;
+			tr->Repeat = spec->Repeat;
+			tr->RepeatType = spec->RepeatType;
+			tr->Iteration = 0;
 		}
 
-		float t = 1.0F;
+		float remainingDt = std::max(0.0F, static_cast<float>(dt));
+		float t = isBackward(*tr) ? 1.0F : 0.0F;
 		bool settled = false;
-		if (tr->Curve.Kind == anim::CurveKind::Spring)
-		{
-			tr->Progress = anim::springStep(
-				tr->Progress,
-				1.0F,
-				tr->Spring,
-				tr->Curve,
-				static_cast<float>(dt)
-			);
-			t = tr->Progress;
-			settled = anim::springSettled(tr->Progress, 1.0F, tr->Spring);
-		}
-		else
-		{
-			tr->Elapsed += static_cast<float>(dt);
-			float p = tr->Duration > 0.0F
-						  ? std::min(tr->Elapsed / tr->Duration, 1.0F)
-						  : 1.0F;
-			t = anim::sample(tr->Curve, p);
-			settled = tr->Elapsed >= tr->Duration;
-		}
 
-		target.Blend(P, tr->From, tr->Goal, t);
+		for (int guard = 0; guard < 64; ++guard)
+		{
+			if (tr->Delay > 1e-6F)
+			{
+				float wait = std::min(remainingDt, tr->Delay);
+				tr->Delay -= wait;
+				remainingDt -= wait;
+				t = 0.0F;
+				if (tr->Delay > 1e-6F)
+				{
+					break;
+				}
+				tr->Delay = 0.0F;
+				tr->Iteration = 0;
+				tr->Elapsed = 0.0F;
+				tr->Progress = 0.0F;
+				if (remainingDt <= 0.0F)
+				{
+					t = isBackward(*tr) ? 1.0F : 0.0F;
+					break;
+				}
+				continue;
+			}
+
+			if (tr->RepeatDelay > 1e-6F)
+			{
+				float wait = std::min(remainingDt, tr->RepeatDelay);
+				tr->RepeatDelay -= wait;
+				remainingDt -= wait;
+				t = isBackward(*tr) ? 0.0F : 1.0F;
+				if (tr->RepeatDelay > 1e-6F)
+				{
+					break;
+				}
+				tr->RepeatDelay = 0.0F;
+				tr->Iteration += 1;
+				tr->Elapsed = 0.0F;
+				tr->Progress = 0.0F;
+				tr->Spring.Reset(0.0F);
+				t = isBackward(*tr) ? 1.0F : 0.0F;
+				if (remainingDt <= 0.0F)
+				{
+					break;
+				}
+				continue;
+			}
+
+			bool backward = isBackward(*tr);
+			if (tr->Curve.Kind == anim::CurveKind::Spring)
+			{
+				if (remainingDt > 0.0F)
+				{
+					tr->Progress = anim::springStep(
+						tr->Progress,
+						1.0F,
+						tr->Spring,
+						tr->Curve,
+						remainingDt
+					);
+					remainingDt = 0.0F;
+				}
+				t = backward ? 1.0F - tr->Progress : tr->Progress;
+				if (!anim::springSettled(tr->Progress, 1.0F, tr->Spring))
+				{
+					break;
+				}
+				t = backward ? 0.0F : 1.0F;
+				if (hasMoreIterations(*tr))
+				{
+					if (spec->RepeatDelay > 1e-6F)
+					{
+						tr->RepeatDelay = spec->RepeatDelay;
+						if (remainingDt <= 0.0F)
+						{
+							break;
+						}
+						continue;
+					}
+					tr->Iteration += 1;
+					tr->Elapsed = 0.0F;
+					tr->Progress = 0.0F;
+					tr->Spring.Reset(0.0F);
+					t = isBackward(*tr) ? 1.0F : 0.0F;
+					break;
+				}
+				settled = true;
+				break;
+			}
+
+			float duration = tr->Duration;
+			if (duration <= 0.0F)
+			{
+				t = backward ? 0.0F : 1.0F;
+				if (hasMoreIterations(*tr))
+				{
+					if (spec->RepeatDelay > 1e-6F)
+					{
+						tr->RepeatDelay = spec->RepeatDelay;
+						if (remainingDt <= 0.0F)
+						{
+							break;
+						}
+						continue;
+					}
+					tr->Iteration += 1;
+					tr->Elapsed = 0.0F;
+					tr->Progress = 0.0F;
+					tr->Spring.Reset(0.0F);
+					t = isBackward(*tr) ? 1.0F : 0.0F;
+					remainingDt = 0.0F;
+					break;
+				}
+				settled = true;
+				remainingDt = 0.0F;
+				break;
+			}
+
+			float left = duration - tr->Elapsed;
+			float step = std::min(remainingDt, left);
+			tr->Elapsed += step;
+			remainingDt -= step;
+			float u = std::clamp(tr->Elapsed / duration, 0.0F, 1.0F);
+			float eased = anim::sample(tr->Curve, u);
+			if (tr->RepeatType == anim::RepeatType::Reverse && backward)
+			{
+				t = anim::sample(tr->Curve, 1.0F - u);
+			}
+			else if (tr->RepeatType == anim::RepeatType::Mirror && backward)
+			{
+				t = 1.0F - eased;
+			}
+			else
+			{
+				t = eased;
+			}
+
+			if (tr->Elapsed < duration - 1e-6F)
+			{
+				break;
+			}
+
+			tr->Elapsed = duration;
+			t = backward ? 0.0F : 1.0F;
+			if (hasMoreIterations(*tr))
+			{
+				if (spec->RepeatDelay > 1e-6F)
+				{
+					tr->RepeatDelay = spec->RepeatDelay;
+					if (remainingDt <= 0.0F)
+					{
+						break;
+					}
+					continue;
+				}
+				tr->Iteration += 1;
+				tr->Elapsed = 0.0F;
+				tr->Progress = 0.0F;
+				tr->Spring.Reset(0.0F);
+				if (remainingDt <= 0.0F)
+				{
+					t = isBackward(*tr) ? 1.0F : 0.0F;
+					break;
+				}
+				continue;
+			}
+			settled = true;
+			break;
+		}
 
 		if (settled)
 		{
-			target.Set<P>(goal);
+			auto fromValue = styles::getStyleEntryValue<Value>(tr->From);
+			bool backward = isBackward(*tr);
+			std::uint64_t seq = tr->Seq;
+			target.Set<P>(backward ? fromValue : goal);
+			if (completed != nullptr)
+			{
+				completed->push_back(
+					TransitionComplete{
+						.Node = ownerId,
+						.Property = P,
+						.Sequence = seq,
+					}
+				);
+			}
 			removeActiveTransition(transitions, P);
 		}
 		else
 		{
+			target.Blend(P, tr->From, tr->Goal, t);
 			anyActive = true;
 		}
 	}
@@ -1073,7 +1262,9 @@ namespace mocca::detail
 		std::vector<ActiveTransition>& transitions,
 		styles::ComputedStyle& target,
 		double dt,
-		bool& anyActive
+		bool& anyActive,
+		std::uint64_t ownerId,
+		std::vector<TransitionComplete>* completed
 	)
 	{
 #define mc_animatable(name)                                                    \
@@ -1082,7 +1273,9 @@ namespace mocca::detail
 		transitions,                                                           \
 		target,                                                                \
 		dt,                                                                    \
-		anyActive                                                              \
+		anyActive,                                                             \
+		ownerId,                                                               \
+		completed                                                              \
 	);
 		mc_animatableProperties
 #undef mc_animatable
@@ -1102,10 +1295,20 @@ namespace mocca::detail
 		}
 
 		bool anyActive = false;
+		std::vector<TransitionComplete> completed;
 
-		advanceAll(current, Transitions, goal, dt, anyActive);
+		advanceAll(current, Transitions, goal, dt, anyActive, Id, &completed);
 
 		current = goal;
+
+		if (Events != nullptr && !completed.empty())
+		{
+			for (const auto& done : completed)
+			{
+				TransitionComplete payload = done;
+				Events->Call(events::TransitionComplete, payload);
+			}
+		}
 
 		if (anyActive)
 		{
@@ -1216,7 +1419,9 @@ namespace mocca::detail
 							state.Transitions,
 							target,
 							dt,
-							anyActive
+							anyActive,
+							Id,
+							nullptr
 						);
 						live = target;
 
@@ -2910,7 +3115,8 @@ namespace mocca::detail
 		if (!sameA11y(oldNode->A11y, newElement->A11y))
 		{
 			oldNode->A11y = newElement->A11y;
-			if (auto* surface = useContext()->_currentSurface; surface != nullptr)
+			if (auto* surface = useContext()->_currentSurface;
+				surface != nullptr)
 			{
 				surface->MarkA11yDirty();
 			}
@@ -2927,7 +3133,8 @@ namespace mocca::detail
 
 		if (sheetsDirty)
 		{
-			if (auto* surface = useContext()->_currentSurface; surface != nullptr)
+			if (auto* surface = useContext()->_currentSurface;
+				surface != nullptr)
 			{
 				surface->MarkStyleSheetsStale(oldNode->Id);
 			}

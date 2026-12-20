@@ -92,6 +92,10 @@ namespace mocca::styles
 		float Duration = 0.2F;
 		anim::Curve Curve{};
 		float InitialVelocity = 0.0F;
+		float Delay = 0.0F;
+		std::int32_t Repeat = 0;
+		anim::RepeatType RepeatType = anim::RepeatType::Loop;
+		float RepeatDelay = 0.0F;
 
 		constexpr auto operator==(const TransitionType&) const
 			-> bool = default;
@@ -183,6 +187,15 @@ namespace std
 				h,
 				std::hash<mocca::anim::Curve>{}(t.Curve)
 			);
+			mocca::detail::hashCombine(h, std::hash<float>{}(t.Delay));
+			mocca::detail::hashCombine(h, std::hash<std::int32_t>{}(t.Repeat));
+			mocca::detail::hashCombine(
+				h,
+				std::hash<std::uint8_t>{}(
+					static_cast<std::uint8_t>(t.RepeatType)
+				)
+			);
+			mocca::detail::hashCombine(h, std::hash<float>{}(t.RepeatDelay));
 			return h;
 		}
 	};

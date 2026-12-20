@@ -38,6 +38,12 @@ namespace mocca::detail
 		float Elapsed = 0.0F;
 		float Duration = 0.0F;
 		float Progress = 0.0F;
+		float Delay = 0.0F;
+		float RepeatDelay = 0.0F;
+		std::int32_t Repeat = 0;
+		anim::RepeatType RepeatType = anim::RepeatType::Loop;
+		std::int32_t Iteration = 0;
+		std::uint64_t Seq = 0;
 		anim::Curve Curve{};
 		anim::SpringState Spring{};
 	};

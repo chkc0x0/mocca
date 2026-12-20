@@ -204,8 +204,8 @@ namespace mocca::styles
 			};
 		}
 
-		constexpr auto encodeStyleEntry(StyleProperty prop, TransformOrderType d)
-			-> StyleEntry
+		constexpr auto
+		encodeStyleEntry(StyleProperty prop, TransformOrderType d) -> StyleEntry
 		{
 			return {
 				.Prop = prop,
@@ -461,7 +461,7 @@ namespace mocca::styles
 		return detail::edges(StyleProperty::name##Top, t, l, b, r);            \
 	}
 
-		mc_propertyEdges
+			mc_propertyEdges
 #undef mc_stylePropertyEdge
 
 		inline auto BackgroundImage(const gfx::TextureId& id) -> StyleEntry
@@ -553,7 +553,11 @@ namespace mocca::styles
 	inline auto Transition(
 		StyleProperty prop,
 		float duration,
-		anim::Curve curve = anim::presets::cubic::InOut
+		anim::Curve curve = anim::presets::cubic::InOut,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
 	) -> StyleEntry
 	{
 		return detail::makeTransition(
@@ -561,19 +565,42 @@ namespace mocca::styles
 				.Props = PropertySet::Set(prop),
 				.Duration = duration,
 				.Curve = curve,
+				.Delay = delay,
+				.Repeat = repeat,
+				.RepeatType = repeatType,
+				.RepeatDelay = repeatDelay,
 			}
 		);
 	}
 
-	inline auto Transition(StyleProperty prop, anim::Curve curve) -> StyleEntry
+	inline auto Transition(
+		StyleProperty prop,
+		anim::Curve curve,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
+	) -> StyleEntry
 	{
-		return Transition(prop, TransitionType{}.Duration, curve);
+		return Transition(
+			prop,
+			TransitionType{}.Duration,
+			curve,
+			delay,
+			repeat,
+			repeatType,
+			repeatDelay
+		);
 	}
 
 	inline auto Transition(
 		std::initializer_list<StyleProperty> props,
 		float duration,
-		anim::Curve curve = anim::presets::cubic::InOut
+		anim::Curve curve = anim::presets::cubic::InOut,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
 	) -> StyleEntry
 	{
 		PropertySet mask{};
@@ -582,33 +609,76 @@ namespace mocca::styles
 			mask = mask | PropertySet::Set(prop);
 		}
 		return detail::makeTransition(
-			TransitionType{.Props = mask, .Duration = duration, .Curve = curve}
+			TransitionType{
+				.Props = mask,
+				.Duration = duration,
+				.Curve = curve,
+				.Delay = delay,
+				.Repeat = repeat,
+				.RepeatType = repeatType,
+				.RepeatDelay = repeatDelay,
+			}
 		);
 	}
 
 	inline auto Transition(
 		std::initializer_list<StyleProperty> props,
-		anim::Curve curve
+		anim::Curve curve,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
 	) -> StyleEntry
 	{
-		return Transition(props, TransitionType{}.Duration, curve);
+		return Transition(
+			props,
+			TransitionType{}.Duration,
+			curve,
+			delay,
+			repeat,
+			repeatType,
+			repeatDelay
+		);
 	}
 
-	inline auto Transition(float duration, anim::Curve curve = anim::presets::cubic::InOut)
-		-> StyleEntry
+	inline auto Transition(
+		float duration,
+		anim::Curve curve = anim::presets::cubic::InOut,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
+	) -> StyleEntry
 	{
 		return detail::makeTransition(
 			TransitionType{
 				.Props = AllProperties,
 				.Duration = duration,
 				.Curve = curve,
+				.Delay = delay,
+				.Repeat = repeat,
+				.RepeatType = repeatType,
+				.RepeatDelay = repeatDelay,
 			}
 		);
 	}
 
-	inline auto Transition(anim::Curve curve) -> StyleEntry
+	inline auto Transition(
+		anim::Curve curve,
+		float delay = 0.0F,
+		std::int32_t repeat = 0,
+		anim::RepeatType repeatType = anim::RepeatType::Loop,
+		float repeatDelay = 0.0F
+	) -> StyleEntry
 	{
-		return Transition(TransitionType{}.Duration, curve);
+		return Transition(
+			TransitionType{}.Duration,
+			curve,
+			delay,
+			repeat,
+			repeatType,
+			repeatDelay
+		);
 	}
 
 	constexpr auto BorderRadius(Length a)
@@ -643,7 +713,7 @@ namespace mocca::styles
 
 	inline auto Translate(Length x, Length y)
 	{
-		return Translate({.X=x, .Y=y});
+		return Translate({.X = x, .Y = y});
 	}
 
 	inline auto Translate(Length xy)

@@ -31,29 +31,132 @@ namespace mocca
 		}
 	};
 
+	namespace detail
+	{
+		template <typename T> struct KeyframesSlot
+		{
+		public:
+			anim::Track<T> State;
+			bool Initialized = false;
+		};
+	}
+
+	struct AnimationOptions
+	{
+	public:
+		anim::Curve Curve = anim::presets::springs::Smooth;
+		float Duration = 0.2F;
+		float Delay = 0.0F;
+		std::int32_t Repeat = 0;
+		anim::RepeatType RepeatType = anim::RepeatType::Loop;
+		float RepeatDelay = 0.0F;
+		std::function<void()> OnComplete;
+	};
+
 	template <typename T> struct AnimationControl
 	{
 	private:
 		detail::HookStore* _store;
 		detail::NodeId _id;
 		std::uint32_t _hook;
+		bool _trackSlot;
 
 	public:
 		AnimationControl(
 			detail::HookStore* store,
 			detail::NodeId id,
-			std::uint32_t hook
+			std::uint32_t hook,
+			bool trackSlot = false
 		)
-			: _store(store), _id(id), _hook(hook) {};
+			: _store(store), _id(id), _hook(hook), _trackSlot(trackSlot) {};
 
 		void operator()(T target) const
 		{
+			if (_trackSlot)
+			{
+				Jump(std::move(target));
+				return;
+			}
 			_store->Mutate<anim::AnimatedValue<T>>(
 				_id,
 				_hook,
 				[&](anim::AnimatedValue<T>& a) -> auto
 				{ a.Start(target, a.Duration, a.Easing); }
 			);
+		}
+
+		void Stop() const
+		{
+			if (_trackSlot)
+			{
+				_store->Mutate<detail::KeyframesSlot<T>>(
+					_id,
+					_hook,
+					[](detail::KeyframesSlot<T>& slot) -> auto
+					{ slot.State.Stop(); }
+				);
+			}
+			else
+			{
+				_store->Mutate<anim::AnimatedValue<T>>(
+					_id,
+					_hook,
+					[](anim::AnimatedValue<T>& a) -> auto { a.Stop(); }
+				);
+			}
+		}
+
+		void Jump(T value) const
+		{
+			if (_trackSlot)
+			{
+				_store->Mutate<detail::KeyframesSlot<T>>(
+					_id,
+					_hook,
+					[&](detail::KeyframesSlot<T>& slot) -> auto
+					{ slot.State.Jump(value); }
+				);
+			}
+			else
+			{
+				_store->Mutate<anim::AnimatedValue<T>>(
+					_id,
+					_hook,
+					[&](anim::AnimatedValue<T>& a) -> auto { a.Jump(value); }
+				);
+			}
+		}
+
+		void SetVelocity(float velocity) const
+		{
+			if (_trackSlot)
+			{
+				_store->Mutate<detail::KeyframesSlot<T>>(
+					_id,
+					_hook,
+					[&](detail::KeyframesSlot<T>& slot) -> auto
+					{ slot.State.Spring.Reset(velocity); }
+				);
+			}
+			else
+			{
+				_store->Mutate<anim::AnimatedValue<T>>(
+					_id,
+					_hook,
+					[&](anim::AnimatedValue<T>& a) -> auto
+					{ a.Spring.Reset(velocity); }
+				);
+			}
+		}
+
+		[[nodiscard]] auto IsActive() const -> bool
+		{
+			if (_trackSlot)
+			{
+				return _store->Get<detail::KeyframesSlot<T>>(_id, _hook)
+					.State.Active;
+			}
+			return _store->Get<anim::AnimatedValue<T>>(_id, _hook).Active;
 		}
 	};
 
@@ -317,11 +420,8 @@ namespace mocca
 	}
 
 	template <typename T>
-	auto useAnimation(
-		T target,
-		anim::Curve curve = anim::presets::springs::Smooth,
-		float duration = 0.2F
-	) -> std::pair<T&, AnimationControl<T>>
+	auto useAnimation(T target, const AnimationOptions& opts)
+		-> std::pair<T&, AnimationControl<T>>
 	{
 		auto& f = detail::currentFrame();
 		std::uint32_t hook = f.NextHook++;
@@ -336,17 +436,30 @@ namespace mocca
 		if (!a.Initialized)
 		{
 			a.Jump(target);
-			a.Duration = duration;
-			a.Easing = curve;
+			a.Duration = opts.Duration;
+			a.Easing = opts.Curve;
 		}
 		else if (a.Target != target)
 		{
-			a.Start(target, duration, curve);
+			a.StartWithOptions(
+				target,
+				opts.Duration,
+				opts.Curve,
+				opts.Delay,
+				opts.Repeat,
+				opts.RepeatType,
+				opts.RepeatDelay
+			);
 		}
 		else
 		{
-			a.Duration = duration;
-			a.Easing = curve;
+			a.Duration = opts.Duration;
+			a.Easing = opts.Curve;
+			a.EasingFunction = nullptr;
+			a.Options.Delay = opts.Delay;
+			a.Options.Repeat = opts.Repeat;
+			a.Options.RepeatType = opts.RepeatType;
+			a.Options.RepeatDelay = opts.RepeatDelay;
 		}
 
 		detail::HookStore* store = f.Store;
@@ -357,22 +470,95 @@ namespace mocca
 			store->PushAnimation(
 				id,
 				hook,
-				[store, id, hook, duration, curve](double dt) -> bool
+				[store, id, hook, opts](double dt) -> bool
 				{
 					bool active = false;
+					bool completed = false;
 
 					store->Mutate<anim::AnimatedValue<T>>(
 						id,
 						hook,
 						[&](anim::AnimatedValue<T>& s) -> auto
 						{
-							s.Duration = duration;
+							s.Duration = opts.Duration;
 							if (s.EasingFunction == nullptr)
 							{
-								s.Easing = curve;
+								s.Easing = opts.Curve;
 							}
+							bool wasActive = s.Active;
 							s.Advance(static_cast<float>(dt));
+							completed = wasActive && !s.Active;
 							active = s.Active;
+						}
+					);
+
+					if (completed && opts.OnComplete)
+					{
+						opts.OnComplete();
+					}
+					return active;
+				}
+			);
+		}
+
+		return {a.Value, AnimationControl<T>{store, id, hook}};
+	}
+
+	template <typename T>
+	auto useAnimation(
+		T target,
+		anim::Curve curve = anim::presets::springs::Smooth,
+		float duration = 0.2F
+	) -> std::pair<T&, AnimationControl<T>>
+	{
+		AnimationOptions opts;
+		opts.Curve = curve;
+		opts.Duration = duration;
+		return useAnimation(std::move(target), opts);
+	}
+
+	template <typename T>
+	auto useKeyframes(anim::Track<T> track)
+		-> std::pair<T&, AnimationControl<T>>
+	{
+		auto& f = detail::currentFrame();
+		std::uint32_t hook = f.NextHook++;
+
+		detail::HookStore* store = f.Store;
+		detail::NodeId id = f.Component;
+
+		detail::KeyframesSlot<T>& slot =
+			store->GetOrCreate<detail::KeyframesSlot<T>>(
+				id,
+				hook,
+				detail::KeyframesSlot<T>{}
+			);
+
+		if (!slot.Initialized)
+		{
+			slot.State = std::move(track);
+			if (!slot.State.Active && slot.State.Keyframes.size() >= 2)
+			{
+				slot.State.Start(slot.State.Keyframes.front());
+			}
+			slot.Initialized = true;
+		}
+
+		if (slot.State.Active)
+		{
+			store->PushAnimation(
+				id,
+				hook,
+				[store, id, hook](double dt) -> bool
+				{
+					bool active = false;
+					store->Mutate<detail::KeyframesSlot<T>>(
+						id,
+						hook,
+						[&](detail::KeyframesSlot<T>& s) -> auto
+						{
+							s.State.Advance(static_cast<float>(dt));
+							active = s.State.Active;
 						}
 					);
 					return active;
@@ -380,7 +566,7 @@ namespace mocca
 			);
 		}
 
-		return {a.Value, AnimationControl<T>{store, id, hook}};
+		return {slot.State.Value, AnimationControl<T>{store, id, hook, true}};
 	}
 
 	template <typename T>
