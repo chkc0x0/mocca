@@ -56,6 +56,31 @@ namespace mocca::detail
 		bool Initialized = false;
 	};
 
+	struct FlipTiming
+	{
+	public:
+		bool Armed = false;
+		float Duration = 0.2F;
+		anim::Curve Curve{};
+
+		constexpr auto operator==(const FlipTiming&) const -> bool = default;
+	};
+
+	struct FlipState
+	{
+	public:
+		bool Active = false;
+		bool HasPrev = false;
+		Vector2 Offset{};
+		Vector2 From{};
+		Vector2 PrevRelPos{};
+		float Elapsed = 0.0F;
+		anim::Curve Curve{};
+		float Duration = 0.0F;
+		anim::SpringState SpringX{};
+		anim::SpringState SpringY{};
+	};
+
 	enum class NodeLife : std::uint8_t
 	{
 		Alive = 0,
@@ -174,6 +199,11 @@ namespace mocca::detail
 		Vector2 ScrollOffset{.X = 0, .Y = 0};
 		Vector2 LayoutPos{.X = 0, .Y = 0};
 		Vector2 LayoutSize{.X = -1.0F, .Y = -1.0F};
+		Vector2 RelPos{.X = 0, .Y = 0};
+		FlipTiming FlipCfg;
+		FlipTiming InheritedFlip;
+		FlipState Flip;
+		bool SelfLayoutTransitioning = false;
 		Rectangle SubtreeBounds{};
 		std::vector<std::unique_ptr<Node>> Children;
 		std::variant<
@@ -281,11 +311,14 @@ namespace mocca::detail
 			-> std::unique_ptr<Node>;
 		void BuildYogaTree();
 		void UpdateSubtreeBounds();
+		auto AdvanceFlips(double dt, bool suppressStart, bool& anyActive)
+			-> bool;
 		void ApplyLayoutStyles() const;
 		void ComputeStyle(
 			const styles::ComputedStyle& parentComputed,
 			double dt,
-			uint8_t parentChangedGroups
+			uint8_t parentChangedGroups,
+			FlipTiming parentFlip = {}
 		);
 		void AdvanceTransitions(
 			styles::ComputedStyle& current,

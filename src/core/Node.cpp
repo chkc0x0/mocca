@@ -193,12 +193,21 @@ namespace mocca::detail
 			return gfx::Matrix::Identity();
 		}
 
+		const bool hasFlip = node.Flip.Offset.X != 0.0F ||
+							 node.Flip.Offset.Y != 0.0F;
 		const auto& style = node.ResolveStyle();
 		const auto& transform = style.Transform;
 		if (transform.Translate == styles::Vector2Length{} &&
 			transform.Scale == Vector2{1.0F, 1.0F} && transform.Rotate == 0.0F)
 		{
-			return gfx::Matrix::Identity();
+			if (!hasFlip)
+			{
+				return gfx::Matrix::Identity();
+			}
+			return gfx::Matrix::Translate(
+				node.Flip.Offset.X,
+				node.Flip.Offset.Y
+			);
 		}
 
 		float emBasis = style.Inherited.FontSize.Value;
@@ -266,13 +275,21 @@ namespace mocca::detail
 			)
 		);
 
-		return gfx::Matrix::Concat(
+		gfx::Matrix result = gfx::Matrix::Concat(
 			gfx::Matrix::Translate(box.X, box.Y),
 			gfx::Matrix::Concat(
 				localTransform,
 				gfx::Matrix::Translate(-box.X, -box.Y)
 			)
 		);
+		if (hasFlip)
+		{
+			result = gfx::Matrix::Concat(
+				gfx::Matrix::Translate(node.Flip.Offset.X, node.Flip.Offset.Y),
+				result
+			);
+		}
+		return result;
 	}
 
 	static auto AccumulateSubtreeBounds(
@@ -282,13 +299,17 @@ namespace mocca::detail
 		bool inherited = false
 	) -> Rectangle
 	{
-		float x = parentX;
-		float y = parentY;
+		float relX = 0.0F;
+		float relY = 0.0F;
 		if (n.YogaNode != nullptr)
 		{
-			x += YGNodeLayoutGetLeft(n.YogaNode);
-			y += YGNodeLayoutGetTop(n.YogaNode);
+			relX = YGNodeLayoutGetLeft(n.YogaNode);
+			relY = YGNodeLayoutGetTop(n.YogaNode);
 		}
+		n.RelPos = {.X = relX, .Y = relY};
+
+		float x = parentX + relX;
+		float y = parentY + relY;
 
 		float w = n.YogaNode != nullptr ? YGNodeLayoutGetWidth(n.YogaNode)
 										: 0.0F;
@@ -420,6 +441,7 @@ namespace mocca::detail
 		Node* parent = child->Parent;
 
 		child->Life = NodeLife::Zombie;
+		child->Flip = {};
 		child->Ghosts = std::make_unique<ZombieData>();
 		child->Ghosts->Offset = {
 			.X = child->YogaNode != nullptr
@@ -794,7 +816,8 @@ namespace mocca::detail
 	void Node::ComputeStyle(
 		const styles::ComputedStyle& parentComputed,
 		double dt,
-		uint8_t parentChangedGroups
+		uint8_t parentChangedGroups,
+		FlipTiming parentFlip
 	)
 	{
 		mc_profileFunction();
@@ -802,16 +825,43 @@ namespace mocca::detail
 		bool needGoal = StyleDirty || !Styled ||
 						(DepGroups & parentChangedGroups) != 0;
 		bool animating = !Transitions.empty();
+		const bool flipInheritedChanged = !(parentFlip == InheritedFlip);
 
 		bool hasParts = Parts != nullptr || !PartTransitions.empty() ||
 						SubtreeHasParts;
-		if (!needGoal && !animating && !SubtreeStyleDirty && !hasParts)
+		if (!needGoal && !animating && !SubtreeStyleDirty && !hasParts &&
+			!flipInheritedChanged)
 		{
+			SelfLayoutTransitioning = false;
 			ChangedGroups = 0;
 			return;
 		}
 
+		SelfLayoutTransitioning = false;
+		InheritedFlip = parentFlip;
+
 		auto& store = styles::detail::styleStore();
+
+		FlipTiming nextFlip = parentFlip;
+		auto resolveFlip =
+			[&nextFlip](const styles::ComputedStyle& style) -> void
+		{
+			const uint32_t transitionRef =
+				style.Get<styles::StyleProperty::Transition>();
+			if (transitionRef == 0)
+			{
+				return;
+			}
+			const auto& list = styles::detail::resolveTransition(transitionRef);
+			if (auto timing = list.FlipTiming(); timing.has_value())
+			{
+				nextFlip = FlipTiming{
+					.Armed = true,
+					.Duration = timing->Duration,
+					.Curve = timing->Curve,
+				};
+			}
+		};
 
 		uint8_t changed = 0;
 
@@ -819,6 +869,7 @@ namespace mocca::detail
 		{
 			styles::ComputedStyle target =
 				styles::ComputedStyle::Cascade(Declared, parentComputed);
+			resolveFlip(target);
 
 			if (!Styled)
 			{
@@ -863,6 +914,11 @@ namespace mocca::detail
 				}
 			}
 		}
+		else if (flipInheritedChanged || SubtreeStyleDirty || hasParts)
+		{
+			resolveFlip(ResolveStyle());
+		}
+		FlipCfg = nextFlip;
 
 		ChangedGroups = changed;
 		StyleDirty = false;
@@ -914,13 +970,14 @@ namespace mocca::detail
 
 			if ((child->DepGroups & changed) == 0 &&
 				!child->SubtreeStyleDirty && !child->SubtreeHasParts &&
-				child->Parts == nullptr && child->PartTransitions.empty())
+				child->Parts == nullptr && child->PartTransitions.empty() &&
+				child->InheritedFlip == FlipCfg)
 			{
 				child->ChangedGroups = 0;
 				continue;
 			}
 
-			child->ComputeStyle(self, dt, changed);
+			child->ComputeStyle(self, dt, changed, FlipCfg);
 			anyChildDirty = anyChildDirty || child->SubtreeStyleDirty;
 		}
 
@@ -957,6 +1014,25 @@ namespace mocca::detail
 	{
 		static std::atomic<std::uint64_t> counter{0};
 		return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+	}
+
+	auto isLayoutAffectingProperty(styles::StyleProperty prop) -> bool
+	{
+		if (prop == styles::StyleProperty::LayoutDirection)
+		{
+			return true;
+		}
+		const auto index = static_cast<std::size_t>(prop);
+		if (index >= styles::StylePropertyCount)
+		{
+			return false;
+		}
+		constexpr std::uint8_t LayoutGroups =
+			styles::GroupBit(styles::StylePropertyGroup::LayoutSizing) |
+			styles::GroupBit(styles::StylePropertyGroup::LayoutSpacing) |
+			styles::GroupBit(styles::StylePropertyGroup::LayoutFlex) |
+			styles::GroupBit(styles::StylePropertyGroup::LayoutPosition);
+		return (styles::GroupBitsOf[index] & LayoutGroups) != 0;
 	}
 
 	template <styles::StyleProperty P>
@@ -1297,6 +1373,16 @@ namespace mocca::detail
 		bool anyActive = false;
 		std::vector<TransitionComplete> completed;
 
+		bool hadLayoutTransition = false;
+		for (const auto& tr : Transitions)
+		{
+			if (isLayoutAffectingProperty(tr.Prop))
+			{
+				hadLayoutTransition = true;
+				break;
+			}
+		}
+
 		advanceAll(current, Transitions, goal, dt, anyActive, Id, &completed);
 
 		current = goal;
@@ -1317,6 +1403,181 @@ namespace mocca::detail
 				ctx->_currentSurface->MarkAnimating();
 			}
 		}
+
+		bool hasLayoutTransition = false;
+		for (const auto& tr : Transitions)
+		{
+			if (isLayoutAffectingProperty(tr.Prop))
+			{
+				hasLayoutTransition = true;
+				break;
+			}
+		}
+
+		if (hadLayoutTransition || hasLayoutTransition)
+		{
+			SelfLayoutTransitioning = true;
+			if (auto* ctx = useContext();
+				ctx != nullptr && ctx->_currentSurface != nullptr)
+			{
+				ctx->_currentSurface->MarkLayoutAnimating();
+			}
+		}
+	}
+
+	constexpr float FlipRestDelta = 0.05F;
+	constexpr float FlipRestSpeed = 1.0F;
+
+	auto configureFlipSpring(anim::SpringState& spring, float velocity) -> void
+	{
+		spring.Reset(velocity);
+		spring.RestDelta = FlipRestDelta;
+		spring.RestSpeed = FlipRestSpeed;
+	}
+
+	auto Node::AdvanceFlips(double dt, bool suppressStart, bool& anyActive)
+		-> bool
+	{
+		bool changed = false;
+		std::vector<Node*> stack;
+		stack.push_back(this);
+
+		while (!stack.empty())
+		{
+			Node* node = stack.back();
+			stack.pop_back();
+			if (node == nullptr || node->Life != NodeLife::Alive)
+			{
+				continue;
+			}
+			for (auto& child : node->Children)
+			{
+				if (child != nullptr)
+				{
+					stack.push_back(child.get());
+				}
+			}
+			if (node == this || node->IsTransparent() ||
+				node->YogaNode == nullptr)
+			{
+				continue;
+			}
+
+			FlipState& flip = node->Flip;
+			bool nodeChanged = false;
+
+			if (!flip.HasPrev)
+			{
+				flip.HasPrev = true;
+				flip.PrevRelPos = node->RelPos;
+			}
+			else
+			{
+				Vector2 delta{
+					.X = flip.PrevRelPos.X - node->RelPos.X,
+					.Y = flip.PrevRelPos.Y - node->RelPos.Y,
+				};
+				flip.PrevRelPos = node->RelPos;
+
+				if ((delta.X != 0.0F || delta.Y != 0.0F) &&
+					node->FlipCfg.Armed && !node->SelfLayoutTransitioning &&
+					!suppressStart)
+				{
+					Vector2 oldOffset = flip.Offset;
+					flip.Offset.X += delta.X;
+					flip.Offset.Y += delta.Y;
+					flip.From = flip.Offset;
+					flip.Elapsed = 0.0F;
+					flip.Curve = node->FlipCfg.Curve;
+					flip.Duration = node->FlipCfg.Duration;
+					if (!flip.Active)
+					{
+						flip.Active = true;
+						configureFlipSpring(flip.SpringX, 0.0F);
+						configureFlipSpring(flip.SpringY, 0.0F);
+					}
+					else
+					{
+						float vx = flip.SpringX.Velocity;
+						float vy = flip.SpringY.Velocity;
+						configureFlipSpring(flip.SpringX, vx);
+						configureFlipSpring(flip.SpringY, vy);
+					}
+					if (flip.Offset.X != oldOffset.X ||
+						flip.Offset.Y != oldOffset.Y)
+					{
+						nodeChanged = true;
+					}
+				}
+			}
+
+			if (flip.Active)
+			{
+				Vector2 before = flip.Offset;
+				bool settled = false;
+				if (flip.Curve.Kind == anim::CurveKind::Spring)
+				{
+					if (dt > 0.0)
+					{
+						flip.Offset.X = anim::springStep(
+							flip.Offset.X,
+							0.0F,
+							flip.SpringX,
+							flip.Curve,
+							static_cast<float>(dt)
+						);
+						flip.Offset.Y = anim::springStep(
+							flip.Offset.Y,
+							0.0F,
+							flip.SpringY,
+							flip.Curve,
+							static_cast<float>(dt)
+						);
+					}
+					settled =
+						anim::springSettled(
+							flip.Offset.X,
+							0.0F,
+							flip.SpringX
+						) &&
+						anim::springSettled(flip.Offset.Y, 0.0F, flip.SpringY);
+				}
+				else
+				{
+					flip.Elapsed += static_cast<float>(std::max(0.0, dt));
+					float t =
+						flip.Duration > 0.0F
+							? std::min(flip.Elapsed / flip.Duration, 1.0F)
+							: 1.0F;
+					float eased = anim::sample(flip.Curve, t);
+					flip.Offset.X = flip.From.X * (1.0F - eased);
+					flip.Offset.Y = flip.From.Y * (1.0F - eased);
+					settled = flip.Elapsed >= flip.Duration ||
+							  flip.Duration <= 0.0F;
+				}
+				if (settled)
+				{
+					flip.Offset = {};
+					flip.Active = false;
+				}
+				if (flip.Offset.X != before.X || flip.Offset.Y != before.Y)
+				{
+					nodeChanged = true;
+				}
+			}
+
+			if (nodeChanged)
+			{
+				changed = true;
+				node->MarkGeometryUp();
+			}
+			if (flip.Active)
+			{
+				anyActive = true;
+			}
+		}
+
+		return changed;
 	}
 
 	auto Node::ResolvePartStyle(const Part& part) const -> styles::StyleList

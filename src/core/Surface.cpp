@@ -329,6 +329,10 @@ namespace mocca
 		_desc.Width = frame.Width;
 		_desc.Height = frame.Height;
 		_relayout = true;
+		if (_root != nullptr)
+		{
+			_root->MarkGeometryUp();
+		}
 		RequestRepaint();
 		MarkDirty();
 		MarkA11yDirty();
@@ -776,6 +780,8 @@ namespace mocca
 
 	void Surface::_advanceAnimations(double dt)
 	{
+		_layoutAnimating = false;
+
 		const styles::ComputedStyle* inherited = nullptr;
 		if (auto* parent = _desc.Parent; parent != nullptr)
 		{
@@ -829,13 +835,19 @@ namespace mocca
 			_root->YogaDirty = true;
 		}
 
+		const bool surfaceResized = _hasLayoutSize &&
+									(_desc.Width != _lastLayoutWidth ||
+									 _desc.Height != _lastLayoutHeight);
+		const float layoutWidthBefore = _desc.Width;
+		const float layoutHeightBefore = _desc.Height;
+
 		bool geometryDirty = _root->SubtreeGeometryDirty;
 
 		if (geometryDirty)
 		{
 			_root->BuildYogaTree();
 
-			if (YGNodeIsDirty(_root->YogaNode))
+			if (YGNodeIsDirty(_root->YogaNode) || surfaceResized)
 			{
 				mc_profileScope("YGNodeCalculateLayout");
 
@@ -875,6 +887,32 @@ namespace mocca
 
 			_root->UpdateSubtreeBounds();
 			detail::reclampScrollOffsets(_root.get());
+		}
+
+		const bool autoResized = _desc.Width != layoutWidthBefore ||
+								 _desc.Height != layoutHeightBefore;
+		_lastLayoutWidth = _desc.Width;
+		_lastLayoutHeight = _desc.Height;
+		_hasLayoutSize = true;
+		_resizedThisPass = surfaceResized || autoResized;
+
+		if (geometryDirty || _flipsActive)
+		{
+			bool anyActive = false;
+			const bool flipChanged = _root->AdvanceFlips(
+				dt,
+				_layoutAnimating || _resizedThisPass,
+				anyActive
+			);
+			_flipsActive = anyActive;
+			if (flipChanged)
+			{
+				_root->UpdateSubtreeBounds();
+			}
+			if (anyActive)
+			{
+				MarkAnimating();
+			}
 		}
 	}
 
@@ -1281,6 +1319,10 @@ namespace mocca
 				_desc.Width = ev.Data1;
 				_desc.Height = ev.Data2;
 				_relayout = true;
+				if (_root != nullptr)
+				{
+					_root->MarkGeometryUp();
+				}
 				MarkA11yDirty();
 				break;
 			case SurfaceEvent::Type::Close:

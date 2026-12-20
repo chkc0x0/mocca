@@ -23,6 +23,7 @@ test_exe = executable(
 		'ContextTest.cpp',
 		'EventBusTest.cpp',
 		'EventViewTest.cpp',
+		'FlipTest.cpp',
 		'FontTest.cpp',
 		'FragmentTest.cpp',
 		'FramePipelineTest.cpp',

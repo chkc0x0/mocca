@@ -174,6 +174,16 @@ namespace mocca
 			_animating = true;
 		}
 
+		void MarkLayoutAnimating()
+		{
+			_layoutAnimating = true;
+		}
+
+		[[nodiscard]] auto IsLayoutAnimating() const -> bool
+		{
+			return _layoutAnimating;
+		}
+
 		[[nodiscard]] auto IsAnimating() const -> bool
 		{
 			if (_animating)
@@ -573,6 +583,12 @@ namespace mocca
 		std::vector<detail::NodeId> _dirtyComponents;
 		bool _dirty = true;
 		bool _animating = false;
+		bool _layoutAnimating = false;
+		bool _resizedThisPass = false;
+		bool _flipsActive = false;
+		bool _hasLayoutSize = false;
+		float _lastLayoutWidth = 0.0F;
+		float _lastLayoutHeight = 0.0F;
 		bool _repaint = true;
 		bool _relayout = false;
 		bool _preflightWholeTree = false;
