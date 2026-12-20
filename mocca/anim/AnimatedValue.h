@@ -1,58 +1,27 @@
 #pragma once
-#include "Curve.h"
-#include "Interpolate.h"
-#include "Spring.h"
-#include <algorithm>
-#include <functional>
+#include "Easing.h"
+#include "Timeline.h"
 
 namespace mocca::anim
 {
-	using EasingFn = std::function<float(float)>;
-
-	template <typename T> struct AnimatedValue
+	template <typename T> struct AnimatedValue : Track<T>
 	{
 	public:
 		T From{};
-		T Value{};
 		T Target{};
-		float Elapsed = 0.0F;
-		float Duration = 0.0F;
-		float Progress = 0.0F;
+		float InitialVelocity = 0.0F;
 		Curve Easing{};
 		EasingFn EasingFunction;
-		float InitialVelocity = 0.0F;
-		SpringState Spring{};
-		bool Active = false;
 		bool Initialized = false;
 
 		[[nodiscard]] auto Settled() const -> bool
 		{
-			if (!Active)
-			{
-				return true;
-			}
-			if (EasingFunction == nullptr && Easing.Kind == CurveKind::Spring)
-			{
-				return springSettled(Progress, 1.0F, Spring);
-			}
-			return Elapsed >= Duration;
+			return !this->Active;
 		}
 
 		[[nodiscard]] auto Simulated() const -> T
 		{
-			if (!Active)
-			{
-				return Value;
-			}
-			if (EasingFunction == nullptr && Easing.Kind == CurveKind::Spring)
-			{
-				return interpolate(From, Target, Progress);
-			}
-			float t = Duration > 0.0F ? std::min(Elapsed / Duration, 1.0F)
-									  : 1.0F;
-			float eased = EasingFunction != nullptr ? EasingFunction(t)
-													: sample(Easing, t);
-			return interpolate(From, Target, eased);
+			return this->Value;
 		}
 
 		auto Start(
@@ -65,32 +34,24 @@ namespace mocca::anim
 			float carried = initialVelocity != 0.0F ? initialVelocity
 													: InitialVelocity;
 
-			if (carried == 0.0F && Active && EasingFunction == nullptr &&
+			if (carried == 0.0F && this->Active && EasingFunction == nullptr &&
 				Easing.Kind == CurveKind::Spring &&
 				easing.Kind == CurveKind::Spring)
 			{
 				float oldDelta = delta(From, Target);
-				float newDelta = delta(Value, target);
+				float newDelta = delta(this->Value, target);
 				if (oldDelta != 0.0F && newDelta != 0.0F)
 				{
-					carried = Spring.Velocity * (oldDelta / newDelta);
+					carried = this->Spring.Velocity * (oldDelta / newDelta);
 				}
 			}
 
 			InitialVelocity = 0.0F;
-			From = Value;
+			From = this->Value;
 			Target = target;
-			Duration = duration;
 			Easing = easing;
 			EasingFunction = nullptr;
-			Elapsed = 0.0F;
-			Progress = 0.0F;
-			Spring = {};
-			if (easing.Kind == CurveKind::Spring)
-			{
-				Spring.Velocity = carried;
-			}
-			Active = true;
+			_configure(duration, ::mocca::anim::Easing(easing), carried);
 		}
 
 		auto Start(
@@ -102,62 +63,65 @@ namespace mocca::anim
 		{
 			(void)initialVelocity;
 			InitialVelocity = 0.0F;
-			From = Value;
+			From = this->Value;
 			Target = target;
-			Duration = duration;
 			Easing = Curve{};
 			EasingFunction = std::move(easing);
-			Elapsed = 0.0F;
-			Progress = 0.0F;
-			Spring = {};
-			Active = true;
+			_configure(duration, ::mocca::anim::Easing(EasingFunction), 0.0F);
 		}
 
 		auto Jump(const T& value) -> void
 		{
 			From = value;
-			Value = value;
 			Target = value;
-			Elapsed = 0.0F;
-			Duration = 0.0F;
-			Progress = 0.0F;
-			Spring = {};
+			this->Duration = 0.0F;
+			Easing = Curve{};
 			EasingFunction = nullptr;
 			InitialVelocity = 0.0F;
-			Active = false;
 			Initialized = true;
+			this->Keyframes.clear();
+			this->Times.clear();
+			this->SegmentEasings.clear();
+			Track<T>::Jump(value);
 		}
 
 		auto Advance(float dt) -> void
 		{
-			if (!Active)
+			if (!this->Active)
 			{
 				return;
 			}
-
-			if (EasingFunction == nullptr && Easing.Kind == CurveKind::Spring)
+			if (EasingFunction != nullptr)
 			{
-				Progress = springStep(Progress, 1.0F, Spring, Easing, dt);
-				if (Settled())
-				{
-					Progress = 1.0F;
-					Active = false;
-				}
-				Value = interpolate(From, Target, Progress);
-				return;
+				this->Options.Easing = ::mocca::anim::Easing(EasingFunction);
 			}
-
-			Elapsed += dt;
-			float t = Duration > 0.0F ? std::min(Elapsed / Duration, 1.0F)
-									  : 1.0F;
-			float eased = EasingFunction != nullptr ? EasingFunction(t)
-													: sample(Easing, t);
-			Value = interpolate(From, Target, eased);
-			if (Elapsed >= Duration)
+			else
 			{
-				Value = Target;
-				Active = false;
+				this->Options.Easing = ::mocca::anim::Easing(Easing);
 			}
+			Track<T>::Advance(dt, 1.0F);
+		}
+
+	private:
+		auto _configure(
+			float duration,
+			const ::mocca::anim::Easing& easing,
+			float initialVelocity
+		) -> void
+		{
+			this->Keyframes = {From, Target};
+			this->Times.clear();
+			this->SegmentEasings.clear();
+			this->Duration = duration;
+			this->Options.Delay = 0.0F;
+			this->Options.Repeat = 0;
+			this->Options.RepeatType = RepeatType::Loop;
+			this->Options.RepeatDelay = 0.0F;
+			this->Options.Easing = easing;
+			this->Options.InitialVelocity = initialVelocity;
+			this->Options.RestDelta = 1e-3F;
+			this->Options.RestSpeed = 1e-3F;
+			Track<T>::Start(From);
 		}
 	};
 }

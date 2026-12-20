@@ -4,6 +4,7 @@
 #include "anim/Interpolate.h"
 #include "anim/Presets.h"
 #include "anim/Spring.h"
+#include "anim/Timeline.h"
 #include "core/Hooks.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleValue.h"
@@ -251,6 +252,227 @@ namespace mtest
 		value.Advance(0.5F);
 		EXPECT_FLOAT_EQ(value.Value, 1.0F);
 		EXPECT_FALSE(value.Active);
+	}
+
+	TEST(TimelineMath, KeyframeMidpointsAndTimes)
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 100.0F, 0.0F};
+		track.Times = {0.0F, 0.25F, 1.0F};
+		track.Duration = 1.0F;
+		track.Options.Easing = mocca::anim::presets::cubic::Linear;
+		track.Start(0.0F);
+		EXPECT_TRUE(track.Active);
+		EXPECT_FLOAT_EQ(track.Value, 0.0F);
+
+		track.Advance(0.125F);
+		EXPECT_NEAR(track.Value, 50.0F, 1e-3F);
+		track.Advance(0.125F);
+		EXPECT_NEAR(track.Value, 100.0F, 1e-3F);
+
+		track.Advance(0.375F);
+		EXPECT_NEAR(track.Value, 50.0F, 1e-3F);
+		track.Advance(0.375F);
+		EXPECT_NEAR(track.Value, 0.0F, 1e-3F);
+		EXPECT_FALSE(track.Active);
+		EXPECT_TRUE(track.Settled());
+
+		mocca::anim::Track<float> even;
+		even.Keyframes = {0.0F, 10.0F, 20.0F};
+		even.Duration = 0.9F;
+		even.Options.Easing = mocca::anim::presets::cubic::Linear;
+		even.Start(0.0F);
+		even.Advance(0.225F);
+		EXPECT_NEAR(even.Value, 5.0F, 1e-3F);
+		even.Advance(0.225F);
+		EXPECT_NEAR(even.Value, 10.0F, 1e-3F);
+		even.Advance(0.225F);
+		EXPECT_NEAR(even.Value, 15.0F, 1e-3F);
+		even.Advance(0.225F);
+		EXPECT_NEAR(even.Value, 20.0F, 1e-3F);
+		EXPECT_FALSE(even.Active);
+
+		mocca::anim::Track<float> fast;
+		fast.Keyframes = {0.0F, 10.0F};
+		fast.Duration = 1.0F;
+		fast.Options.Easing = mocca::anim::presets::cubic::Linear;
+		fast.Start(0.0F);
+		fast.Advance(0.05F, 2.0F);
+		EXPECT_NEAR(fast.Value, 1.0F, 1e-3F);
+	}
+
+	TEST(TimelineMath, DelayAndRepeatDelay)
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 10.0F};
+		track.Duration = 0.2F;
+		track.Options.Delay = 0.1F;
+		track.Options.Repeat = 1;
+		track.Options.RepeatDelay = 0.05F;
+		track.Options.Easing = mocca::anim::presets::cubic::Linear;
+		track.Start(0.0F);
+		EXPECT_TRUE(track.Active);
+		EXPECT_FLOAT_EQ(track.Value, 0.0F);
+
+		auto step = [&](int n) -> void
+		{
+			for (int i = 0; i < n; ++i)
+			{
+				track.Advance(0.05F);
+			}
+		};
+
+		step(1);
+		EXPECT_NEAR(track.Value, 0.0F, 1e-4F);
+		EXPECT_TRUE(track.Active);
+		step(1);
+		EXPECT_NEAR(track.Value, 0.0F, 1e-4F);
+		step(1);
+		EXPECT_NEAR(track.Value, 2.5F, 1e-3F);
+		step(2);
+		EXPECT_NEAR(track.Value, 7.5F, 1e-3F);
+		step(1);
+		EXPECT_NEAR(track.Value, 10.0F, 1e-4F);
+		EXPECT_TRUE(track.Active);
+		step(1);
+		EXPECT_NEAR(track.Value, 0.0F, 1e-4F);
+		step(1);
+		EXPECT_NEAR(track.Value, 2.5F, 1e-3F);
+		step(2);
+		EXPECT_NEAR(track.Value, 7.5F, 1e-3F);
+		step(1);
+		EXPECT_NEAR(track.Value, 10.0F, 1e-4F);
+		EXPECT_FALSE(track.Active);
+	}
+
+	TEST(TimelineMath, RepeatTypes)
+	{
+		using mocca::anim::RepeatType;
+		auto makeTrack = [](RepeatType type) -> mocca::anim::Track<float>
+		{
+			mocca::anim::Track<float> track;
+			track.Keyframes = {0.0F, 10.0F};
+			track.Duration = 1.0F;
+			track.Options.Repeat = 1;
+			track.Options.RepeatType = type;
+			track.Options.Easing = mocca::anim::EasingFn(
+				[](float t) -> float { return t * t; }
+			);
+			track.Start(0.0F);
+			return track;
+		};
+
+		auto loop = makeTrack(RepeatType::Loop);
+		loop.Advance(1.0F);
+		EXPECT_NEAR(loop.Value, 0.0F, 1e-4F);
+		EXPECT_TRUE(loop.Active);
+		loop.Advance(0.5F);
+		EXPECT_NEAR(loop.Value, 2.5F, 1e-3F);
+		loop.Advance(0.5F);
+		EXPECT_NEAR(loop.Value, 10.0F, 1e-4F);
+		EXPECT_FALSE(loop.Active);
+
+		auto reverse = makeTrack(RepeatType::Reverse);
+		reverse.Advance(1.0F);
+		EXPECT_NEAR(reverse.Value, 10.0F, 1e-4F);
+		reverse.Advance(0.25F);
+		EXPECT_NEAR(reverse.Value, 5.625F, 1e-3F);
+		reverse.Advance(0.25F);
+		EXPECT_NEAR(reverse.Value, 2.5F, 1e-3F);
+		reverse.Advance(0.5F);
+		EXPECT_NEAR(reverse.Value, 0.0F, 1e-4F);
+		EXPECT_FALSE(reverse.Active);
+
+		auto mirror = makeTrack(RepeatType::Mirror);
+		mirror.Advance(1.0F);
+		EXPECT_NEAR(mirror.Value, 10.0F, 1e-4F);
+		mirror.Advance(0.25F);
+		EXPECT_NEAR(mirror.Value, 9.375F, 1e-3F);
+		mirror.Advance(0.25F);
+		EXPECT_NEAR(mirror.Value, 7.5F, 1e-3F);
+		mirror.Advance(0.5F);
+		EXPECT_NEAR(mirror.Value, 0.0F, 1e-4F);
+		EXPECT_FALSE(mirror.Active);
+	}
+
+	TEST(TimelineMath, InfiniteRepeatStops)
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 1.0F};
+		track.Duration = 0.1F;
+		track.Options.Repeat = -1;
+		track.Options.Easing = mocca::anim::presets::cubic::Linear;
+		track.Start(0.0F);
+		track.Advance(1.0F, 1.0F);
+		EXPECT_TRUE(track.Active);
+		EXPECT_FALSE(track.Settled());
+		EXPECT_GT(track.Iteration, 0);
+		EXPECT_GE(track.Value, 0.0F);
+		EXPECT_LE(track.Value, 1.0F);
+
+		float held = track.Value;
+		track.Stop();
+		EXPECT_TRUE(track.Settled());
+		EXPECT_FALSE(track.Active);
+		track.Advance(0.1F);
+		EXPECT_FLOAT_EQ(track.Value, held);
+	}
+
+	TEST(TimelineMath, PerSegmentEasings)
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 10.0F, 0.0F};
+		track.Duration = 1.0F;
+		track.SegmentEasings = {
+			mocca::anim::presets::cubic::Linear,
+			mocca::anim::EasingFn([](float t) -> float { return t * t; }),
+		};
+		track.Start(0.0F);
+		track.Advance(0.25F);
+		EXPECT_NEAR(track.Value, 5.0F, 1e-3F);
+		track.Advance(0.25F);
+		EXPECT_NEAR(track.Value, 10.0F, 1e-3F);
+		track.Advance(0.25F);
+		EXPECT_NEAR(track.Value, 7.5F, 1e-3F);
+	}
+
+	TEST(TimelineMath, SpringSegmentsCarryVelocity)
+	{
+		mocca::anim::Track<float> track;
+		track.Keyframes = {0.0F, 1.0F, 2.0F};
+		track.Duration = 1.0F;
+		track.SegmentEasings = {
+			mocca::anim::spring(100.0F, 5.0F, 1.0F),
+			mocca::anim::spring(100.0F, 5.0F, 1.0F),
+		};
+		track.Options.RestDelta = 0.05F;
+		track.Options.RestSpeed = 10.0F;
+		track.Start(0.0F);
+
+		bool crossedBoundary = false;
+		float carried = 0.0F;
+		for (int i = 0; i < 2000 && track.Active; ++i)
+		{
+			float before = track.Value;
+			track.Advance(1.0F / 120.0F);
+			if (!crossedBoundary && before < 1.0F && track.Value >= 1.0F)
+			{
+				crossedBoundary = true;
+				carried = track.Spring.Velocity;
+			}
+		}
+		EXPECT_TRUE(crossedBoundary);
+		EXPECT_NE(std::abs(carried), 0.0F);
+		EXPECT_FALSE(track.Active);
+		EXPECT_NEAR(track.Value, 2.0F, 1e-3F);
+	}
+
+	TEST(TimelineMath, StaggerHelper)
+	{
+		EXPECT_FLOAT_EQ(mocca::anim::stagger(0, 0.05F), 0.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::stagger(3, 0.05F), 0.15F);
+		EXPECT_FLOAT_EQ(mocca::anim::stagger(-1, 0.05F), 0.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::stagger(std::size_t{4}, 0.1F), 0.4F);
 	}
 
 	TEST(AnimationMath, InterpolatesTypes)
