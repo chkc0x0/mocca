@@ -832,7 +832,7 @@ namespace mocca::behaviors
 
 		state->PrevItems = std::move(state->Items);
 		state->Items.clear();
-		state->Surface = mocca::useCtx()->CurrentSurface();
+		state->Surface = mocca::useContext()->CurrentSurface();
 		state->Orientation = options.Orientation;
 		state->Loop = options.Loop;
 		state->PageSize = options.PageSize;
@@ -883,7 +883,7 @@ namespace mocca::behaviors
 		state->TimeoutMs = options.TimeoutMs;
 		state->Enabled = options.Enabled;
 		state->OnMatch = std::move(options.OnMatch);
-		state->Ctx = mocca::useCtx();
+		state->Ctx = mocca::useContext();
 
 		return Typeahead{state};
 	}
@@ -900,7 +900,7 @@ namespace mocca::behaviors
 		state->Ref = options.Ref;
 		state->InitialFocus = options.InitialFocus;
 		state->RestoreFocus = options.RestoreFocus;
-		state->Surface = mocca::useCtx()->CurrentSurface();
+		state->Surface = mocca::useContext()->CurrentSurface();
 		state->Active = options.Active;
 		state->Trap = options.Trap;
 		state->AutoFocus = options.AutoFocus;

@@ -140,7 +140,7 @@ namespace mocca::behaviors
 
 		auto& instance = store.Get<std::shared_ptr<T>>(frame.Component, hook);
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		detail::Access::Bind(*instance, *ctx, frame.Component);
 		ctx->Provide(key.Key, instance);
 
@@ -161,14 +161,14 @@ namespace mocca::behaviors
 
 	template <class T> auto usePrimitive(const PrimitiveKey<T>& key) -> T*
 	{
-		const auto& instance = useCtx()->Get(key.Key);
+		const auto& instance = useContext()->Get(key.Key);
 		return instance.get();
 	}
 
 	template <class T>
 	auto usePrimitiveNoSubscribe(const PrimitiveKey<T>& key) -> T*
 	{
-		const auto& instance = useCtx()->Peek(key.Key);
+		const auto& instance = useContext()->Peek(key.Key);
 		return instance.get();
 	}
 

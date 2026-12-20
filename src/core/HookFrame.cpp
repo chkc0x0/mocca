@@ -49,7 +49,7 @@ namespace mocca::detail
 			return;
 		}
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		if (ctx == nullptr)
 		{
 			return;

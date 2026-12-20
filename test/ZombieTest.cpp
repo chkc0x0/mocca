@@ -96,7 +96,7 @@ namespace mtest
 			return nullptr;
 		}
 
-		return mocca::useCtx()->FindNodeById(ref->Id());
+		return mocca::useContext()->FindNodeById(ref->Id());
 	}
 
 	TEST_F(ZombieTest, RemovalWithoutPresenceFree)
@@ -117,7 +117,7 @@ namespace mtest
 		Tick(3);
 
 		EXPECT_EQ(surface->ZombieCount(), 0U);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
 
 	TEST_F(ZombieTest, IdleZombieDoesNotAnimate)
@@ -162,13 +162,13 @@ namespace mtest
 		Tick(2);
 
 		ASSERT_EQ(surface->ZombieCount(), 1);
-		EXPECT_NE(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_NE(mocca::useContext()->FindNodeById(rowId), nullptr);
 
 		row->ReleaseZombie();
 		Tick(2);
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
 
 	TEST_F(ZombieTest, ZombieWithoutHoldDiesImmediately)
@@ -186,7 +186,7 @@ namespace mtest
 		Tick();
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
 
 	TEST_F(ZombieTest, ZombieGhostNotHitTestable)
@@ -309,7 +309,7 @@ namespace mtest
 		Tick();
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
 
 	TEST_F(ZombieTest, ZombieRuleOnAncestorDoesNotOptIn)
@@ -399,7 +399,7 @@ namespace mtest
 		Tick();
 		ASSERT_EQ(surface->GetFocusedNode(), cardId);
 
-		auto* card = mocca::useCtx()->FindNodeById(cardId);
+		auto* card = mocca::useContext()->FindNodeById(cardId);
 		ASSERT_NE(card, nullptr);
 		card->RequestZombie();
 		card->AddZombieHold();
@@ -431,7 +431,7 @@ namespace mtest
 			)
 		);
 
-		auto* card = mocca::useCtx()->FindNodeById(cardId);
+		auto* card = mocca::useContext()->FindNodeById(cardId);
 		ASSERT_NE(card, nullptr);
 		card->RequestZombie();
 		card->AddZombieHold();
@@ -540,7 +540,7 @@ namespace mtest
 
 		ASSERT_NE(harness->Row, nullptr);
 
-		auto* box = mocca::useCtx()->FindNodeById(harness->Row->Id());
+		auto* box = mocca::useContext()->FindNodeById(harness->Row->Id());
 		ASSERT_NE(box, nullptr);
 		ASSERT_NE(box->Parent, nullptr);
 		EXPECT_TRUE(box->Parent->IsComponent());
@@ -561,13 +561,13 @@ namespace mtest
 
 		Tick();
 		EXPECT_EQ(surface->ZombieCount(), 1);
-		EXPECT_NE(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_NE(mocca::useContext()->FindNodeById(rowId), nullptr);
 
 		EXPECT_TRUE(RunUntil(
 			[surface]() -> bool { return surface->ZombieCount() == 0; }
 		));
 
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 		EXPECT_TRUE(harness->SawExiting);
 		EXPECT_LT(harness->Progress, 1.0F);
 	}
@@ -586,7 +586,7 @@ namespace mtest
 		harness->Drop();
 		Tick();
 
-		ASSERT_NE(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		ASSERT_NE(mocca::useContext()->FindNodeById(rowId), nullptr);
 
 		EXPECT_TRUE(RunUntil(
 			[surface]() -> bool { return surface->ZombieCount() == 0; }
@@ -611,7 +611,7 @@ namespace mtest
 
 		EXPECT_EQ(surface->ZombieCount(), 3);
 
-		auto* ghost = mocca::useCtx()->FindNodeById(rowId);
+		auto* ghost = mocca::useContext()->FindNodeById(rowId);
 		ASSERT_NE(ghost, nullptr);
 		float opacity =
 			ghost->ResolveStyle().Get<mocca::styles::StyleProperty::Opacity>();
@@ -630,7 +630,7 @@ namespace mtest
 
 		ASSERT_NE(harness->Row, nullptr);
 		const auto rowId = harness->Row->Id();
-		auto* component = mocca::useCtx()->FindNodeById(rowId);
+		auto* component = mocca::useContext()->FindNodeById(rowId);
 		ASSERT_NE(component, nullptr);
 		ASSERT_NE(component->Parent, nullptr);
 		const auto compId = component->Parent->Id;
@@ -640,13 +640,13 @@ namespace mtest
 		harness->SetOpen(false);
 		Tick();
 		ASSERT_EQ(surface->ZombieCount(), 1);
-		ASSERT_NE(mocca::useCtx()->FindNodeById(compId), nullptr);
+		ASSERT_NE(mocca::useContext()->FindNodeById(compId), nullptr);
 
 		harness->SetOpen(true);
 		Tick();
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		auto* revived = mocca::useCtx()->FindNodeById(compId);
+		auto* revived = mocca::useContext()->FindNodeById(compId);
 		ASSERT_NE(revived, nullptr);
 		EXPECT_FALSE(revived->IsZombie());
 		EXPECT_FALSE(revived->HasState("zombie"));
@@ -675,7 +675,7 @@ namespace mtest
 		Tick(2);
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 		EXPECT_FALSE(harness->Row->IsZombie());
 	}
 
@@ -687,14 +687,14 @@ namespace mtest
 
 		ASSERT_NE(harness->Row, nullptr);
 		auto compId =
-			mocca::useCtx()->FindNodeById(harness->Row->Id())->Parent->Id;
+			mocca::useContext()->FindNodeById(harness->Row->Id())->Parent->Id;
 
 		surface->SetZombieExitsEnabled(false);
 		harness->SetOpen(false);
 		Tick();
 
 		EXPECT_EQ(surface->ZombieCount(), 0);
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(compId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(compId), nullptr);
 	}
 
 	struct AsyncHarness
@@ -884,6 +884,6 @@ namespace mtest
 		surface->RequestClose();
 		Tick(3);
 
-		EXPECT_EQ(mocca::useCtx()->FindNodeById(rowId), nullptr);
+		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
 }

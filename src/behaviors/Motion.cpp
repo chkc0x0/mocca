@@ -129,7 +129,7 @@ namespace mocca::behaviors
 			state->Present = false;
 		}
 
-		auto* ctx = mocca::useCtx();
+		auto* ctx = mocca::useContext();
 		mocca::detail::Node* node = ctx != nullptr
 										? ctx->FindNodeById(frame.Component)
 										: nullptr;

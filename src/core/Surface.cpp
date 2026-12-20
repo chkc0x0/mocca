@@ -448,7 +448,7 @@ namespace mocca
 
 		if (Application::main != nullptr && _root != nullptr)
 		{
-			useCtx()->_store->RemoveComponent(_root.get());
+			useContext()->_store->RemoveComponent(_root.get());
 		}
 
 		if (Application::main != nullptr)
@@ -942,7 +942,7 @@ namespace mocca
 
 		if (GetState() == SurfaceState::Alive && IsPlatformBacked())
 		{
-			auto* ctx = useCtx();
+			auto* ctx = useContext();
 			ctx->_currentSurface = this;
 
 			InputBatch batch;
@@ -1009,7 +1009,7 @@ namespace mocca
 
 	void Surface::Update(double dt)
 	{
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		ctx->_currentSurface = this;
 
 		bool wasAnim = _animating;
@@ -1072,7 +1072,7 @@ namespace mocca
 		_repaint = false;
 		_paints++;
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		Surface* previous = ctx->_currentSurface;
 		ctx->_currentSurface = this;
 
@@ -1267,7 +1267,7 @@ namespace mocca
 		if (!batch.Pointer.empty() || !batch.Keyboard.empty() ||
 			!batch.Text.empty())
 		{
-			if (auto* ctx = useCtx(); ctx != nullptr)
+			if (auto* ctx = useContext(); ctx != nullptr)
 			{
 				ctx->NoteInput();
 			}
@@ -2922,7 +2922,7 @@ namespace mocca
 			return;
 		}
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		double nowMs = ctx->TimeMs();
 		bool freed = false;
 
@@ -2990,6 +2990,6 @@ namespace mocca
 
 	auto useSurface() -> Surface*
 	{
-		return useCtx()->CurrentSurface();
+		return useContext()->CurrentSurface();
 	}
 }

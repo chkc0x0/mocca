@@ -9,7 +9,7 @@ namespace mocca
 	auto Element::Render(const ComponentFn& fn, std::uint64_t id) -> Element
 	{
 		mc_profileFunction();
-		auto scope = useCtx()->_beginComponent(id);
+		auto scope = useContext()->_beginComponent(id);
 		auto produced = fn();
 		return produced;
 	}
@@ -21,7 +21,7 @@ namespace mocca
 		std::uint64_t id
 	) -> Element
 	{
-		auto scope = useCtx()->_beginComponent(id);
+		auto scope = useContext()->_beginComponent(id);
 
 		try
 		{

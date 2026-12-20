@@ -48,7 +48,7 @@ namespace mtest
 			[&]() -> mocca::Element
 			{
 				auto* node = mocca::useNode();
-				st.SurfacePtr = mocca::useCtx()->CurrentSurface();
+				st.SurfacePtr = mocca::useContext()->CurrentSurface();
 
 				return mocca::box(
 					mocca::BoxDescriptor{

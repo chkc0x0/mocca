@@ -74,7 +74,7 @@ namespace mocca
 			return nullptr;
 		}
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		if (ctx == nullptr)
 		{
 			return nullptr;

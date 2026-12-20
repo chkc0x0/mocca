@@ -599,7 +599,7 @@ namespace mocca::behaviors
 		auto& frame = mocca::detail::currentFrame();
 		state->Instance = frame.Component;
 		state->OptionSlot = slot("listbox.option");
-		state->Surface = mocca::useCtx()->CurrentSurface();
+		state->Surface = mocca::useContext()->CurrentSurface();
 		state->VirtualFocus = options.VirtualFocus;
 		state->SelectionFollowsFocus = options.SelectionFollowsFocus;
 		state->Loop = options.Loop;

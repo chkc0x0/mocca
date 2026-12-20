@@ -424,12 +424,12 @@ namespace mtest
 							mocca::component(
 								[&]() -> Element
 								{
-									mocca::useCtx()->Provide("test.fragment", 11);
+									mocca::useContext()->Provide("test.fragment", 11);
 									return mocca::fragment({
 										mocca::component(
 											[&]() -> Element
 											{
-												first = mocca::useCtx()->Get(
+												first = mocca::useContext()->Get(
 													"test.fragment",
 													-1
 												);
@@ -439,7 +439,7 @@ namespace mtest
 										mocca::component(
 											[&]() -> Element
 											{
-												second = mocca::useCtx()->Get(
+												second = mocca::useContext()->Get(
 													"test.fragment",
 													-1
 												);

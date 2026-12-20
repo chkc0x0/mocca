@@ -294,5 +294,5 @@ namespace mocca
 		};
 	}
 
-	auto useCtx() -> Context*;
+	auto useContext() -> Context*;
 }

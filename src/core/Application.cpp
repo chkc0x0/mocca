@@ -925,7 +925,7 @@ namespace mocca
 		}
 	}
 
-	auto useCtx() -> Context*
+	auto useContext() -> Context*
 	{
 		mc_assert(
 			Application::main != nullptr,

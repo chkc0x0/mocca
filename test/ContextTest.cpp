@@ -21,29 +21,29 @@ namespace mtest
 			},
 			[&]() -> mocca::Element
 			{
-				mocca::useCtx()->Provide("test.count", 1, -1);
+				mocca::useContext()->Provide("test.count", 1, -1);
 				return mocca::box({
 					mocca::component(
 						[&]() -> mocca::Element
 						{
-							outside = mocca::useCtx()->Get("test.count", -1);
-							fallback = mocca::useCtx()->Get("test.fallback", 7);
+							outside = mocca::useContext()->Get("test.count", -1);
+							fallback = mocca::useContext()->Get("test.fallback", 7);
 							return box(10, 10);
 						}
 					),
 					mocca::component(
 						[&]() -> mocca::Element
 						{
-							mocca::useCtx()->Provide("test.count", 2);
+							mocca::useContext()->Provide("test.count", 2);
 							return mocca::box({
 								mocca::component(
 									[&]() -> mocca::Element
 									{
-										overridden = mocca::useCtx()->Get(
+										overridden = mocca::useContext()->Get(
 											"test.count",
 											-1
 										);
-										inner = mocca::useCtx()->Get(
+										inner = mocca::useContext()->Get(
 											"test.inner",
 											42
 										);
@@ -95,19 +95,19 @@ namespace mtest
 							st.ProviderRenders++;
 							auto [v, setV] = mocca::useState(0);
 							st.Set = [setV](int x) -> void { setV(x); };
-							mocca::useCtx()->Provide("test.count", v);
+							mocca::useContext()->Provide("test.count", v);
 
 							if (!st.ChildCreated)
 							{
 								st.ChildCreated = true;
-								st.Child = mocca::useCtx()->CreateSurface({
+								st.Child = mocca::useContext()->CreateSurface({
 									.Width = 50,
 									.Height = 50,
 									.Title = "child",
 									.Root = [&]() -> mocca::Element
 									{
 										st.ChildRenders++;
-										st.ChildValue = mocca::useCtx()->Get(
+										st.ChildValue = mocca::useContext()->Get(
 											"test.count",
 											-1
 										);
@@ -182,20 +182,20 @@ namespace mtest
 							st.Set = [setOn](bool v) -> void { setOn(v); };
 							if (on)
 							{
-								mocca::useCtx()->Provide("test.count", 9);
+								mocca::useContext()->Provide("test.count", 9);
 							}
 
 							if (!st.ChildCreated)
 							{
 								st.ChildCreated = true;
-								st.Child = mocca::useCtx()->CreateSurface({
+								st.Child = mocca::useContext()->CreateSurface({
 									.Width = 50,
 									.Height = 50,
 									.Title = "child",
 									.Root = [&]() -> mocca::Element
 									{
 										st.ChildRenders++;
-										st.ChildValue = mocca::useCtx()->Get(
+										st.ChildValue = mocca::useContext()->Get(
 											"test.count",
 											-1
 										);
@@ -268,19 +268,19 @@ namespace mtest
 					mocca::component(
 						[&]() -> mocca::Element
 						{
-							mocca::useCtx()->Provide("test.count", 3);
+							mocca::useContext()->Provide("test.count", 3);
 
 							if (!st.ChildCreated)
 							{
 								st.ChildCreated = true;
-								st.Child = mocca::useCtx()->CreateSurface({
+								st.Child = mocca::useContext()->CreateSurface({
 									.Width = 50,
 									.Height = 50,
 									.Title = "child",
 									.Root = [&]() -> mocca::Element
 									{
 										st.ChildRenders++;
-										st.ChildValue = mocca::useCtx()->Get(
+										st.ChildValue = mocca::useContext()->Get(
 											"test.count",
 											-1
 										);
@@ -325,7 +325,7 @@ namespace mtest
 				if (!created)
 				{
 					created = true;
-					child = mocca::useCtx()->CreateSurface({
+					child = mocca::useContext()->CreateSurface({
 						.Width = 50,
 						.Height = 50,
 						.Title = "child",

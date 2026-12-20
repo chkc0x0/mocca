@@ -39,7 +39,7 @@ namespace mocca::detail
 
 	Node::~Node()
 	{
-		useCtx()->_nodes.erase(Id);
+		useContext()->_nodes.erase(Id);
 
 		auto& store = styles::detail::styleStore();
 		store.Release(Style);
@@ -389,7 +389,7 @@ namespace mocca::detail
 			return;
 		}
 
-		auto* ctx = useCtx();
+		auto* ctx = useContext();
 		auto* surface = child->Surface;
 		bool exits = surface != nullptr &&
 					 surface->GetState() == SurfaceState::Alive &&
@@ -446,14 +446,14 @@ namespace mocca::detail
 
 		if (double exitMs = surface->ZombieExitTimeoutMs(); exitMs > 0.0)
 		{
-			child->Ghosts->Deadline = useCtx()->TimeMs() + exitMs;
+			child->Ghosts->Deadline = useContext()->TimeMs() + exitMs;
 
 			const auto id = child->Id;
 			setTimeout(
 				exitMs,
 				[id]() -> void
 				{
-					auto* nodeCtx = useCtx();
+					auto* nodeCtx = useContext();
 					if (nodeCtx == nullptr)
 					{
 						return;
@@ -583,7 +583,7 @@ namespace mocca::detail
 		MarkStyleUp();
 		MarkGeometryUp();
 
-		if (auto* ctx = useCtx(); ctx != nullptr)
+		if (auto* ctx = useContext(); ctx != nullptr)
 		{
 			ctx->_store->RunRevivers(this);
 		}
@@ -687,7 +687,7 @@ namespace mocca::detail
 	{
 		Life = NodeLife::Dead;
 
-		if (auto* ctx = useCtx(); ctx != nullptr)
+		if (auto* ctx = useContext(); ctx != nullptr)
 		{
 			ctx->_store->RemoveComponent(this);
 		}
@@ -894,7 +894,7 @@ namespace mocca::detail
 
 			if (anyPartActive)
 			{
-				if (auto* ctx = useCtx(); ctx->_currentSurface != nullptr)
+				if (auto* ctx = useContext(); ctx->_currentSurface != nullptr)
 				{
 					ctx->_currentSurface->MarkAnimating();
 				}
@@ -1109,7 +1109,7 @@ namespace mocca::detail
 
 		if (anyActive)
 		{
-			if (auto* ctx = useCtx(); ctx->_currentSurface != nullptr)
+			if (auto* ctx = useContext(); ctx->_currentSurface != nullptr)
 			{
 				ctx->_currentSurface->MarkAnimating();
 			}
@@ -1402,14 +1402,14 @@ namespace mocca::detail
 		node->InlineStyle = element.Style;
 		node->Declared.Assign(element.Style);
 		node->DepGroups = node->Declared.DependentGroups();
-		node->Surface = useCtx()->_currentSurface;
+		node->Surface = useContext()->_currentSurface;
 
 		if (node->Surface != nullptr)
 		{
 			node->Surface->MarkStyleSheetsStale(node->Id);
 		}
 
-		useCtx()->_nodes[node->Id] = node.get();
+		useContext()->_nodes[node->Id] = node.get();
 
 		std::visit(
 			[&](const auto& arm) -> auto
@@ -2735,7 +2735,7 @@ namespace mocca::detail
 	{
 		mc_profileFunction();
 
-		ContextReconcileScope reconcileScope(*useCtx(), parent->Id);
+		ContextReconcileScope reconcileScope(*useContext(), parent->Id);
 
 		size_t common = std::min(old.size(), kids.size());
 		bool aligned = true;
@@ -2910,7 +2910,7 @@ namespace mocca::detail
 		if (!sameA11y(oldNode->A11y, newElement->A11y))
 		{
 			oldNode->A11y = newElement->A11y;
-			if (auto* surface = useCtx()->_currentSurface; surface != nullptr)
+			if (auto* surface = useContext()->_currentSurface; surface != nullptr)
 			{
 				surface->MarkA11yDirty();
 			}
@@ -2927,7 +2927,7 @@ namespace mocca::detail
 
 		if (sheetsDirty)
 		{
-			if (auto* surface = useCtx()->_currentSurface; surface != nullptr)
+			if (auto* surface = useContext()->_currentSurface; surface != nullptr)
 			{
 				surface->MarkStyleSheetsStale(oldNode->Id);
 			}
@@ -2950,7 +2950,7 @@ namespace mocca::detail
 		if (newElement->Ref != nullptr)
 		{
 			newElement->Ref->_id = oldNode->Id;
-			newElement->Ref->_surface = useCtx()->_currentSurface;
+			newElement->Ref->_surface = useContext()->_currentSurface;
 			newElement->Ref->_node = oldNode.get();
 		}
 
@@ -3060,12 +3060,12 @@ namespace mocca::detail
 
 	auto Node::FindNodeById(Node* root, NodeId id) -> Node*
 	{
-		if (useCtx() == nullptr)
+		if (useContext() == nullptr)
 		{
 			return nullptr;
 		}
 
-		return useCtx()->FindNodeById(id);
+		return useContext()->FindNodeById(id);
 	}
 
 	auto Node::HasClass(std::string_view name) const -> bool

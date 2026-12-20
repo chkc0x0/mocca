@@ -14,7 +14,7 @@ namespace mtest
 			{.Width = 100, .Height = 100, .Title = "clock"},
 			[&]() -> mocca::Element
 			{
-				observed = mocca::useCtx()->TimeMs();
+				observed = mocca::useContext()->TimeMs();
 				return box(10, 10);
 			}
 		);
@@ -254,7 +254,7 @@ namespace mtest
 							auto [value, setState] = mocca::useState(0);
 							setValue = [setState](int next) -> void
 							{ setState(next); };
-							mocca::useCtx()->Provide("harness.count", value, -1);
+							mocca::useContext()->Provide("harness.count", value, -1);
 
 							providerBox = mocca::useNode();
 							return mocca::box(

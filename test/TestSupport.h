@@ -770,7 +770,7 @@ namespace mtest
 		auto Read() -> const T&
 		{
 			Renders.Bump();
-			_value = mocca::useCtx()->Get(_key);
+			_value = mocca::useContext()->Get(_key);
 			return *_value;
 		}
 

@@ -96,7 +96,7 @@ namespace mocca::aria
 			return;
 		}
 
-		Surface* surface = useCtx()->CurrentSurface();
+		Surface* surface = useContext()->CurrentSurface();
 		if (surface == nullptr)
 		{
 			return;

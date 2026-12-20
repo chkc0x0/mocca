@@ -64,7 +64,7 @@ namespace mocca::detail
 
 	void HookStore::FlushEffects()
 	{
-		Context* ctx = Application::main != nullptr ? useCtx() : nullptr;
+		Context* ctx = Application::main != nullptr ? useContext() : nullptr;
 
 		auto q = std::move(_effectQueue);
 		_effectQueue.clear();
@@ -106,7 +106,7 @@ namespace mocca::detail
 
 	void HookStore::FlushLayoutEffects(Surface* surface)
 	{
-		Context* ctx = Application::main != nullptr ? useCtx() : nullptr;
+		Context* ctx = Application::main != nullptr ? useContext() : nullptr;
 
 		std::vector<EffectFunction> kept;
 		kept.reserve(_effectQueue.size());
@@ -330,7 +330,7 @@ namespace mocca::detail
 			return;
 		}
 
-		useCtx()->_removeComponents(ids);
+		useContext()->_removeComponents(ids);
 
 		std::erase_if(
 			_animations,

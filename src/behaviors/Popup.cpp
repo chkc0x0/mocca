@@ -272,7 +272,7 @@ namespace mocca::behaviors
 			desc.Flags |= SurfaceFlags::Dismissible;
 		}
 
-		auto* surface = useCtx()->CreateSurface(desc);
+		auto* surface = useContext()->CreateSurface(desc);
 		if (surface == nullptr)
 		{
 			return;

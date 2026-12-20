@@ -243,6 +243,6 @@ namespace mocca
 		Context _context;
 
 		friend class Surface;
-		friend auto useCtx() -> Context*;
+		friend auto useContext() -> Context*;
 	};
 }

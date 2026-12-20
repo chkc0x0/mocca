@@ -396,7 +396,7 @@ namespace mocca::behaviors
 
 		auto state = stateRef.Current;
 		state->Container = options.Container;
-		state->Surface = mocca::useCtx()->CurrentSurface();
+		state->Surface = mocca::useContext()->CurrentSurface();
 		state->AutoScroll = options.AutoScroll;
 		state->ScrollEdge = options.ScrollEdge;
 		state->ScrollStep = options.ScrollStep;
