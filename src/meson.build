@@ -38,6 +38,7 @@ mocca_sources = files(
 	'style/StyleSheet.cpp',
 
 	'anim/Curve.cpp',
+	'anim/Spring.cpp',
 
 	'text/Measure.cpp',
 	'text/Unicode.cpp',

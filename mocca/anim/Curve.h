@@ -9,13 +9,22 @@ namespace mocca::anim
 		Linear,
 		Bezier,
 		Spring,
+		Steps,
+	};
+
+	enum class StepJump : std::uint8_t
+	{
+		End = 0,
+		Start = 1,
+		None = 2,
+		Both = 3,
 	};
 
 	struct Curve
 	{
 	public:
 		CurveKind Kind = CurveKind::Bezier;
-		
+
 		float P1 = 0.25F;
 		float P2 = 0.10F;
 		float P3 = 0.25F;
@@ -26,13 +35,25 @@ namespace mocca::anim
 
 	constexpr auto bezier(float x1, float y1, float x2, float y2) -> Curve
 	{
-		return {.Kind=CurveKind::Bezier, .P1=x1, .P2=y1, .P3=x2, .P4=y2};
+		return {
+			.Kind = CurveKind::Bezier,
+			.P1 = x1,
+			.P2 = y1,
+			.P3 = x2,
+			.P4 = y2,
+		};
 	}
 
 	constexpr auto spring(float stiffness, float damping, float mass = 1.0F)
 		-> Curve
 	{
-		return {.Kind=CurveKind::Spring, .P1=stiffness, .P2=damping, .P3=mass, .P4=0.0F};
+		return {
+			.Kind = CurveKind::Spring,
+			.P1 = stiffness,
+			.P2 = damping,
+			.P3 = mass,
+			.P4 = 0.0F,
+		};
 	}
 
 	constexpr auto springPerceptual(float duration, float bounce = 0.0) -> Curve
@@ -44,6 +65,17 @@ namespace mocca::anim
 							: 4.0 * std::numbers::pi /
 								  (duration * (1.0 + bounce));
 		return spring(stiffness, damping, 1.0);
+	}
+
+	constexpr auto steps(int count, StepJump jump = StepJump::End) -> Curve
+	{
+		return {
+			.Kind = CurveKind::Steps,
+			.P1 = static_cast<float>(count < 1 ? 1 : count),
+			.P2 = static_cast<float>(jump),
+			.P3 = 0.0F,
+			.P4 = 0.0F,
+		};
 	}
 
 	namespace detail

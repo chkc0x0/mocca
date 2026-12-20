@@ -333,16 +333,20 @@ namespace mocca
 				anim::AnimatedValue<T>{}
 			);
 
-		a.Duration = duration;
-		a.Easing = curve;
-
 		if (!a.Initialized)
 		{
 			a.Jump(target);
+			a.Duration = duration;
+			a.Easing = curve;
 		}
 		else if (a.Target != target)
 		{
 			a.Start(target, duration, curve);
+		}
+		else
+		{
+			a.Duration = duration;
+			a.Easing = curve;
 		}
 
 		detail::HookStore* store = f.Store;
@@ -363,7 +367,74 @@ namespace mocca
 						[&](anim::AnimatedValue<T>& s) -> auto
 						{
 							s.Duration = duration;
-							s.Easing = curve;
+							if (s.EasingFunction == nullptr)
+							{
+								s.Easing = curve;
+							}
+							s.Advance(static_cast<float>(dt));
+							active = s.Active;
+						}
+					);
+					return active;
+				}
+			);
+		}
+
+		return {a.Value, AnimationControl<T>{store, id, hook}};
+	}
+
+	template <typename T>
+	auto useAnimation(T target, anim::EasingFn easing, float duration = 0.2F)
+		-> std::pair<T&, AnimationControl<T>>
+	{
+		auto& f = detail::currentFrame();
+		std::uint32_t hook = f.NextHook++;
+
+		anim::AnimatedValue<T>& a =
+			f.Store->GetOrCreate<anim::AnimatedValue<T>>(
+				f.Component,
+				hook,
+				anim::AnimatedValue<T>{}
+			);
+
+		if (!a.Initialized)
+		{
+			a.Jump(target);
+			a.Duration = duration;
+			a.EasingFunction = easing;
+		}
+		else if (a.Target != target)
+		{
+			a.Start(target, duration, easing);
+		}
+		else
+		{
+			a.Duration = duration;
+			a.EasingFunction = easing;
+		}
+
+		detail::HookStore* store = f.Store;
+		detail::NodeId id = f.Component;
+
+		if (a.Active)
+		{
+			store->PushAnimation(
+				id,
+				hook,
+				[store, id, hook, duration, easing](double dt) -> bool
+				{
+					bool active = false;
+
+					store->Mutate<anim::AnimatedValue<T>>(
+						id,
+						hook,
+						[&](anim::AnimatedValue<T>& s) -> auto
+						{
+							s.Duration = duration;
+							if (s.EasingFunction != nullptr)
+							{
+								s.EasingFunction = easing;
+							}
 							s.Advance(static_cast<float>(dt));
 							active = s.Active;
 						}

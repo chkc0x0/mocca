@@ -1,4 +1,5 @@
 #include "core/Node.h"
+#include "anim/Interpolate.h"
 #include "core/HookStore.h"
 #include "core/NodeRef.h"
 #include "core/Part.h"
@@ -1000,16 +1001,32 @@ namespace mocca::detail
 			fresh.Goal = styles::detail::encodeStyleEntry(P, goal);
 			fresh.Duration = spec->Duration;
 			fresh.Curve = spec->Curve;
+			fresh.Spring.Reset(spec->InitialVelocity);
 			transitions.push_back(fresh);
 			tr = &transitions.back();
 		}
 		else if (styles::getStyleEntryValue<Value>(tr->Goal) != goal)
 		{
-			tr->From = styles::detail::encodeStyleEntry(P, current.Get<P>());
+			Value present = current.Get<P>();
+			float carried = 0.0F;
+			if (tr->Curve.Kind == anim::CurveKind::Spring &&
+				spec->Curve.Kind == anim::CurveKind::Spring)
+			{
+				auto oldFrom = styles::getStyleEntryValue<Value>(tr->From);
+				auto oldGoal = styles::getStyleEntryValue<Value>(tr->Goal);
+				float oldDelta = anim::delta(oldFrom, oldGoal);
+				float newDelta = anim::delta(present, goal);
+				if (oldDelta != 0.0F && newDelta != 0.0F)
+				{
+					carried = tr->Spring.Velocity * (oldDelta / newDelta);
+				}
+			}
+
+			tr->From = styles::detail::encodeStyleEntry(P, present);
 			tr->Goal = styles::detail::encodeStyleEntry(P, goal);
 			tr->Elapsed = 0.0F;
 			tr->Progress = 0.0F;
-			tr->Spring = {};
+			tr->Spring.Reset(carried);
 			tr->Duration = spec->Duration;
 			tr->Curve = spec->Curve;
 		}

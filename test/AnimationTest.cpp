@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "anim/AnimatedValue.h"
 #include "anim/Curve.h"
 #include "anim/Interpolate.h"
 #include "anim/Presets.h"
@@ -6,6 +7,8 @@
 #include "core/Hooks.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleValue.h"
+#include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace mtest
@@ -41,6 +44,213 @@ namespace mtest
 		}
 		EXPECT_NEAR(value, 1.0F, 1e-2F);
 		EXPECT_TRUE(mocca::anim::springSettled(value, 1.0F, state));
+	}
+
+	TEST(AnimationMath, SpringMatchesAnalytic)
+	{
+		auto critical = mocca::anim::spring(169.0F, 26.0F, 1.0F);
+		auto sampler = mocca::anim::SpringSampler::Create(critical, 0.0F, 1.0F);
+		EXPECT_FLOAT_EQ(sampler.Position(0.0F), 0.0F);
+		float expectedPos = 1.0F - (14.0F * std::exp(-13.0F));
+		float expectedVel = 169.0F * std::exp(-13.0F);
+		EXPECT_NEAR(sampler.Position(1.0F), expectedPos, 1e-5F);
+		EXPECT_NEAR(sampler.Velocity(1.0F), expectedVel, 1e-4F);
+
+		auto bouncy = mocca::anim::spring(1000.0F, 1.5F, 0.1F);
+		auto bouncySampler =
+			mocca::anim::SpringSampler::Create(bouncy, 0.0F, 1.0F);
+		float peak = 0.0F;
+		for (int i = 1; i <= 2000; ++i)
+		{
+			peak = std::max(
+				peak,
+				bouncySampler.Position(static_cast<float>(i) / 4000.0F)
+			);
+		}
+		EXPECT_NEAR(peak, 1.790F, 0.005F);
+
+		auto over = mocca::anim::spring(100.0F, 40.0F, 1.0F);
+		auto overSampler = mocca::anim::SpringSampler::Create(over, 0.0F, 1.0F);
+		float previous = 0.0F;
+		for (int i = 1; i <= 50; ++i)
+		{
+			float pos = overSampler.Position(static_cast<float>(i) * 0.1F);
+			EXPECT_GE(pos, previous - 1e-5F);
+			EXPECT_LE(pos, 1.0F + 1e-5F);
+			previous = pos;
+		}
+		EXPECT_GT(previous, 0.99F);
+		EXPECT_FLOAT_EQ(overSampler.Velocity(0.0F), 0.0F);
+
+		auto kickSampler =
+			mocca::anim::SpringSampler::Create(critical, 0.0F, 1.0F, 2.0F);
+		EXPECT_FLOAT_EQ(kickSampler.Velocity(0.0F), 2.0F);
+		EXPECT_GT(kickSampler.Position(0.05F), 0.0F);
+	}
+
+	TEST(AnimationMath, SpringFrameRateIndependent)
+	{
+		auto curve = mocca::anim::spring(1000.0F, 1.5F, 0.1F);
+		mocca::anim::SpringState at60;
+		mocca::anim::SpringState at144;
+		float v60 = 0.0F;
+		float v144 = 0.0F;
+
+		for (int i = 0; i < 15; ++i)
+		{
+			v60 = mocca::anim::springStep(v60, 1.0F, at60, curve, 1.0F / 60.0F);
+		}
+		for (int i = 0; i < 36; ++i)
+		{
+			v144 = mocca::anim::springStep(
+				v144,
+				1.0F,
+				at144,
+				curve,
+				1.0F / 144.0F
+			);
+		}
+
+		EXPECT_NEAR(v60, v144, 1e-4F);
+		EXPECT_NEAR(at60.Velocity, at144.Velocity, 1e-3F);
+
+		mocca::anim::SpringState zero;
+		EXPECT_FLOAT_EQ(
+			mocca::anim::springStep(0.25F, 1.0F, zero, curve, 0.0F),
+			0.25F
+		);
+		EXPECT_FALSE(zero.Anchored);
+	}
+
+	TEST(AnimationMath, SpringRetargetKeepsVelocity)
+	{
+		auto curve = mocca::anim::spring(200.0F, 18.0F, 1.0F);
+		mocca::anim::AnimatedValue<float> value;
+		value.Jump(0.0F);
+		value.Start(1.0F, 0.0F, curve);
+		for (int i = 0; i < 6; ++i)
+		{
+			value.Advance(1.0F / 60.0F);
+		}
+		float before = value.Value;
+		EXPECT_GT(value.Spring.Velocity, 0.0F);
+
+		value.Start(0.0F, 0.0F, curve);
+		EXPECT_LT(value.Spring.Velocity, 0.0F);
+		value.Advance(1.0F / 120.0F);
+		EXPECT_GT(value.Value, before);
+
+		mocca::anim::AnimatedValue<float> tween;
+		tween.Jump(0.0F);
+		tween.Start(1.0F, 1.0F, mocca::anim::presets::cubic::Linear);
+		tween.Advance(0.25F);
+		tween.Start(0.0F, 1.0F, mocca::anim::presets::cubic::Linear);
+		EXPECT_FLOAT_EQ(tween.Spring.Velocity, 0.0F);
+
+		mocca::anim::AnimatedValue<float> kicked;
+		kicked.Jump(0.0F);
+		kicked.Start(1.0F, 0.0F, curve, 2.0F);
+		EXPECT_FLOAT_EQ(kicked.Spring.Velocity, 2.0F);
+		kicked.Advance(1.0F / 120.0F);
+		EXPECT_GT(kicked.Value, 0.01F);
+
+		for (int i = 0; i < 400; ++i)
+		{
+			value.Advance(1.0F / 60.0F);
+		}
+		EXPECT_FALSE(value.Active);
+		value.Start(1.0F, 0.0F, curve);
+		EXPECT_FLOAT_EQ(value.Spring.Velocity, 0.0F);
+	}
+
+	TEST(AnimationMath, SpringDurationUpperBound)
+	{
+		auto curves = {
+			mocca::anim::spring(200.0F, 18.0F, 1.0F),
+			mocca::anim::spring(169.0F, 26.0F, 1.0F),
+			mocca::anim::spring(100.0F, 40.0F, 1.0F),
+			mocca::anim::springPerceptual(0.4F, 0.0F),
+		};
+		for (const auto& curve : curves)
+		{
+			float duration = mocca::anim::springDuration(curve);
+			EXPECT_GT(duration, 0.0F);
+			EXPECT_LT(duration, 5.0F);
+
+			mocca::anim::SpringState state;
+			float value = 0.0F;
+			float settledAt = 0.0F;
+			for (int i = 0; i < 1000; ++i)
+			{
+				constexpr float Dt = 1.0F / 120.0F;
+				value = mocca::anim::springStep(value, 1.0F, state, curve, Dt);
+				if (mocca::anim::springSettled(value, 1.0F, state))
+				{
+					settledAt = static_cast<float>(i + 1) * Dt;
+					break;
+				}
+			}
+			EXPECT_GT(settledAt, 0.0F);
+			EXPECT_LE(settledAt, duration + (1.0F / 120.0F));
+		}
+	}
+
+	TEST(AnimationMath, StepEasing)
+	{
+		auto end = mocca::anim::steps(4);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(end, 0.0F), 0.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(end, 0.2F), 0.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(end, 0.25F), 0.25F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(end, 0.99F), 0.75F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(end, 1.0F), 1.0F);
+
+		auto start = mocca::anim::steps(4, mocca::anim::StepJump::Start);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(start, 0.0F), 0.25F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(start, 0.2F), 0.25F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(start, 0.3F), 0.5F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(start, 1.0F), 1.0F);
+
+		auto none = mocca::anim::steps(4, mocca::anim::StepJump::None);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(none, 0.0F), 0.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(none, 0.3F), 1.0F / 3.0F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(none, 1.0F), 1.0F);
+
+		auto both = mocca::anim::steps(2, mocca::anim::StepJump::Both);
+		EXPECT_NEAR(mocca::anim::sample(both, 0.0F), 1.0F / 3.0F, 1e-6F);
+		EXPECT_NEAR(mocca::anim::sample(both, 0.6F), 2.0F / 3.0F, 1e-6F);
+		EXPECT_FLOAT_EQ(mocca::anim::sample(both, 1.0F), 1.0F);
+
+		EXPECT_FLOAT_EQ(
+			mocca::anim::sample(
+				mocca::anim::presets::cubic::OvershootOut,
+				-0.5F
+			),
+			0.0F
+		);
+		EXPECT_FLOAT_EQ(
+			mocca::anim::sample(
+				mocca::anim::presets::cubic::OvershootOut,
+				1.5F
+			),
+			1.0F
+		);
+	}
+
+	TEST(AnimationMath, FunctionEasing)
+	{
+		mocca::anim::AnimatedValue<float> value;
+		value.Jump(0.0F);
+		value.Start(
+			1.0F,
+			1.0F,
+			mocca::anim::EasingFn([](float t) -> float { return t * t; })
+		);
+		value.Advance(0.5F);
+		EXPECT_FLOAT_EQ(value.Value, 0.25F);
+		EXPECT_TRUE(value.Active);
+		value.Advance(0.5F);
+		EXPECT_FLOAT_EQ(value.Value, 1.0F);
+		EXPECT_FALSE(value.Active);
 	}
 
 	TEST(AnimationMath, InterpolatesTypes)
@@ -512,6 +722,60 @@ namespace mtest
 		const auto* end = firstConcat(commandsOf(*s));
 		ASSERT_NE(end, nullptr);
 		EXPECT_FLOAT_EQ(end->Matrix.M[2], 100.0F);
+	}
+
+	TEST_F(AnimationTest, SpringRetargetKeepsMomentum)
+	{
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "spring-retarget"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box(
+					mocca::BoxDescriptor{
+						.Style = {
+							Width(px(40)),
+							Height(px(40)),
+							Translate(
+								Vector2Length{
+									.X = px(on ? 100.0F : 0.0F),
+									.Y = px(0),
+								}
+							),
+							Transition(
+								StyleProperty::Translate,
+								mocca::anim::spring(100.0F, 6.0F, 1.0F)
+							),
+						},
+					}
+				);
+			}
+		);
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.016, 6);
+
+		const auto* mid = firstConcat(commandsOf(*s));
+		ASSERT_NE(mid, nullptr);
+		float before = mid->Matrix.M[2];
+		EXPECT_GT(before, 0.0F);
+		EXPECT_LT(before, 100.0F);
+
+		(*setOnOuter)(false);
+		Tick(0.016, 1);
+
+		const auto* after = firstConcat(commandsOf(*s));
+		ASSERT_NE(after, nullptr);
+		EXPECT_GT(after->Matrix.M[2], before);
 	}
 
 	TEST_F(AnimationTest, SpringColorSettles)

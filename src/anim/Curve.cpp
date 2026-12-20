@@ -1,13 +1,67 @@
 #include "anim/Curve.h"
+#include <algorithm>
 #include <cmath>
 
 namespace mocca::anim
 {
+	auto sampleSteps(const Curve& curve, float x) -> float
+	{
+		float n = std::max(curve.P1, 1.0F);
+		auto jump = static_cast<StepJump>(static_cast<int>(curve.P2 + 0.5F));
+		if (jump == StepJump::None)
+		{
+			n = std::max(n, 2.0F);
+		}
+
+		if (x <= 0.0F)
+		{
+			if (jump == StepJump::Start)
+			{
+				return 1.0F / n;
+			}
+			if (jump == StepJump::Both)
+			{
+				return 1.0F / (n + 1.0F);
+			}
+			return 0.0F;
+		}
+		if (x >= 1.0F)
+		{
+			return 1.0F;
+		}
+
+		float scaled = std::floor(x * n);
+		switch (jump)
+		{
+		case StepJump::Start:
+			return std::min(scaled + 1.0F, n) / n;
+		case StepJump::None:
+			return std::min(scaled, n - 1.0F) / (n - 1.0F);
+		case StepJump::Both:
+			return std::min(scaled + 1.0F, n) / (n + 1.0F);
+		case StepJump::End:
+		default:
+			return scaled / n;
+		}
+	}
+
 	auto sample(const Curve& curve, float x) -> float
 	{
+		if (curve.Kind == CurveKind::Steps)
+		{
+			return sampleSteps(curve, x);
+		}
 		if (curve.Kind != CurveKind::Bezier)
 		{
 			return x;
+		}
+		if (x <= 0.0F)
+		{
+			return 0.0F;
+		}
+		if (x >= 1.0F)
+		{
+			return 1.0F;
 		}
 
 		float t = x;

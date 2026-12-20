@@ -57,11 +57,9 @@ namespace mocca::anim
 		return {a.Unit, value < 0.0F ? 0.0F : value};
 	}
 
-	inline auto lerpUnclamped(
-		const styles::Length& a,
-		const styles::Length& b,
-		float t
-	) -> styles::Length
+	inline auto
+	lerpUnclamped(const styles::Length& a, const styles::Length& b, float t)
+		-> styles::Length
 	{
 		return {a.Unit, a.Value + ((b.Value - a.Value) * t)};
 	}
@@ -192,6 +190,69 @@ namespace mocca::anim
 		return result;
 	}
 
+	inline auto delta(float from, float to) -> float
+	{
+		return to - from;
+	}
+
+	inline auto delta(const Color& from, const Color& to) -> float
+	{
+		return (static_cast<float>(to.R) + static_cast<float>(to.G) +
+				static_cast<float>(to.B) + static_cast<float>(to.A)) -
+			   (static_cast<float>(from.R) + static_cast<float>(from.G) +
+				static_cast<float>(from.B) + static_cast<float>(from.A));
+	}
+
+	inline auto delta(const styles::Length& from, const styles::Length& to)
+		-> float
+	{
+		if (from.Unit != to.Unit)
+		{
+			return 0.0F;
+		}
+		return to.Value - from.Value;
+	}
+
+	inline auto delta(const Vector2& from, const Vector2& to) -> float
+	{
+		float dx = to.X - from.X;
+		float dy = to.Y - from.Y;
+		return std::abs(dx) >= std::abs(dy) ? dx : dy;
+	}
+
+	inline auto delta(
+		const styles::Vector2Length& from,
+		const styles::Vector2Length& to
+	) -> float
+	{
+		float dx = from.X.Unit == to.X.Unit ? to.X.Value - from.X.Value : 0.0F;
+		float dy = from.Y.Unit == to.Y.Unit ? to.Y.Value - from.Y.Value : 0.0F;
+		return std::abs(dx) >= std::abs(dy) ? dx : dy;
+	}
+
+	template <typename T>
+	inline auto
+	delta(const styles::EnumValue<T>& from, const styles::EnumValue<T>& to)
+		-> float
+	{
+		if (from.index() != to.index())
+		{
+			return 0.0F;
+		}
+		const auto* fromValue = std::get_if<T>(&from);
+		if (fromValue == nullptr)
+		{
+			return 0.0F;
+		}
+		return delta(*fromValue, std::get<T>(to));
+	}
+
+	template <typename T>
+	inline auto delta(const T& /* */, const T& /* */) -> float
+	{
+		return 0.0F;
+	}
+
 	template <typename T>
 	inline constexpr bool IsInterpolatable =
 		std::is_same_v<T, float> || std::is_same_v<T, Color> ||
@@ -200,8 +261,7 @@ namespace mocca::anim
 		std::is_same_v<T, styles::EnumValue<styles::Length>> ||
 		std::is_same_v<T, styles::EnumValue<Color>>;
 
-	template <typename T>
-	auto interpolate(const T& a, const T& b, float t) -> T
+	template <typename T> auto interpolate(const T& a, const T& b, float t) -> T
 	{
 		if constexpr (IsInterpolatable<T>)
 		{

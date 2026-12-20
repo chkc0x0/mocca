@@ -91,6 +91,7 @@ namespace mocca::styles
 		PropertySet Props{};
 		float Duration = 0.2F;
 		anim::Curve Curve{};
+		float InitialVelocity = 0.0F;
 
 		constexpr auto operator==(const TransitionType&) const
 			-> bool = default;
@@ -174,6 +175,10 @@ namespace std
 				std::hash<std::uint64_t>{}(t.Props.Hi)
 			);
 			mocca::detail::hashCombine(h, std::hash<float>{}(t.Duration));
+			mocca::detail::hashCombine(
+				h,
+				std::hash<float>{}(t.InitialVelocity)
+			);
 			mocca::detail::hashCombine(
 				h,
 				std::hash<mocca::anim::Curve>{}(t.Curve)
