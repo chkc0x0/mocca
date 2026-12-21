@@ -6,6 +6,7 @@
 #include "core/Element.h"
 #include "core/NodeRef.h"
 #include "utils/Math.h"
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -13,6 +14,7 @@
 namespace mocca
 {
 	class Surface;
+	enum class SurfaceCloseReason : char;
 }
 
 namespace mocca::behaviors
@@ -74,6 +76,16 @@ namespace mocca::behaviors
 		static void Apply(class Surface* surface, State& state);
 		static void CreateSurface(const std::shared_ptr<State>& state);
 		static void FocusContent(State& state);
+		static void TrackRoot(State& state);
+		[[nodiscard]] static auto RenderRootContent(State& state) -> Element;
+		[[nodiscard]] static auto ContentStyle(State& state)
+			-> styles::StyleList;
+		[[nodiscard]] static auto FlagsFor(const State& state) -> std::uint64_t;
+		[[nodiscard]] static auto HandleCloseRequest(
+			State& state,
+			class Surface& closing,
+			SurfaceCloseReason reason
+		) -> bool;
 
 		friend auto usePopup(PopupOptions options) -> Popup;
 

@@ -32,6 +32,184 @@ namespace mocca::behaviors
 		return 0.0F;
 	}
 
+	auto popupSize(
+		const Rectangle& content,
+		const PopupPlacementOptions& options
+	) -> Rectangle
+	{
+		Rectangle size = content;
+
+		if (options.MaxWidth > 0.0F)
+		{
+			size.Width = std::min(size.Width, options.MaxWidth);
+		}
+
+		if (options.MaxHeight > 0.0F)
+		{
+			size.Height = std::min(size.Height, options.MaxHeight);
+		}
+
+		return size;
+	}
+
+	auto placeOnSide(
+		PopupSide side,
+		const Rectangle& anchor,
+		const Rectangle& size,
+		const PopupPlacementOptions& options
+	) -> Rectangle
+	{
+		bool vertical = isVerticalSide(side);
+
+		Rectangle frame{
+			.X = 0.0F,
+			.Y = 0.0F,
+			.Width = size.Width,
+			.Height = size.Height,
+		};
+
+		switch (side)
+		{
+		case PopupSide::Bottom:
+			frame.Y = anchor.Y + anchor.Height + options.Offset.Main;
+			break;
+		case PopupSide::Top:
+			frame.Y = anchor.Y - size.Height - options.Offset.Main;
+			break;
+		case PopupSide::Right:
+			frame.X = anchor.X + anchor.Width + options.Offset.Main;
+			break;
+		case PopupSide::Left:
+			frame.X = anchor.X - size.Width - options.Offset.Main;
+			break;
+		}
+
+		float crossStart = vertical ? anchor.X : anchor.Y;
+		float crossExtent = vertical ? anchor.Width : anchor.Height;
+		float crossSize = vertical ? size.Width : size.Height;
+		float crossPos = crossBase(
+								   options.Preferred.Align,
+								   crossStart,
+								   crossExtent,
+								   crossSize
+							   ) +
+							   options.Offset.Cross;
+
+		if (vertical)
+		{
+			frame.X = crossPos;
+		}
+		else
+		{
+			frame.Y = crossPos;
+		}
+
+		return frame;
+	}
+
+	// Free space along the side's axis, inside the padded bounds.
+	auto sideSpace(
+		PopupSide side,
+		const Rectangle& anchor,
+		const Rectangle& inner,
+		const PopupPlacementOptions& options
+	) -> float
+	{
+		switch (side)
+		{
+		case PopupSide::Bottom:
+			return (inner.Y + inner.Height) -
+				   (anchor.Y + anchor.Height + options.Offset.Main);
+		case PopupSide::Top:
+			return (anchor.Y - options.Offset.Main) - inner.Y;
+		case PopupSide::Right:
+			return (inner.X + inner.Width) -
+				   (anchor.X + anchor.Width + options.Offset.Main);
+		case PopupSide::Left:
+			return (anchor.X - options.Offset.Main) - inner.X;
+		}
+
+		return 0.0F;
+	}
+
+	auto sideOverflow(
+		PopupSide side,
+		const Rectangle& anchor,
+		const Rectangle& inner,
+		const Rectangle& size,
+		const PopupPlacementOptions& options
+	) -> float
+	{
+		float extent = isVerticalSide(side) ? size.Height : size.Width;
+		return std::max(0.0F, extent - sideSpace(side, anchor, inner, options));
+	}
+
+	auto sideAfterFlip(
+		PopupSide side,
+		const Rectangle& anchor,
+		const Rectangle& inner,
+		const Rectangle& size,
+		const PopupPlacementOptions& options
+	) -> PopupSide
+	{
+		float overflow = sideOverflow(side, anchor, inner, size, options);
+
+		if (overflow <= 0.0F)
+		{
+			return side;
+		}
+
+		PopupSide alt = oppositeSide(side);
+		return sideOverflow(alt, anchor, inner, size, options) < overflow
+				   ? alt
+				   : side;
+	}
+
+	auto shiftIntoInner(Rectangle& frame, const Rectangle& inner, bool vertical)
+		-> bool
+	{
+		if (vertical)
+		{
+			if (frame.Width > inner.Width)
+			{
+				return false;
+			}
+
+			float next = mocca::clamp(
+				frame.X,
+				inner.X,
+				inner.X + inner.Width - frame.Width
+			);
+
+			if (next == frame.X)
+			{
+				return false;
+			}
+
+			frame.X = next;
+			return true;
+		}
+
+		if (frame.Height > inner.Height)
+		{
+			return false;
+		}
+
+		float next = mocca::clamp(
+			frame.Y,
+			inner.Y,
+			inner.Y + inner.Height - frame.Height
+		);
+
+		if (next == frame.Y)
+		{
+			return false;
+		}
+
+		frame.Y = next;
+		return true;
+	}
+
 	auto computePopupPlacement(
 		const Rectangle& anchor,
 		const Rectangle& content,
@@ -39,65 +217,7 @@ namespace mocca::behaviors
 		const PopupPlacementOptions& options
 	) -> PopupPlacementResult
 	{
-		Rectangle size = content;
-		if (options.MaxWidth > 0.0F)
-		{
-			size.Width = std::min(size.Width, options.MaxWidth);
-		}
-		if (options.MaxHeight > 0.0F)
-		{
-			size.Height = std::min(size.Height, options.MaxHeight);
-		}
-
-		auto place = [&](PopupSide side) -> Rectangle
-		{
-			bool vertical = isVerticalSide(side);
-
-			Rectangle frame{
-				.X = 0.0F,
-				.Y = 0.0F,
-				.Width = size.Width,
-				.Height = size.Height,
-			};
-
-			switch (side)
-			{
-			case PopupSide::Bottom:
-				frame.Y = anchor.Y + anchor.Height + options.Offset.Main;
-				break;
-			case PopupSide::Top:
-				frame.Y = anchor.Y - size.Height - options.Offset.Main;
-				break;
-			case PopupSide::Right:
-				frame.X = anchor.X + anchor.Width + options.Offset.Main;
-				break;
-			case PopupSide::Left:
-				frame.X = anchor.X - size.Width - options.Offset.Main;
-				break;
-			}
-
-			float crossStart = vertical ? anchor.X : anchor.Y;
-			float crossExtent = vertical ? anchor.Width : anchor.Height;
-			float crossSize = vertical ? size.Width : size.Height;
-			float crossPos = crossBase(
-								 options.Preferred.Align,
-								 crossStart,
-								 crossExtent,
-								 crossSize
-							 ) +
-							 options.Offset.Cross;
-
-			if (vertical)
-			{
-				frame.X = crossPos;
-			}
-			else
-			{
-				frame.Y = crossPos;
-			}
-
-			return frame;
-		};
+		Rectangle size = popupSize(content, options);
 
 		EdgeSizes pad{
 			.Top = options.Padding,
@@ -107,84 +227,21 @@ namespace mocca::behaviors
 		};
 		Rectangle inner = bounds.Inset(pad);
 
-		auto mainSpace = [&](PopupSide side) -> float
-		{
-			switch (side)
-			{
-			case PopupSide::Bottom:
-				return (inner.Y + inner.Height) -
-					   (anchor.Y + anchor.Height + options.Offset.Main);
-			case PopupSide::Top:
-				return (anchor.Y - options.Offset.Main) - inner.Y;
-			case PopupSide::Right:
-				return (inner.X + inner.Width) -
-					   (anchor.X + anchor.Width + options.Offset.Main);
-			case PopupSide::Left:
-				return (anchor.X - options.Offset.Main) - inner.X;
-			}
-
-			return 0.0F;
-		};
-
-		auto mainExtent = [&](PopupSide side) -> float
-		{ return isVerticalSide(side) ? size.Height : size.Width; };
-
-		auto mainOverflowFor = [&](PopupSide side) -> float
-		{ return std::max(0.0F, mainExtent(side) - mainSpace(side)); };
-
 		PopupSide side = options.Preferred.Side;
 		bool flipped = false;
 
 		if (options.Flip)
 		{
-			float preferredOverflow = mainOverflowFor(side);
-			if (preferredOverflow > 0.0F)
-			{
-				PopupSide alt = oppositeSide(side);
-				float altOverflow = mainOverflowFor(alt);
-				if (altOverflow < preferredOverflow)
-				{
-					side = alt;
-					flipped = true;
-				}
-			}
+			PopupSide chosen =
+				sideAfterFlip(side, anchor, inner, size, options);
+			flipped = chosen != side;
+			side = chosen;
 		}
 
-		Rectangle frame = place(side);
+		Rectangle frame = placeOnSide(side, anchor, size, options);
 
-		bool shifted = false;
-		if (options.Shift)
-		{
-			bool vertical = isVerticalSide(side);
-			if (vertical)
-			{
-				float lo = inner.X;
-				float hi = inner.X + inner.Width - frame.Width;
-				if (frame.Width <= inner.Width)
-				{
-					float next = mocca::clamp(frame.X, lo, hi);
-					if (next != frame.X)
-					{
-						frame.X = next;
-						shifted = true;
-					}
-				}
-			}
-			else
-			{
-				float lo = inner.Y;
-				float hi = inner.Y + inner.Height - frame.Height;
-				if (frame.Height <= inner.Height)
-				{
-					float next = mocca::clamp(frame.Y, lo, hi);
-					if (next != frame.Y)
-					{
-						frame.Y = next;
-						shifted = true;
-					}
-				}
-			}
-		}
+		bool shifted = options.Shift &&
+							 shiftIntoInner(frame, inner, isVerticalSide(side));
 
 		float overflowX = mainOverflow(
 			frame.X,
@@ -198,8 +255,8 @@ namespace mocca::behaviors
 			inner.Y,
 			inner.Y + inner.Height
 		);
-
 		bool clamped = overflowX > 0.0F || overflowY > 0.0F;
+
 		frame = Rectangle::Clamp(frame, inner);
 
 		return PopupPlacementResult{

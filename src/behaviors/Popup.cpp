@@ -148,6 +148,168 @@ namespace mocca::behaviors
 		surface->SetFrame(state.Result.Frame);
 	}
 
+	void Popup::TrackRoot(State& state)
+	{
+		auto* surface = state.SurfaceRef;
+		auto focused = mocca::useRef<bool>(false);
+
+		mocca::useLayoutEffect(
+			[&state, surface, focused]() mutable -> void
+			{
+				Popup::Apply(surface, state);
+
+				if (focused.Current || !state.AutoFocus || surface == nullptr)
+				{
+					return;
+				}
+
+				focused.Current = true;
+				Popup::FocusContent(state);
+			}
+		);
+	}
+
+	auto Popup::ContentStyle(State& state) -> styles::StyleList
+	{
+		styles::StyleList constraints;
+
+		float maxWidth = state.Placement.MaxWidth;
+		float maxHeight = state.Placement.MaxHeight;
+
+		auto* owner = state.SurfaceRef != nullptr
+						  ? state.SurfaceRef->GetParent()
+						  : nullptr;
+
+		if (owner != nullptr)
+		{
+			auto bounds = boundsOf(owner);
+			float inset = state.Placement.Padding * 2.0F;
+
+			if (maxWidth <= 0.0F)
+			{
+				maxWidth = bounds.Width - inset;
+			}
+
+			if (maxHeight <= 0.0F)
+			{
+				maxHeight = bounds.Height - inset;
+			}
+		}
+
+		if (maxWidth > 0.0F)
+		{
+			constraints.Add(styles::MaxWidth(styles::px(maxWidth)));
+		}
+
+		if (maxHeight > 0.0F)
+		{
+			constraints.Add(styles::MaxHeight(styles::px(maxHeight)));
+		}
+
+		float progress = std::clamp(state.Progress, 0.0F, 1.0F);
+
+		if (progress < 0.999F)
+		{
+			constraints.Add(styles::Opacity(progress));
+			constraints.Add(styles::Scale(0.95F + (0.05F * progress)));
+			constraints.Add(
+				styles::TransformOrigin(
+					transformOriginForSide(state.Result.Side)
+				)
+			);
+		}
+
+		return constraints;
+	}
+
+	auto Popup::RenderRootContent(State& state) -> Element
+	{
+		if (!state.Content)
+		{
+			return mocca::box(mocca::BoxDescriptor{});
+		}
+
+		styles::StyleList constraints = ContentStyle(state);
+
+		if (constraints.Empty())
+		{
+			return state.Content();
+		}
+
+		return mocca::box(
+			mocca::BoxDescriptor{
+				.Style = std::move(constraints),
+				.Children = {state.Content()},
+			}
+		);
+	}
+
+	auto Popup::FlagsFor(const State& state) -> std::uint64_t
+	{
+		std::uint64_t flags = SurfaceFlags::AutomaticSize;
+
+		if (state.Modal)
+		{
+			flags |= SurfaceFlags::Modal;
+		}
+
+		if (state.DismissOnEscape)
+		{
+			flags |= SurfaceFlags::DismissOnEscape;
+		}
+
+		if (state.DismissOnOutsidePress)
+		{
+			flags |= SurfaceFlags::DismissOnOutsidePress;
+		}
+
+		if (state.DismissOnScroll)
+		{
+			flags |= SurfaceFlags::DismissOnScroll;
+		}
+
+		constexpr std::uint64_t DismissMask =
+			SurfaceFlags::DismissOnEscape |
+			SurfaceFlags::DismissOnOutsidePress | SurfaceFlags::DismissOnScroll;
+
+		if ((flags & DismissMask) != 0)
+		{
+			flags |= SurfaceFlags::Dismissible;
+		}
+
+		return flags;
+	}
+
+	auto Popup::HandleCloseRequest(
+		State& state,
+		Surface& closing,
+		SurfaceCloseReason reason
+	) -> bool
+	{
+		if (state.SurfaceRef == nullptr)
+		{
+			return true;
+		}
+
+		if (state.Open.has_value() && state.Open->Value())
+		{
+			ChangeDetails details{.Reason = reasonToChange(reason)};
+			state.Open->Set(false, details);
+
+			if (details.Canceled)
+			{
+				return false;
+			}
+		}
+
+		if (state.ExitDuration > 0.0F)
+		{
+			closing.SetZombieTimeout(Surface::ZombieHold);
+		}
+
+		return true;
+	}
+
 	void Popup::CreateSurface(const std::shared_ptr<State>& state)
 	{
 		SurfaceDesc desc{
@@ -157,120 +319,12 @@ namespace mocca::behaviors
 			.Layer = state->Layer,
 			.Root = [state]() -> Element
 			{
-				auto* surface = state->SurfaceRef;
-
-				auto focused = mocca::useRef<bool>(false);
-				mocca::useLayoutEffect(
-					[state, surface, focused]() mutable -> void
-					{
-						Popup::Apply(surface, *state);
-
-						if (focused.Current || !state->AutoFocus ||
-							surface == nullptr)
-						{
-							return;
-						}
-
-						focused.Current = true;
-						Popup::FocusContent(*state);
-					}
-				);
-
-				if (!state->Content)
-				{
-					return mocca::box(mocca::BoxDescriptor{});
-				}
-
-				mocca::styles::StyleList constraints;
-
-				float maxWidth = state->Placement.MaxWidth;
-				float maxHeight = state->Placement.MaxHeight;
-
-				auto* owner = surface != nullptr ? surface->GetParent()
-												 : nullptr;
-				if (owner != nullptr)
-				{
-					auto bounds = boundsOf(owner);
-					float inset = state->Placement.Padding * 2.0F;
-					if (maxWidth <= 0.0F)
-					{
-						maxWidth = bounds.Width - inset;
-					}
-					if (maxHeight <= 0.0F)
-					{
-						maxHeight = bounds.Height - inset;
-					}
-				}
-
-				if (maxWidth > 0.0F)
-				{
-					constraints.Add(
-						mocca::styles::MaxWidth(mocca::styles::px(maxWidth))
-					);
-				}
-				if (maxHeight > 0.0F)
-				{
-					constraints.Add(
-						mocca::styles::MaxHeight(mocca::styles::px(maxHeight))
-					);
-				}
-
-				float progress = state->Progress;
-				progress = progress < 0.0F	 ? 0.0F
-						   : progress > 1.0F ? 1.0F
-											 : progress;
-
-				if (progress < 0.999F)
-				{
-					constraints.Add(mocca::styles::Opacity(progress));
-					constraints.Add(
-						mocca::styles::Scale(0.95F + (0.05F * progress))
-					);
-					constraints.Add(
-						mocca::styles::TransformOrigin(
-							transformOriginForSide(state->Result.Side)
-						)
-					);
-				}
-
-				if (constraints.Empty())
-				{
-					return state->Content();
-				}
-
-				return mocca::box(
-					mocca::BoxDescriptor{
-						.Style = std::move(constraints),
-						.Children = {state->Content()},
-					}
-				);
+				TrackRoot(*state);
+				return RenderRootContent(*state);
 			},
 		};
 
-		desc.Flags = SurfaceFlags::AutomaticSize;
-
-		if (state->Modal)
-		{
-			desc.Flags |= SurfaceFlags::Modal;
-		}
-		if (state->DismissOnEscape)
-		{
-			desc.Flags |= SurfaceFlags::DismissOnEscape;
-		}
-		if (state->DismissOnOutsidePress)
-		{
-			desc.Flags |= SurfaceFlags::DismissOnOutsidePress;
-		}
-		if (state->DismissOnScroll)
-		{
-			desc.Flags |= SurfaceFlags::DismissOnScroll;
-		}
-		if ((desc.Flags & (SurfaceFlags::DismissOnEscape |
-						   SurfaceFlags::DismissOnOutsidePress |
-						   SurfaceFlags::DismissOnScroll)) != 0)
-		{
-			desc.Flags |= SurfaceFlags::Dismissible;
-		}
+		desc.Flags = FlagsFor(*state);
 
 		auto* surface = useContext()->CreateSurface(desc);
 		if (surface == nullptr)
@@ -282,30 +336,7 @@ namespace mocca::behaviors
 
 		surface->OnClose(
 			[state](Surface& closing, SurfaceCloseReason reason) -> bool
-			{
-				if (state->SurfaceRef == nullptr)
-				{
-					return true;
-				}
-
-				if (state->Open.has_value() && state->Open->Value())
-				{
-					ChangeDetails details{.Reason = reasonToChange(reason)};
-					state->Open->Set(false, details);
-
-					if (details.Canceled)
-					{
-						return false;
-					}
-				}
-
-				if (state->ExitDuration > 0.0F)
-				{
-					closing.SetZombieTimeout(Surface::ZombieHold);
-				}
-
-				return true;
-			}
+			{ return HandleCloseRequest(*state, closing, reason); }
 		);
 	}
 

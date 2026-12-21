@@ -5,8 +5,6 @@ mocca/anim/MotionHooks.h	useTransform	26
 mocca/anim/MotionHooks.h	useVelocity	26
 src/a11y/Snapshot.cpp	_visit	29
 src/behaviors/Motion.cpp	usePresence	37
-src/behaviors/Placement.cpp	computePopupPlacement	42
-src/behaviors/Popup.cpp	CreateSurface	45
 src/behaviors/Popup.cpp	usePopup	26
 src/core/Application.cpp	Application	34
 src/core/Application.cpp	Tick	32
@@ -17,7 +15,6 @@ src/core/Surface.cpp	FocusNextWithin	26
 src/core/Surface.cpp	ProcessInput	34
 src/core/Surface.cpp	RouteKey	30
 src/core/Surface.cpp	Tick	30
-src/core/Surface.cpp	_advanceAnimations	46
 src/core/Surface.cpp	_applyStyleSheets	35
 src/core/Timer.cpp	FireDue	28
 src/gfx/Capabilities.cpp	drawCmdRequiredFeatures	36

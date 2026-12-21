@@ -858,45 +858,140 @@ namespace mocca
 		_refreshZombieRules();
 	}
 
-	void Surface::_advanceAnimations(double dt)
+	auto Surface::_inheritedStyle() const -> const styles::ComputedStyle*
 	{
-		_layoutAnimating = false;
-
-		const styles::ComputedStyle* inherited = nullptr;
-		if (auto* parent = _desc.Parent; parent != nullptr)
+		auto* parent = _desc.Parent;
+		if (parent == nullptr)
 		{
-			detail::Node* base = nullptr;
-			if (parent->_root != nullptr)
+			return nullptr;
+		}
+
+		detail::Node* base = nullptr;
+
+		if (parent->_root != nullptr)
+		{
+			if (_desc.Context.Anchor != 0)
 			{
-				if (_desc.Context.Anchor != 0)
-				{
-					base = detail::Node::FindNodeById(
-						parent->_root.get(),
-						_desc.Context.Anchor
-					);
-				}
-				if (base == nullptr)
-				{
-					base = parent->_root.get();
-				}
+				base = detail::Node::FindNodeById(
+					parent->_root.get(),
+					_desc.Context.Anchor
+				);
 			}
-			if (base != nullptr)
+
+			if (base == nullptr)
 			{
-				inherited = &base->ResolveStyle();
+				base = parent->_root.get();
 			}
 		}
 
+		return base != nullptr ? &base->ResolveStyle() : nullptr;
+	}
+
+	void Surface::_syncStyleSheets()
+	{
 		const Application* app = Application::main;
 		std::uint64_t appSheetVersion = app != nullptr
 											? app->StyleSheets().Version()
 											: 0;
 
-		if (_sheetsFullDirty || !_styleDirtyNodes.empty() ||
-			appSheetVersion != _appSheetsVersion ||
-			_desc.Sheets.Version() != _sheetsVersion)
+		bool stale = _sheetsFullDirty || !_styleDirtyNodes.empty() ||
+					 appSheetVersion != _appSheetsVersion ||
+					 _desc.Sheets.Version() != _sheetsVersion;
+
+		if (stale)
 		{
 			_applyStyleSheets();
 		}
+	}
+
+	void Surface::_ensureRootYogaNode()
+	{
+		if (_root->YogaNode != nullptr || !_root->IsTransparent())
+		{
+			return;
+		}
+
+		_root->YogaNode = YGNodeNew();
+		YGNodeSetContext(_root->YogaNode, _root.get());
+		_root->YogaDirty = true;
+	}
+
+	void Surface::_layoutTree(bool surfaceResized)
+	{
+		_root->BuildYogaTree();
+
+		if (YGNodeIsDirty(_root->YogaNode) || surfaceResized)
+		{
+			mc_profileScope("YGNodeCalculateLayout");
+
+			float availableWidth = IsAutomaticSize() ? YGUndefined
+													 : _desc.Width;
+			float availableHeight = IsAutomaticSize() ? YGUndefined
+													  : _desc.Height;
+
+			YGNodeCalculateLayout(
+				_root->YogaNode,
+				availableWidth,
+				availableHeight,
+				static_cast<YGDirection>(
+					static_cast<int>(
+						_root->ResolveStyle()
+							.Get<styles::StyleProperty::LayoutDirection>()
+					) +
+					1
+				)
+			);
+		}
+
+		if (IsAutomaticSize())
+		{
+			float width = YGNodeLayoutGetWidth(_root->YogaNode);
+			float height = YGNodeLayoutGetHeight(_root->YogaNode);
+
+			if (!std::isnan(width))
+			{
+				_desc.Width = width;
+			}
+
+			if (!std::isnan(height))
+			{
+				_desc.Height = height;
+			}
+		}
+
+		_root->UpdateSubtreeBounds();
+		detail::reclampScrollOffsets(_root.get());
+	}
+
+	void Surface::_advanceFlipShifts(double dt)
+	{
+		bool anyActive = false;
+		bool flipChanged = _root->AdvanceFlips(
+			dt,
+			_layoutAnimating || _resizedThisPass,
+			anyActive
+		);
+
+		_flipsActive = anyActive;
+
+		if (flipChanged)
+		{
+			_root->UpdateSubtreeBounds();
+		}
+
+		if (anyActive)
+		{
+			MarkAnimating();
+		}
+	}
+
+	void Surface::_advanceAnimations(double dt)
+	{
+		_layoutAnimating = false;
+
+		const styles::ComputedStyle* inherited = _inheritedStyle();
+
+		_syncStyleSheets();
 
 		_root->ComputeStyle(
 			inherited != nullptr
@@ -907,66 +1002,18 @@ namespace mocca
 		);
 
 		_preflightText();
-
-		if (_root->YogaNode == nullptr && _root->IsTransparent())
-		{
-			_root->YogaNode = YGNodeNew();
-			YGNodeSetContext(_root->YogaNode, _root.get());
-			_root->YogaDirty = true;
-		}
+		_ensureRootYogaNode();
 
 		bool surfaceResized = _hasLayoutSize &&
 							  (_desc.Width != _lastLayoutWidth ||
 							   _desc.Height != _lastLayoutHeight);
 		float layoutWidthBefore = _desc.Width;
 		float layoutHeightBefore = _desc.Height;
-
 		bool geometryDirty = _root->SubtreeGeometryDirty;
 
 		if (geometryDirty)
 		{
-			_root->BuildYogaTree();
-
-			if (YGNodeIsDirty(_root->YogaNode) || surfaceResized)
-			{
-				mc_profileScope("YGNodeCalculateLayout");
-
-				float availableWidth = IsAutomaticSize() ? YGUndefined
-														 : _desc.Width;
-				float availableHeight = IsAutomaticSize() ? YGUndefined
-														  : _desc.Height;
-
-				YGNodeCalculateLayout(
-					_root->YogaNode,
-					availableWidth,
-					availableHeight,
-					static_cast<YGDirection>(
-						static_cast<int>(
-							_root->ResolveStyle()
-								.Get<styles::StyleProperty::LayoutDirection>()
-						) +
-						1
-					)
-				);
-			}
-
-			if (IsAutomaticSize())
-			{
-				float width = YGNodeLayoutGetWidth(_root->YogaNode);
-				float height = YGNodeLayoutGetHeight(_root->YogaNode);
-
-				if (!std::isnan(width))
-				{
-					_desc.Width = width;
-				}
-				if (!std::isnan(height))
-				{
-					_desc.Height = height;
-				}
-			}
-
-			_root->UpdateSubtreeBounds();
-			detail::reclampScrollOffsets(_root.get());
+			_layoutTree(surfaceResized);
 		}
 
 		bool autoResized = _desc.Width != layoutWidthBefore ||
@@ -978,21 +1025,7 @@ namespace mocca
 
 		if (geometryDirty || _flipsActive)
 		{
-			bool anyActive = false;
-			bool flipChanged = _root->AdvanceFlips(
-				dt,
-				_layoutAnimating || _resizedThisPass,
-				anyActive
-			);
-			_flipsActive = anyActive;
-			if (flipChanged)
-			{
-				_root->UpdateSubtreeBounds();
-			}
-			if (anyActive)
-			{
-				MarkAnimating();
-			}
+			_advanceFlipShifts(dt);
 		}
 
 		_updateInView();

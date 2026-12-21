@@ -563,8 +563,14 @@ namespace mocca
 		void _updateCursor(detail::Node* node);
 		void _syncStates();
 		void _applyStyleSheets();
+		void _syncStyleSheets();
 		void _updateInView();
 		void _advanceAnimations(double dt);
+		[[nodiscard]] auto _inheritedStyle() const
+			-> const styles::ComputedStyle*;
+		void _ensureRootYogaNode();
+		void _layoutTree(bool surfaceResized);
+		void _advanceFlipShifts(double dt);
 		void _preflightText();
 		void _drainA11yActions();
 		void _handleLeave(PointerEvent ev);
