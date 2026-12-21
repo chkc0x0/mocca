@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "behaviors/Gesture.h"
 #include "core/Hooks.h"
 #include "core/Node.h"
 #include "core/NodeRef.h"
@@ -449,5 +450,159 @@ namespace mtest
 		EXPECT_GT(seen.OffsetY, 0.0F);
 		EXPECT_FLOAT_EQ(seen.ContentHeight, 200.0F);
 		EXPECT_FLOAT_EQ(seen.MaxY, 100.0F);
+	}
+
+	TEST_F(ScrollAreaTest, TouchDragScrollsViewport)
+	{
+		ScrollRefs refs;
+		auto* s = addArea(*this, refs, 20);
+		Tick();
+
+		mtest::InputSequence{}.TouchDown(40.0F, 150.0F, 1).Flush(*s);
+		mtest::InputSequence{}.TouchMove(40.0F, 120.0F, 1).Flush(*s);
+		Tick(0.016F, 1);
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().Y, 30.0F, 1.0F);
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().X, 0.0F, 0.5F);
+
+		mtest::InputSequence{}.TouchMove(40.0F, 90.0F, 1).Flush(*s);
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().Y, 60.0F, 1.0F);
+		Tick(0.12F, 1);
+
+		mtest::InputSequence{}.TouchUp(40.0F, 90.0F, 1).Flush(*s);
+		Tick();
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().Y, 60.0F, 1.0F);
+	}
+
+	TEST_F(ScrollAreaTest, TouchFlingCoastsAndClamps)
+	{
+		ScrollRefs refs;
+		auto* s = addArea(*this, refs, 20);
+		Tick();
+
+		mtest::InputSequence{}.TouchDown(40.0F, 150.0F, 1).Flush(*s);
+		Tick(0.02F, 1);
+		mtest::InputSequence{}.TouchMove(40.0F, 120.0F, 1).Flush(*s);
+		mtest::InputSequence{}.TouchUp(40.0F, 120.0F, 1).Flush(*s);
+
+		float release = refs.Viewport.ScrollOffset().Y;
+		EXPECT_NEAR(release, 30.0F, 1.0F);
+		Tick(0.016F, 6);
+		float coasting = refs.Viewport.ScrollOffset().Y;
+		EXPECT_GT(coasting, release + 10.0F);
+
+		Tick(0.016F, 300);
+		float coasted = refs.Viewport.ScrollOffset().Y;
+		EXPECT_GT(coasted, release + 50.0F);
+		EXPECT_LE(coasted, 600.0F);
+		EXPECT_GE(coasted, 0.0F);
+	}
+
+	TEST_F(ScrollAreaTest, TouchCancelKeepsOffset)
+	{
+		ScrollRefs refs;
+		auto* s = addArea(*this, refs, 20);
+		Tick();
+
+		mtest::InputSequence{}.TouchDown(40.0F, 150.0F, 1).Flush(*s);
+		mtest::InputSequence{}.TouchMove(40.0F, 110.0F, 1).Flush(*s);
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().Y, 40.0F, 1.0F);
+
+		mtest::InputSequence{}.TouchCancel(40.0F, 110.0F, 1).Flush(*s);
+		Tick(0.016F, 60);
+		EXPECT_NEAR(refs.Viewport.ScrollOffset().Y, 40.0F, 1.0F);
+	}
+
+	struct ChildPanProbe
+	{
+		mocca::NodeRef Viewport;
+		mocca::NodeRef Box;
+		std::optional<mocca::anim::MotionValue<mocca::Vector2>> Offset;
+	};
+	ChildPanProbe childPanProbe;
+
+	auto childPanBox() -> mocca::Element
+	{
+		mocca::behaviors::DragOptions opts;
+		opts.Ref = &childPanProbe.Box;
+		opts.Threshold = 4.0F;
+		opts.Momentum = false;
+		auto drag = mocca::behaviors::useDrag(opts);
+		childPanProbe.Offset = drag.Offset;
+
+		return mocca::box({
+			.Style =
+				{
+					Width(px(80)),
+					Height(px(80)),
+					FlexShrink(0.0F),
+					BackgroundColor(mocca::colors::Red),
+				},
+			.Events = std::move(drag.Events),
+			.Ref = &childPanProbe.Box,
+		});
+	}
+
+	auto childPanScrollArea() -> mocca::Element
+	{
+		using mocca::widgets::ScrollArea;
+
+		std::vector<mocca::Element> content;
+		content.push_back(
+			mocca::component(
+				mocca::ComponentFn{
+					[]() -> mocca::Element { return childPanBox(); }
+				}
+			)
+		);
+		for (auto& row : rows(10, 40.0F))
+		{
+			content.push_back(std::move(row));
+		}
+
+		return ScrollArea({
+			.Style =
+				{
+					Width(px(100)),
+					Height(px(200)),
+				},
+			.Type = mocca::widgets::ScrollAreaType::Auto,
+			.Children = {
+				ScrollArea.Viewport({
+					.Ref = &childPanProbe.Viewport,
+					.Children = {
+						ScrollArea.Content({
+							.Children = std::move(content),
+						}),
+					},
+				}),
+			},
+		});
+	}
+
+	TEST_F(ScrollAreaTest, ChildPanClaimsTouchBeforeScroll)
+	{
+		childPanProbe = {};
+		auto* s = AddSurface(
+			{
+				.Width = 100,
+				.Height = 200,
+				.Title = "scroll-child-pan",
+			},
+			[]() -> mocca::Element { return childPanScrollArea(); }
+		);
+		Tick();
+		ASSERT_TRUE(childPanProbe.Box.Valid());
+		ASSERT_TRUE(childPanProbe.Viewport.Valid());
+		ASSERT_TRUE(childPanProbe.Offset.has_value());
+
+		mtest::InputSequence{}.TouchDown(30.0F, 30.0F, 1).Flush(*s);
+		mtest::InputSequence{}.TouchMove(40.0F, 10.0F, 1).Flush(*s);
+		EXPECT_NEAR(childPanProbe.Offset->Get().Y, -20.0F, 1.0F);
+		EXPECT_NEAR(childPanProbe.Viewport.ScrollOffset().Y, 0.0F, 0.5F);
+
+		mtest::InputSequence{}.TouchUp(40.0F, 10.0F, 1).Flush(*s);
+		Tick();
+		EXPECT_NEAR(childPanProbe.Offset->Get().Y, -20.0F, 1.0F);
+		EXPECT_NEAR(childPanProbe.Viewport.ScrollOffset().Y, 0.0F, 0.5F);
 	}
 }

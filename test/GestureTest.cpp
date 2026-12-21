@@ -461,4 +461,466 @@ namespace mtest
 		Tick(0.016F, 30);
 		EXPECT_NEAR(constraintProbe.Offset->Get().X, coasted, 0.5F);
 	}
+
+	struct PinchProbe
+	{
+		NodeRef Box;
+		std::optional<mocca::anim::MotionValue<double>> Scale;
+		std::optional<mocca::anim::MotionValue<double>> Rotation;
+		std::optional<mocca::anim::MotionValue<mocca::Vector2>> Origin;
+		std::optional<mocca::anim::MotionValue<bool>> Active;
+		std::optional<std::function<void()>> Cancel;
+		int Starts = 0;
+		int Ends = 0;
+		bool LastCanceled = false;
+	};
+	PinchProbe pinchProbe;
+	bool pinchTrackRotation = true;
+
+	auto pinchComponent() -> Element
+	{
+		mocca::behaviors::PinchOptions opts;
+		opts.Ref = &pinchProbe.Box;
+		opts.Threshold = 0.0F;
+		opts.ApplyTransform = true;
+		opts.SetPinchingState = true;
+		opts.OnStart = [](double, double, mocca::Vector2) -> void
+		{ pinchProbe.Starts++; };
+		opts.OnEnd = [](double, double, mocca::Vector2, bool canceled) -> void
+		{
+			pinchProbe.Ends++;
+			pinchProbe.LastCanceled = canceled;
+		};
+		auto pinch = pinchTrackRotation ? mocca::behaviors::usePinchRotate(opts)
+										: mocca::behaviors::usePinch(opts);
+		pinchProbe.Scale = pinch.Scale;
+		pinchProbe.Rotation = pinch.Rotation;
+		pinchProbe.Origin = pinch.Origin;
+		pinchProbe.Active = pinch.Active;
+		pinchProbe.Cancel = pinch.Cancel;
+		return mocca::box({
+			.Style =
+				{
+					Width(px(100)),
+					Height(px(100)),
+					BackgroundColor(mocca::colors::Red),
+				},
+			.Events = std::move(pinch.Events),
+			.Ref = &pinchProbe.Box,
+		});
+	}
+
+	TEST_F(GestureTest, PinchScaleRotationTransform)
+	{
+		pinchProbe = {};
+		pinchTrackRotation = true;
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "pinch"},
+			[]() -> Element { return pinchComponent(); }
+		);
+		Tick();
+		ASSERT_TRUE(pinchProbe.Box.Valid());
+		ASSERT_TRUE(pinchProbe.Scale.has_value());
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Down,
+				30.0F,
+				50.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Down,
+				70.0F,
+				50.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_FALSE(pinchProbe.Active->Get());
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				10.0F,
+				50.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				90.0F,
+				50.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_TRUE(pinchProbe.Active->Get());
+		EXPECT_EQ(pinchProbe.Starts, 1);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 2.0, 0.02);
+		EXPECT_NEAR(pinchProbe.Rotation->Get(), 0.0, 0.5);
+		EXPECT_NEAR(pinchProbe.Origin->Get().X, 50.0F, 0.5F);
+		EXPECT_NEAR(pinchProbe.Origin->Get().Y, 50.0F, 0.5F);
+		EXPECT_TRUE(pinchProbe.Box.HasState("pinching"));
+
+		Tick();
+		const auto* concat = firstConcat(commandsOf(*s));
+		ASSERT_NE(concat, nullptr);
+		EXPECT_NEAR(concat->Matrix.M[0], 2.0F, 0.05F);
+		EXPECT_NEAR(concat->Matrix.M[4], 2.0F, 0.05F);
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				50.0F,
+				10.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				50.0F,
+				90.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 2.0, 0.02);
+		EXPECT_NEAR(pinchProbe.Rotation->Get(), 90.0, 0.5);
+		EXPECT_NEAR(pinchProbe.Origin->Get().X, 50.0F, 0.5F);
+		EXPECT_NEAR(pinchProbe.Origin->Get().Y, 50.0F, 0.5F);
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Up,
+				50.0F,
+				10.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_FALSE(pinchProbe.Active->Get());
+		EXPECT_EQ(pinchProbe.Ends, 1);
+		EXPECT_FALSE(pinchProbe.LastCanceled);
+		EXPECT_FALSE(pinchProbe.Box.HasState("pinching"));
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 2.0, 0.02);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Up,
+				50.0F,
+				90.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+	}
+
+	TEST_F(GestureTest, PinchCancelKeepsValues)
+	{
+		pinchProbe = {};
+		pinchTrackRotation = false;
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "pinch-cancel"},
+			[]() -> Element { return pinchComponent(); }
+		);
+		Tick();
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Down,
+				30.0F,
+				50.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Down,
+				70.0F,
+				50.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				10.0F,
+				50.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Move,
+				90.0F,
+				50.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_TRUE(pinchProbe.Active->Get());
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 2.0, 0.02);
+		EXPECT_NEAR(pinchProbe.Rotation->Get(), 0.0, 0.5);
+
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Cancel,
+				10.0F,
+				50.0F,
+				1,
+				PointerDevice::Touch
+			)
+		);
+		EXPECT_FALSE(pinchProbe.Active->Get());
+		EXPECT_EQ(pinchProbe.Ends, 1);
+		EXPECT_TRUE(pinchProbe.LastCanceled);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 2.0, 0.02);
+		EXPECT_FALSE(pinchProbe.Box.HasState("pinching"));
+		sendPointer(
+			*s,
+			pointer(
+				PointerEvent::Type::Up,
+				90.0F,
+				50.0F,
+				2,
+				PointerDevice::Touch
+			)
+		);
+	}
+
+	TEST_F(GestureTest, TrackpadPinchEventStream)
+	{
+		pinchProbe = {};
+		pinchTrackRotation = false;
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "trackpad-pinch"},
+			[]() -> Element { return pinchComponent(); }
+		);
+		Tick();
+
+		auto sendPinch = [s](mocca::PinchEvent::Type type,
+							 float scale,
+							 float x,
+							 float y) -> void
+		{
+			InputBatch batch;
+			batch.Pinch.push_back({
+				.EventType = type,
+				.Scale = scale,
+				.X = x,
+				.Y = y,
+			});
+			s->ProcessInput(batch);
+		};
+
+		sendPinch(mocca::PinchEvent::Type::Begin, 1.0F, 40.0F, 50.0F);
+		EXPECT_TRUE(pinchProbe.Active->Get());
+		EXPECT_EQ(pinchProbe.Starts, 1);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 1.0, 0.001);
+
+		sendPinch(mocca::PinchEvent::Type::Update, 1.5F, 40.0F, 50.0F);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 1.5, 0.01);
+		EXPECT_NEAR(pinchProbe.Rotation->Get(), 0.0, 0.01);
+
+		sendPinch(mocca::PinchEvent::Type::Update, 2.0F, 40.0F, 50.0F);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 3.0, 0.01);
+		EXPECT_NEAR(pinchProbe.Origin->Get().X, 40.0F, 0.5F);
+		EXPECT_NEAR(pinchProbe.Origin->Get().Y, 50.0F, 0.5F);
+
+		Tick();
+		const auto* concat = firstConcat(commandsOf(*s));
+		ASSERT_NE(concat, nullptr);
+		EXPECT_NEAR(concat->Matrix.M[0], 3.0F, 0.05F);
+		EXPECT_NEAR(concat->Matrix.M[4], 3.0F, 0.05F);
+
+		sendPinch(mocca::PinchEvent::Type::End, 1.0F, 40.0F, 50.0F);
+		EXPECT_FALSE(pinchProbe.Active->Get());
+		EXPECT_EQ(pinchProbe.Ends, 1);
+		EXPECT_FALSE(pinchProbe.LastCanceled);
+		EXPECT_NEAR(pinchProbe.Scale->Get(), 3.0, 0.01);
+	}
+
+	struct MultiSurfaceProbe
+	{
+		NodeRef ParentBox;
+		NodeRef ChildBox;
+		int ParentDowns = 0;
+		int ParentMoves = 0;
+		int ChildDowns = 0;
+		int ChildMoves = 0;
+	};
+	MultiSurfaceProbe multiSurfaceProbe;
+
+	TEST_F(GestureTest, MultiPointerCaptureAcrossSurfaces)
+	{
+		multiSurfaceProbe = {};
+		auto* parent = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "multi-capture-parent"},
+			[]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(px(200)),
+							Height(px(200)),
+						},
+					.Children = {
+						mocca::box({
+							.Style =
+								{
+									Width(px(40)),
+									Height(px(40)),
+									BackgroundColor(mocca::colors::Red),
+								},
+							.Events =
+								{
+									mocca::on(
+										mocca::events::PointerDown,
+										[](PointerEvent& ev) -> void
+										{
+											if (ev.PointerId != 1)
+											{
+												return;
+											}
+											multiSurfaceProbe.ParentDowns++;
+											if (auto* surface =
+													multiSurfaceProbe.ParentBox
+														.Surface();
+												surface != nullptr)
+											{
+												surface->TryCapturePointer(
+													multiSurfaceProbe.ParentBox
+														.Id(),
+													ev.PointerId
+												);
+											}
+										}
+									),
+									mocca::on(
+										mocca::events::PointerMove,
+										[](PointerEvent& ev) -> void
+										{
+											if (ev.PointerId == 1)
+											{
+												multiSurfaceProbe.ParentMoves++;
+											}
+										}
+									),
+								},
+							.Ref = &multiSurfaceProbe.ParentBox,
+						}),
+					},
+				});
+			}
+		);
+
+		auto* child = AddChildSurface(
+			parent,
+			{
+				.Width = 80,
+				.Height = 80,
+				.X = 100,
+				.Y = 0,
+				.Title = "multi-capture-child",
+			},
+			[]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(px(80)),
+							Height(px(80)),
+							BackgroundColor(mocca::colors::Blue),
+						},
+					.Events =
+						{
+							mocca::on(
+								mocca::events::PointerDown,
+								[](PointerEvent& ev) -> void
+								{
+									if (ev.PointerId != 2)
+									{
+										return;
+									}
+									multiSurfaceProbe.ChildDowns++;
+									if (auto* surface = multiSurfaceProbe
+															.ChildBox.Surface();
+										surface != nullptr)
+									{
+										surface->TryCapturePointer(
+											multiSurfaceProbe.ChildBox.Id(),
+											ev.PointerId
+										);
+									}
+								}
+							),
+							mocca::on(
+								mocca::events::PointerMove,
+								[](PointerEvent& ev) -> void
+								{
+									if (ev.PointerId == 2)
+									{
+										multiSurfaceProbe.ChildMoves++;
+									}
+								}
+							),
+						},
+					.Ref = &multiSurfaceProbe.ChildBox,
+				});
+			}
+		);
+		ASSERT_NE(parent, nullptr);
+		ASSERT_NE(child, nullptr);
+		Tick();
+
+		sendPointer(
+			*parent,
+			pointer(PointerEvent::Type::Down, 10.0F, 10.0F, 1)
+		);
+		sendPointer(
+			*parent,
+			pointer(PointerEvent::Type::Down, 120.0F, 20.0F, 2)
+		);
+		EXPECT_EQ(multiSurfaceProbe.ParentDowns, 1);
+		EXPECT_EQ(multiSurfaceProbe.ChildDowns, 1);
+
+		sendPointer(
+			*parent,
+			pointer(PointerEvent::Type::Move, 150.0F, 20.0F, 1)
+		);
+		EXPECT_EQ(multiSurfaceProbe.ParentMoves, 1);
+		EXPECT_EQ(multiSurfaceProbe.ChildMoves, 0);
+
+		sendPointer(*parent, pointer(PointerEvent::Type::Move, 5.0F, 5.0F, 2));
+		EXPECT_EQ(multiSurfaceProbe.ChildMoves, 1);
+		EXPECT_EQ(multiSurfaceProbe.ParentMoves, 1);
+
+		sendPointer(*parent, pointer(PointerEvent::Type::Up, 5.0F, 5.0F, 2));
+		sendPointer(*parent, pointer(PointerEvent::Type::Up, 150.0F, 20.0F, 1));
+		EXPECT_EQ(child->GetCapturedNode(2), 0U);
+		EXPECT_EQ(parent->GetCapturedNode(1), 0U);
+	}
 }

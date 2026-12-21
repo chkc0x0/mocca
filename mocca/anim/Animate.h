@@ -25,11 +25,11 @@ namespace mocca
 		struct AnimateOptions
 		{
 		public:
-			Curve Curve = presets::springs::Smooth;
+			struct Curve Curve = presets::springs::Smooth;
 			float Duration = 0.2F;
 			float Delay = 0.0F;
 			std::int32_t Repeat = 0;
-			RepeatType RepeatType = RepeatType::Loop;
+			enum RepeatType RepeatType = RepeatType::Loop;
 			float RepeatDelay = 0.0F;
 			std::function<void()> OnComplete;
 		};

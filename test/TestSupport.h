@@ -40,9 +40,12 @@ namespace mtest
 			cmds,
 			[](const auto& c) -> auto
 			{
-				return std::get_if<mocca::gfx::cmds::DrawRectCmd>(&c) != nullptr ||
-					   std::get_if<mocca::gfx::cmds::DrawRRectCmd>(&c) != nullptr ||
-					   std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c) != nullptr;
+				return std::get_if<mocca::gfx::cmds::DrawRectCmd>(&c) !=
+						   nullptr ||
+					   std::get_if<mocca::gfx::cmds::DrawRRectCmd>(&c) !=
+						   nullptr ||
+					   std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c) !=
+						   nullptr;
 			}
 		);
 	}
@@ -95,7 +98,8 @@ namespace mtest
 	{
 		for (const auto& c : cmds)
 		{
-			if (const auto* dr = std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c))
+			if (const auto* dr =
+					std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c))
 			{
 				return dr->Paint.Color;
 			}
@@ -141,7 +145,8 @@ namespace mtest
 	{
 		for (const auto& c : cmds)
 		{
-			if (const auto* dr = std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c))
+			if (const auto* dr =
+					std::get_if<mocca::gfx::cmds::DrawDRRectCmd>(&c))
 			{
 				return dr;
 			}
@@ -154,7 +159,10 @@ namespace mtest
 		return countOf(
 			cmds,
 			[](const auto& c) -> auto
-			{ return std::get_if<mocca::gfx::cmds::DrawImageCmd>(&c) != nullptr; }
+			{
+				return std::get_if<mocca::gfx::cmds::DrawImageCmd>(&c) !=
+					   nullptr;
+			}
 		);
 	}
 
@@ -163,7 +171,8 @@ namespace mtest
 	{
 		for (const auto& c : cmds)
 		{
-			if (const auto* image = std::get_if<mocca::gfx::cmds::DrawImageCmd>(&c))
+			if (const auto* image =
+					std::get_if<mocca::gfx::cmds::DrawImageCmd>(&c))
 			{
 				return image;
 			}
@@ -189,7 +198,10 @@ namespace mtest
 		return countOf(
 			cmds,
 			[](const auto& c) -> auto
-			{ return std::get_if<mocca::gfx::cmds::DrawTextCmd>(&c) != nullptr; }
+			{
+				return std::get_if<mocca::gfx::cmds::DrawTextCmd>(&c) !=
+					   nullptr;
+			}
 		);
 	}
 
@@ -228,7 +240,10 @@ namespace mtest
 		return countOf(
 			cmds,
 			[](const auto& c) -> auto
-			{ return std::get_if<mocca::gfx::cmds::ClipRectCmd>(&c) != nullptr; }
+			{
+				return std::get_if<mocca::gfx::cmds::ClipRectCmd>(&c) !=
+					   nullptr;
+			}
 		);
 	}
 
@@ -237,7 +252,10 @@ namespace mtest
 		return countOf(
 			cmds,
 			[](const auto& c) -> auto
-			{ return std::get_if<mocca::gfx::cmds::ClipRRectCmd>(&c) != nullptr; }
+			{
+				return std::get_if<mocca::gfx::cmds::ClipRRectCmd>(&c) !=
+					   nullptr;
+			}
 		);
 	}
 
@@ -340,7 +358,8 @@ namespace mtest
 	class InputSequence
 	{
 	public:
-		auto Move(float x, float y, mocca::Modifiers mods = {}) -> InputSequence&
+		auto Move(float x, float y, mocca::Modifiers mods = {})
+			-> InputSequence&
 		{
 			return _pointer(mocca::PointerEvent::Type::Move, x, y, 0, mods);
 		}
@@ -348,7 +367,13 @@ namespace mtest
 		auto Down(float x, float y, int button = 0, mocca::Modifiers mods = {})
 			-> InputSequence&
 		{
-			return _pointer(mocca::PointerEvent::Type::Down, x, y, button, mods);
+			return _pointer(
+				mocca::PointerEvent::Type::Down,
+				x,
+				y,
+				button,
+				mods
+			);
 		}
 
 		auto Up(float x, float y, int button = 0, mocca::Modifiers mods = {})
@@ -402,6 +427,73 @@ namespace mtest
 			ev.Mods = mods;
 			_batch.Pointer.push_back(ev);
 			return *this;
+		}
+
+		auto Pointer(
+			mocca::PointerEvent::Type type,
+			float x,
+			float y,
+			std::uint32_t id = 0,
+			mocca::PointerDevice device = mocca::PointerDevice::Mouse,
+			int button = 0,
+			bool primary = true
+		) -> InputSequence&
+		{
+			auto ev = mocca::PointerEvent{};
+			ev.EventType = type;
+			ev.X = x;
+			ev.Y = y;
+			ev.Button = button;
+			ev.PointerId = id;
+			ev.Device = device;
+			ev.IsPrimary = primary;
+			_batch.Pointer.push_back(ev);
+			return *this;
+		}
+
+		auto TouchDown(float x, float y, std::uint32_t id = 1) -> InputSequence&
+		{
+			return Pointer(
+				mocca::PointerEvent::Type::Down,
+				x,
+				y,
+				id,
+				mocca::PointerDevice::Touch
+			);
+		}
+
+		auto TouchMove(float x, float y, std::uint32_t id = 1) -> InputSequence&
+		{
+			return Pointer(
+				mocca::PointerEvent::Type::Move,
+				x,
+				y,
+				id,
+				mocca::PointerDevice::Touch
+			);
+		}
+
+		auto TouchUp(float x, float y, std::uint32_t id = 1) -> InputSequence&
+		{
+			return Pointer(
+				mocca::PointerEvent::Type::Up,
+				x,
+				y,
+				id,
+				mocca::PointerDevice::Touch
+			);
+		}
+
+		auto TouchCancel(float x, float y, std::uint32_t id = 1)
+			-> InputSequence&
+		{
+			return Pointer(
+				mocca::PointerEvent::Type::Cancel,
+				x,
+				y,
+				id,
+				mocca::PointerDevice::Touch
+			);
 		}
 
 		auto Leave(float x = -1.0F, float y = -1.0F) -> InputSequence&
@@ -524,8 +616,9 @@ namespace mtest
 
 		[[nodiscard]] auto Empty() const -> bool
 		{
-			return _batch.Pointer.empty() && _batch.Keyboard.empty() &&
-				   _batch.Text.empty() && _batch.Surface.empty();
+			return _batch.Pointer.empty() && _batch.Pinch.empty() &&
+				   _batch.Keyboard.empty() && _batch.Text.empty() &&
+				   _batch.Surface.empty();
 		}
 
 		auto Clear() -> void
@@ -618,7 +711,8 @@ namespace mtest
 		InputSequence{}.Type(text).Flush(surface);
 	}
 
-	inline auto commitText(mocca::Surface& surface, std::string_view text) -> void
+	inline auto commitText(mocca::Surface& surface, std::string_view text)
+		-> void
 	{
 		InputSequence{}.Text(text).Flush(surface);
 	}
@@ -917,10 +1011,8 @@ namespace mtest
 		{
 		}
 
-		auto AddSurface(
-			mocca::SurfaceDesc desc,
-			mocca::ComponentFn root
-		) -> mocca::Surface*
+		auto AddSurface(mocca::SurfaceDesc desc, mocca::ComponentFn root)
+			-> mocca::Surface*
 		{
 			desc.Root = std::move(root);
 			return App().RegisterSurface(desc);

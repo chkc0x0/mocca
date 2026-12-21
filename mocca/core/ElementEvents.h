@@ -36,6 +36,7 @@ namespace mocca
 		Scroll,
 		TransitionComplete,
 		PointerCancel,
+		Pinch,
 	};
 
 	struct TransitionComplete
@@ -112,6 +113,9 @@ namespace mocca
 		};
 		inline constexpr EventKey<PointerEvent> PointerCancel{
 			static_cast<uint32_t>(EventType::PointerCancel),
+		};
+		inline constexpr EventKey<PinchEvent> Pinch{
+			static_cast<uint32_t>(EventType::Pinch),
 		};
 	}
 

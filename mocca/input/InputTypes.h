@@ -245,6 +245,24 @@ namespace mocca
 		float Pressure = 0.0F;
 	};
 
+	struct PinchEvent
+	{
+	public:
+		enum class Type : char
+		{
+			Begin,
+			Update,
+			End,
+		};
+
+		Type EventType = Type::Update;
+		float Scale = 1.0F;
+		float X = 0.0F;
+		float Y = 0.0F;
+		bool StopPropagation = false;
+		bool PreventDefault = false;
+	};
+
 	struct KeyEvent
 	{
 	public:
@@ -300,6 +318,7 @@ namespace mocca
 	{
 	public:
 		std::vector<PointerEvent> Pointer;
+		std::vector<PinchEvent> Pinch;
 		std::vector<KeyEvent> Keyboard;
 		std::vector<TextEvent> Text;
 		std::vector<SurfaceEvent> Surface;
@@ -307,6 +326,7 @@ namespace mocca
 		void Clear()
 		{
 			Pointer.clear();
+			Pinch.clear();
 			Keyboard.clear();
 			Text.clear();
 			Surface.clear();

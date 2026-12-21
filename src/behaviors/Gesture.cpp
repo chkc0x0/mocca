@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <ranges>
 
 namespace mocca::behaviors
@@ -205,6 +206,7 @@ namespace mocca::behaviors
 		bool Active = false;
 		bool Dragging = false;
 		bool Captured = false;
+		DragAxis EffectiveAxis = DragAxis::Both;
 		Vector2 BaseOffset{};
 		Vector2 Offset{};
 		Vector2 Velocity{};
@@ -298,15 +300,24 @@ namespace mocca::behaviors
 		}
 	}
 
-	auto capturePointer(PanHookState& state, std::uint32_t pointerId) -> void
+	auto capturePointer(PanHookState& state, std::uint32_t pointerId) -> bool
 	{
+		state.Captured = false;
+		if (state.Options.Ref == nullptr)
+		{
+			return true;
+		}
 		auto* node = resolveNode(state.Options.Ref);
 		if (node == nullptr || node->Surface == nullptr)
 		{
-			return;
+			return false;
 		}
-		node->Surface->CapturePointer(node->Id, pointerId);
+		if (!node->Surface->TryCapturePointer(node->Id, pointerId))
+		{
+			return false;
+		}
 		state.Captured = true;
+		return true;
 	}
 
 	auto releaseCapture(PanHookState& state, std::uint32_t pointerId) -> void
@@ -574,7 +585,7 @@ namespace mocca::behaviors
 			return;
 		}
 
-		velocity = axisLock(state.Options.Axis, velocity);
+		velocity = axisLock(state.EffectiveAxis, velocity);
 		setMotionValue(state.DraggingState, false);
 		applyDraggingState(state, false);
 		state.Velocity = velocity;
@@ -723,6 +734,10 @@ namespace mocca::behaviors
 				{
 					return;
 				}
+				if (s.Options.TouchOnly && ev.Device != PointerDevice::Touch)
+				{
+					return;
+				}
 				s.AnimEpoch++;
 				s.AnimRunning = false;
 				s.Tracker.SetSlop(s.Options.Threshold);
@@ -730,8 +745,19 @@ namespace mocca::behaviors
 				s.Active = true;
 				s.Dragging = false;
 				s.Captured = false;
+				s.EffectiveAxis = s.Options.Axis;
 				s.BaseOffset = s.Offset;
-				capturePointer(s, ev.PointerId);
+				if (s.Options.CaptureOnDown && !capturePointer(s, ev.PointerId))
+				{
+					s.Tracker.Cancel();
+					s.Active = false;
+					return;
+				}
+				if (s.Options.StopOnDown)
+				{
+					ev.PreventDefault = true;
+					ev.StopPropagation = true;
+				}
 			}
 		);
 
@@ -751,6 +777,25 @@ namespace mocca::behaviors
 				}
 				if (!s.Dragging)
 				{
+					if (s.Options.LockAxis && s.Options.Axis == DragAxis::Both)
+					{
+						Vector2 lockDelta = s.Tracker.Delta();
+						s.EffectiveAxis = std::abs(lockDelta.X) >=
+												  std::abs(lockDelta.Y)
+											  ? DragAxis::Horizontal
+											  : DragAxis::Vertical;
+					}
+					else
+					{
+						s.EffectiveAxis = s.Options.Axis;
+					}
+					if (!s.Options.CaptureOnDown && !s.Captured &&
+						!capturePointer(s, ev.PointerId))
+					{
+						s.Tracker.Cancel();
+						s.Active = false;
+						return;
+					}
 					if (!claimGesture(s, ev.PointerId))
 					{
 						releaseCapture(s, ev.PointerId);
@@ -767,7 +812,7 @@ namespace mocca::behaviors
 					}
 				}
 
-				Vector2 delta = axisLock(s.Options.Axis, s.Tracker.Delta());
+				Vector2 delta = axisLock(s.EffectiveAxis, s.Tracker.Delta());
 				Vector2 raw{
 					.X = s.BaseOffset.X + delta.X,
 					.Y = s.BaseOffset.Y + delta.Y,
@@ -778,7 +823,7 @@ namespace mocca::behaviors
 					.Y = applied.Y - s.Offset.Y,
 				};
 				Vector2 velocity =
-					axisLock(s.Options.Axis, s.Tracker.Velocity());
+					axisLock(s.EffectiveAxis, s.Tracker.Velocity());
 				s.Offset = applied;
 				s.Velocity = velocity;
 				setMotionValue(s.OffsetState, applied);
@@ -848,7 +893,715 @@ namespace mocca::behaviors
 	{
 		return usePanImpl(options, true);
 	}
-	
+
+	auto usePinchImpl(
+		const PinchOptions& options,
+		bool trackScale,
+		bool trackRotation
+	) -> PinchResult;
+
+	auto usePinch(const PinchOptions& options) -> PinchResult
+	{
+		return usePinchImpl(options, true, false);
+	}
+
+	auto useRotate(const RotateOptions& options) -> PinchResult
+	{
+		return usePinchImpl(options, false, true);
+	}
+
+	auto usePinchRotate(const PinchOptions& options) -> PinchResult
+	{
+		return usePinchImpl(options, true, true);
+	}
+
+	struct PinchHookState
+	{
+	public:
+		struct PointerPoint
+		{
+			std::uint32_t PointerId = 0;
+			Vector2 Position{};
+		};
+
+		mocca::detail::HookStore* Store = nullptr;
+		mocca::detail::NodeId Id = 0;
+		mocca::detail::NodeId Hook = 0;
+		NodeRef* Ref = nullptr;
+		PinchOptions Options;
+		bool TrackScale = false;
+		bool TrackRotation = false;
+		bool Active = false;
+		bool Dead = false;
+		bool Rejected = false;
+		bool GeometryReady = false;
+		bool TrackpadActive = false;
+		std::uint64_t Owner = 0;
+		std::vector<PointerPoint> Pointers;
+		Vector2 StartMid{};
+		Vector2 CurrentOrigin{};
+		float StartDistance = 1.0F;
+		double LastAngle = 0.0;
+		double AccumRotation = 0.0;
+		double CurrentScale = 1.0;
+		double CurrentRotation = 0.0;
+		double TrackpadScale = 1.0;
+		bool TransformBaseCaptured = false;
+		Vector2 BaseScale{.X = 1.0F, .Y = 1.0F};
+		float BaseRotate = 0.0F;
+		std::shared_ptr<anim::ValueState<double>> ScaleState;
+		std::shared_ptr<anim::ValueState<double>> RotationState;
+		std::shared_ptr<anim::ValueState<Vector2>> OriginState;
+		std::shared_ptr<anim::ValueState<bool>> ActiveState;
+	};
+
+	constexpr double Pi = std::numbers::pi;
+
+	auto clampPinchScale(const PinchOptions& options, double scale) -> double
+	{
+		if (options.MinScale > 0.0F)
+		{
+			scale = std::max(scale, static_cast<double>(options.MinScale));
+		}
+		if (options.MaxScale > 0.0F)
+		{
+			scale = std::min(scale, static_cast<double>(options.MaxScale));
+		}
+		return scale;
+	}
+
+	auto clampPinchRotation(const PinchOptions& options, double rotation)
+		-> double
+	{
+		if (options.MinRotation > -1.0e29F)
+		{
+			rotation =
+				std::max(rotation, static_cast<double>(options.MinRotation));
+		}
+		if (options.MaxRotation < 1.0e29F)
+		{
+			rotation =
+				std::min(rotation, static_cast<double>(options.MaxRotation));
+		}
+		return rotation;
+	}
+
+	auto applyPinchTransform(PinchHookState& state) -> void
+	{
+		if (!state.Options.ApplyTransform)
+		{
+			return;
+		}
+		auto* node = resolveNode(state.Options.Ref);
+		if (node == nullptr)
+		{
+			return;
+		}
+
+		if (!state.TransformBaseCaptured)
+		{
+			const auto& style = node->ResolveStyle();
+			state.BaseScale = style.Transform.Scale;
+			state.BaseRotate = style.Transform.Rotate;
+			state.TransformBaseCaptured = true;
+		}
+
+		float scale = state.TrackScale ? static_cast<float>(state.CurrentScale)
+									   : 1.0F;
+		float rotation = state.TrackRotation
+							 ? static_cast<float>(state.CurrentRotation)
+							 : 0.0F;
+
+		node->RuntimeStyle.Remove(styles::StyleProperty::Scale);
+		node->RuntimeStyle.Remove(styles::StyleProperty::Rotate);
+		if (state.TrackScale)
+		{
+			node->RuntimeStyle.Add(
+				styles::Scale(
+					state.BaseScale.X * scale,
+					state.BaseScale.Y * scale
+				)
+			);
+			if (state.Options.Ref != nullptr && state.Options.Ref->Valid())
+			{
+				Rectangle rect = state.Options.Ref->Rect();
+				node->RuntimeStyle.Remove(
+					styles::StyleProperty::TransformOrigin
+				);
+				node->RuntimeStyle.Add(
+					styles::TransformOrigin(
+						styles::Vector2Length{
+							.X = styles::px(state.CurrentOrigin.X - rect.X),
+							.Y = styles::px(state.CurrentOrigin.Y - rect.Y),
+						}
+					)
+				);
+			}
+		}
+		if (state.TrackRotation)
+		{
+			node->RuntimeStyle.Add(styles::Rotate(state.BaseRotate + rotation));
+		}
+
+		node->StyleDirty = true;
+		node->MarkStyleUp();
+		if (node->Surface != nullptr)
+		{
+			node->Surface->MarkAnimating();
+			node->Surface->RequestRepaint();
+		}
+	}
+
+	auto applyPinchingState(PinchHookState& state, bool on) -> void
+	{
+		if (!state.Options.SetPinchingState)
+		{
+			return;
+		}
+		auto* node = resolveNode(state.Options.Ref);
+		if (node == nullptr)
+		{
+			return;
+		}
+		node->SetState("pinching", on);
+		if (node->Surface != nullptr)
+		{
+			node->Surface->RequestRepaint();
+		}
+	}
+
+	auto claimPinch(PinchHookState& state) -> bool
+	{
+		if (state.Options.Ref == nullptr)
+		{
+			return true;
+		}
+		Surface* surface = state.Options.Ref->Surface();
+		if (surface == nullptr)
+		{
+			return true;
+		}
+
+		for (const auto& pointer : state.Pointers)
+		{
+			if (!surface->ClaimGesture(pointer.PointerId, state.Owner))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	auto releasePinchCapture(PinchHookState& state, std::uint32_t pointerId)
+		-> void
+	{
+		auto* node = resolveNode(state.Options.Ref);
+		if (node == nullptr || node->Surface == nullptr)
+		{
+			return;
+		}
+		if (node->Surface->GetCapturedNode(pointerId) == node->Id)
+		{
+			node->Surface->ReleasePointer(pointerId);
+		}
+		if (node->Surface->GestureOwner(pointerId) == state.Owner)
+		{
+			node->Surface->ReleaseGesture(pointerId, state.Owner);
+		}
+	}
+
+	auto setPinchValues(
+		PinchHookState& state,
+		double scale,
+		double rotation,
+		Vector2 origin
+	) -> void
+	{
+		state.CurrentScale = state.TrackScale ? scale : 1.0;
+		state.CurrentRotation = state.TrackRotation ? rotation : 0.0;
+		state.CurrentOrigin = origin;
+
+		setMotionValue(
+			state.ScaleState,
+			state.TrackScale ? state.CurrentScale : 1.0
+		);
+		setMotionValue(
+			state.RotationState,
+			state.TrackRotation ? state.CurrentRotation : 0.0
+		);
+		setMotionValue(state.OriginState, origin);
+		applyPinchTransform(state);
+	}
+
+	auto finishPinch(
+		const std::shared_ptr<PinchHookState>& statePtr,
+		bool canceled
+	) -> void
+	{
+		PinchHookState& state = *statePtr;
+		if (!state.Active && !state.TrackpadActive)
+		{
+			return;
+		}
+
+		for (const auto& pointer : state.Pointers)
+		{
+			releasePinchCapture(state, pointer.PointerId);
+		}
+		state.Pointers.clear();
+		state.Active = false;
+		state.TrackpadActive = false;
+		state.GeometryReady = false;
+		state.Rejected = false;
+		state.TransformBaseCaptured = false;
+
+		setMotionValue(state.ActiveState, false);
+		applyPinchingState(state, false);
+
+		if (state.Options.OnEnd)
+		{
+			state.Options.OnEnd(
+				state.CurrentScale,
+				state.CurrentRotation,
+				state.CurrentOrigin,
+				canceled
+			);
+		}
+	}
+
+	auto beginPinch(
+		const std::shared_ptr<PinchHookState>& statePtr,
+		double scale,
+		double rotation,
+		Vector2 origin
+	) -> bool
+	{
+		PinchHookState& state = *statePtr;
+		if (!claimPinch(state))
+		{
+			for (const auto& pointer : state.Pointers)
+			{
+				releasePinchCapture(state, pointer.PointerId);
+			}
+			state.Pointers.clear();
+			state.GeometryReady = false;
+			state.Rejected = true;
+			return false;
+		}
+
+		state.Active = true;
+		state.TransformBaseCaptured = false;
+		setMotionValue(state.ActiveState, true);
+		applyPinchingState(state, true);
+		setPinchValues(state, scale, rotation, origin);
+		if (state.Options.OnStart)
+		{
+			state.Options.OnStart(scale, rotation, origin);
+		}
+		return true;
+	}
+
+	auto updatePinch(
+		const std::shared_ptr<PinchHookState>& statePtr,
+		double rawScale,
+		double rawRotation,
+		Vector2 origin
+	) -> void
+	{
+		PinchHookState& state = *statePtr;
+		double scale = clampPinchScale(state.Options, rawScale);
+		double rotation = clampPinchRotation(state.Options, rawRotation);
+
+		if (!state.Active)
+		{
+			auto threshold = static_cast<double>(state.Options.Threshold);
+			bool qualifies = threshold <= 0.0
+								 ? (rawScale != 1.0 || rawRotation != 0.0)
+								 : (std::abs(scale - 1.0) >= threshold ||
+									std::abs(rotation) >= threshold);
+			if (!qualifies)
+			{
+				return;
+			}
+			if (!beginPinch(statePtr, scale, rotation, origin))
+			{
+				return;
+			}
+		}
+
+		setPinchValues(state, scale, rotation, origin);
+		if (state.Options.OnMove)
+		{
+			state.Options.OnMove(scale, rotation, origin);
+		}
+	}
+
+	auto pinchGeometry(PinchHookState& state) -> void
+	{
+		if (state.Pointers.size() < 2)
+		{
+			state.GeometryReady = false;
+			return;
+		}
+		Vector2 a = state.Pointers[0].Position;
+		Vector2 b = state.Pointers[1].Position;
+		state.StartMid = {
+			.X = (a.X + b.X) * 0.5F,
+			.Y = (a.Y + b.Y) * 0.5F,
+		};
+		state.CurrentOrigin = state.StartMid;
+		state.StartDistance = std::max(a.Distance(b), 0.001F);
+		state.LastAngle = std::atan2(
+			static_cast<double>(b.Y - a.Y),
+			static_cast<double>(b.X - a.X)
+		);
+		state.AccumRotation = 0.0;
+		state.GeometryReady = true;
+	}
+
+	auto usePinchImpl(
+		const PinchOptions& options,
+		bool trackScale,
+		bool trackRotation
+	) -> PinchResult
+	{
+		auto& f = mocca::detail::currentFrame();
+		std::uint32_t hook = f.NextHook++;
+		mocca::detail::HookStore* store = f.Store;
+		mocca::detail::NodeId id = f.Component;
+
+		PinchOptions opts = options;
+		if (opts.MaxScale <= 0.0F)
+		{
+			opts.MaxScale = 1.0e30F;
+		}
+
+		auto& slot = store->GetOrCreate<std::shared_ptr<PinchHookState>>(
+			id,
+			hook,
+			std::shared_ptr<PinchHookState>{}
+		);
+
+		if (!slot)
+		{
+			slot = std::make_shared<PinchHookState>();
+			slot->ScaleState = std::make_shared<anim::ValueState<double>>();
+			slot->RotationState = std::make_shared<anim::ValueState<double>>();
+			slot->OriginState = std::make_shared<anim::ValueState<Vector2>>();
+			slot->ActiveState = std::make_shared<anim::ValueState<bool>>();
+			slot->ScaleState->Value = 1.0;
+			slot->RotationState->Value = 0.0;
+			slot->OriginState->Value = {};
+			slot->ActiveState->Value = false;
+			slot->Owner = nextGestureOwner();
+			mocca::detail::setupValueState(store, id, hook, slot->ScaleState);
+			mocca::detail::setupValueState(
+				store,
+				id,
+				hook,
+				slot->RotationState
+			);
+			mocca::detail::setupValueState(store, id, hook, slot->OriginState);
+			mocca::detail::setupValueState(store, id, hook, slot->ActiveState);
+
+			auto state = slot;
+			store->PushUnmount(
+				id,
+				[state]() -> void
+				{
+					state->Dead = true;
+					if (state->Active || state->TrackpadActive)
+					{
+						finishPinch(state, true);
+					}
+					for (const auto& pointer : state->Pointers)
+					{
+						releasePinchCapture(*state, pointer.PointerId);
+					}
+					state->Pointers.clear();
+					auto clearState = [](auto& valueState) -> void
+					{
+						if (!valueState)
+						{
+							return;
+						}
+						valueState->Subscribers.clear();
+						valueState->Dirty = nullptr;
+						valueState->IsRenderingThis = nullptr;
+						valueState->PushAnimation = nullptr;
+					};
+					clearState(state->ScaleState);
+					clearState(state->RotationState);
+					clearState(state->OriginState);
+					clearState(state->ActiveState);
+				}
+			);
+		}
+
+		slot->Store = store;
+		slot->Id = id;
+		slot->Hook = hook;
+		slot->Ref = options.Ref;
+		slot->Options = std::move(opts);
+		slot->TrackScale = trackScale;
+		slot->TrackRotation = trackRotation;
+		auto state = slot;
+
+		auto findPointer =
+			[](PinchHookState& s,
+			   std::uint32_t pointerId) -> PinchHookState::PointerPoint*
+		{
+			for (auto& pointer : s.Pointers)
+			{
+				if (pointer.PointerId == pointerId)
+				{
+					return &pointer;
+				}
+			}
+			return nullptr;
+		};
+
+		auto downHandler = on(
+			events::PointerDown,
+			[state, findPointer](PointerEvent& ev) -> void
+			{
+				PinchHookState& s = *state;
+				if (ev.Button != 0 || s.Dead)
+				{
+					return;
+				}
+				if (s.Options.Ref != nullptr && !s.Options.Ref->Valid())
+				{
+					return;
+				}
+				if (s.Pointers.size() >= 2 ||
+					findPointer(s, ev.PointerId) != nullptr)
+				{
+					return;
+				}
+				if (s.TrackpadActive || (s.Active && !s.GeometryReady))
+				{
+					return;
+				}
+				auto* node = resolveNode(s.Options.Ref);
+				if (node != nullptr && node->Surface != nullptr)
+				{
+					if (!node->Surface
+							 ->TryCapturePointer(node->Id, ev.PointerId))
+					{
+						return;
+					}
+				}
+				s.Pointers.push_back({
+					.PointerId = ev.PointerId,
+					.Position = {.X = ev.X, .Y = ev.Y},
+				});
+				if (s.Pointers.size() == 2)
+				{
+					s.Rejected = false;
+					pinchGeometry(s);
+				}
+			}
+		);
+
+		auto moveHandler = on(
+			events::PointerMove,
+			[state, findPointer](PointerEvent& ev) -> void
+			{
+				PinchHookState& s = *state;
+				auto* pointer = findPointer(s, ev.PointerId);
+				if (pointer == nullptr)
+				{
+					return;
+				}
+				pointer->Position = {.X = ev.X, .Y = ev.Y};
+				if (s.Pointers.size() < 2 || !s.GeometryReady || s.Rejected)
+				{
+					return;
+				}
+				Vector2 a = s.Pointers[0].Position;
+				Vector2 b = s.Pointers[1].Position;
+				Vector2 origin{
+					.X = (a.X + b.X) * 0.5F,
+					.Y = (a.Y + b.Y) * 0.5F,
+				};
+				float distance = std::max(a.Distance(b), 0.001F);
+				auto rawScale = static_cast<double>(distance / s.StartDistance);
+				double angle = std::atan2(
+					static_cast<double>(b.Y - a.Y),
+					static_cast<double>(b.X - a.X)
+				);
+				double delta = angle - s.LastAngle;
+				while (delta > Pi)
+				{
+					delta -= 2.0 * Pi;
+				}
+				while (delta < -Pi)
+				{
+					delta += 2.0 * Pi;
+				}
+				s.LastAngle = angle;
+				s.AccumRotation += delta * (180.0 / Pi);
+				updatePinch(state, rawScale, s.AccumRotation, origin);
+				if (s.Active)
+				{
+					ev.StopPropagation = true;
+					ev.PreventDefault = true;
+				}
+			}
+		);
+
+		auto endHandler = on(
+			events::PointerUp,
+			[state, findPointer](PointerEvent& ev) -> void
+			{
+				PinchHookState& s = *state;
+				auto* pointer = findPointer(s, ev.PointerId);
+				if (pointer == nullptr)
+				{
+					return;
+				}
+
+				bool wasActive = s.Active;
+				releasePinchCapture(s, ev.PointerId);
+				s.Pointers.erase(
+					s.Pointers.begin() + (pointer - s.Pointers.data())
+				);
+				if (wasActive)
+				{
+					finishPinch(state, false);
+					ev.StopPropagation = true;
+					ev.PreventDefault = true;
+					return;
+				}
+				if (s.Pointers.size() < 2)
+				{
+					s.GeometryReady = false;
+					s.Rejected = false;
+				}
+			}
+		);
+
+		auto cancelHandler = on(
+			events::PointerCancel,
+			[state, findPointer](PointerEvent& ev) -> void
+			{
+				PinchHookState& s = *state;
+				auto* pointer = findPointer(s, ev.PointerId);
+				if (pointer == nullptr)
+				{
+					return;
+				}
+
+				bool wasActive = s.Active;
+				releasePinchCapture(s, ev.PointerId);
+				s.Pointers.erase(
+					s.Pointers.begin() + (pointer - s.Pointers.data())
+				);
+				if (wasActive)
+				{
+					finishPinch(state, true);
+					return;
+				}
+				if (s.Pointers.size() < 2)
+				{
+					s.GeometryReady = false;
+					s.Rejected = false;
+				}
+			}
+		);
+
+		auto trackpadHandler = on(
+			events::Pinch,
+			[state](PinchEvent& ev) -> void
+			{
+				PinchHookState& s = *state;
+				if (ev.EventType == PinchEvent::Type::Begin)
+				{
+					if (s.Active && !s.TrackpadActive)
+					{
+						return;
+					}
+					s.TrackpadActive = true;
+					s.TrackpadScale = 1.0;
+					s.CurrentOrigin = {.X = ev.X, .Y = ev.Y};
+					s.Active = true;
+					s.TransformBaseCaptured = false;
+					setMotionValue(s.ActiveState, true);
+					applyPinchingState(s, true);
+					setPinchValues(s, 1.0, 0.0, s.CurrentOrigin);
+					if (s.Options.OnStart)
+					{
+						s.Options.OnStart(1.0, 0.0, s.CurrentOrigin);
+					}
+					return;
+				}
+				if (!s.TrackpadActive)
+				{
+					return;
+				}
+				if (ev.EventType == PinchEvent::Type::Update)
+				{
+					if (ev.Scale > 0.0F)
+					{
+						s.TrackpadScale *= static_cast<double>(ev.Scale);
+					}
+					double scale = clampPinchScale(s.Options, s.TrackpadScale);
+					setPinchValues(s, scale, 0.0, {.X = ev.X, .Y = ev.Y});
+					if (s.Options.OnMove)
+					{
+						s.Options.OnMove(
+							s.CurrentScale,
+							s.CurrentRotation,
+							s.CurrentOrigin
+						);
+					}
+					ev.StopPropagation = true;
+					ev.PreventDefault = true;
+					return;
+				}
+				s.TrackpadActive = false;
+				s.Active = false;
+				setMotionValue(s.ActiveState, false);
+				applyPinchingState(s, false);
+				s.TransformBaseCaptured = false;
+				if (s.Options.OnEnd)
+				{
+					s.Options.OnEnd(
+						s.CurrentScale,
+						s.CurrentRotation,
+						s.CurrentOrigin,
+						false
+					);
+				}
+			}
+		);
+
+		auto cancelFn = [state]() -> void
+		{
+			if (state->Active || state->TrackpadActive)
+			{
+				finishPinch(state, true);
+			}
+		};
+
+		return PinchResult{
+			.Scale = anim::MotionValue<double>{slot->ScaleState},
+			.Rotation = anim::MotionValue<double>{slot->RotationState},
+			.Origin = anim::MotionValue<Vector2>{slot->OriginState},
+			.Active = anim::MotionValue<bool>{slot->ActiveState},
+			.Events =
+				EventView{
+					std::move(downHandler),
+					std::move(moveHandler),
+					std::move(endHandler),
+					std::move(cancelHandler),
+					std::move(trackpadHandler),
+				},
+			.Cancel = std::move(cancelFn),
+		};
+	}
+
 	struct TapHookState
 	{
 	public:
@@ -984,11 +1737,6 @@ namespace mocca::behaviors
 				s.Start = {.X = ev.X, .Y = ev.Y};
 				s.Current = s.Start;
 				s.StartTime = currentSeconds();
-				if (auto* node = resolveNode(s.Ref);
-					node != nullptr && node->Surface != nullptr)
-				{
-					node->Surface->CapturePointer(node->Id, ev.PointerId);
-				}
 			}
 		);
 
@@ -1022,9 +1770,8 @@ namespace mocca::behaviors
 				Vector2 pos{.X = ev.X, .Y = ev.Y};
 				double now = currentSeconds();
 				bool movedTooFar = s.Start.Distance(pos) >
-										 s.Options.MaxDistance;
-				bool tooSlow = (now - s.StartTime) >
-									 s.Options.MaxDuration;
+								   s.Options.MaxDistance;
+				bool tooSlow = (now - s.StartTime) > s.Options.MaxDuration;
 				if (movedTooFar || tooSlow)
 				{
 					return;
@@ -1147,6 +1894,14 @@ namespace mocca::behaviors
 						state->Active = false;
 						return false;
 					}
+					if (auto* node = resolveNode(state->Ref);
+						node != nullptr && node->Surface != nullptr)
+					{
+						node->Surface->TryCapturePointer(
+							node->Id,
+							state->PointerId
+						);
+					}
 				}
 				state->Active = false;
 				if (state->Options.OnLongPress)
@@ -1214,11 +1969,6 @@ namespace mocca::behaviors
 				s.Start = {.X = ev.X, .Y = ev.Y};
 				s.Current = s.Start;
 				s.LastEvent = ev;
-				if (auto* node = resolveNode(s.Ref);
-					node != nullptr && node->Surface != nullptr)
-				{
-					node->Surface->CapturePointer(node->Id, ev.PointerId);
-				}
 				scheduleLongPress(state);
 			}
 		);

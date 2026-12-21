@@ -843,8 +843,8 @@ namespace mocca
 		}
 
 		bool surfaceResized = _hasLayoutSize &&
-									(_desc.Width != _lastLayoutWidth ||
-									 _desc.Height != _lastLayoutHeight);
+							  (_desc.Width != _lastLayoutWidth ||
+							   _desc.Height != _lastLayoutHeight);
 		float layoutWidthBefore = _desc.Width;
 		float layoutHeightBefore = _desc.Height;
 
@@ -897,7 +897,7 @@ namespace mocca
 		}
 
 		bool autoResized = _desc.Width != layoutWidthBefore ||
-								 _desc.Height != layoutHeightBefore;
+						   _desc.Height != layoutHeightBefore;
 		_lastLayoutWidth = _desc.Width;
 		_lastLayoutHeight = _desc.Height;
 		_hasLayoutSize = true;
@@ -945,10 +945,11 @@ namespace mocca
 					_setFocusSurface(nullptr);
 				}
 
-				if (_captureSurface == c.get())
-				{
-					_captureSurface = nullptr;
-				}
+				std::erase_if(
+					_captureSurfaces,
+					[c = c.get()](const auto& entry) -> bool
+					{ return entry.second == c; }
+				);
 
 				Surface::AnnounceSubtreeDestroyed(c.get());
 
@@ -968,10 +969,11 @@ namespace mocca
 				_setFocusSurface(nullptr);
 			}
 
-			if (_captureSurface == c.get())
-			{
-				_captureSurface = nullptr;
-			}
+			std::erase_if(
+				_captureSurfaces,
+				[c = c.get()](const auto& entry) -> bool
+				{ return entry.second == c; }
+			);
 		}
 
 		if (auto* modal = _topmostModalChild();
@@ -1400,6 +1402,11 @@ namespace mocca
 			}
 		}
 
+		for (auto ev : batch.Pinch)
+		{
+			RoutePinch(ev);
+		}
+
 		for (auto ev : batch.Keyboard)
 		{
 			RouteKey(ev);
@@ -1610,9 +1617,33 @@ namespace mocca
 			return;
 		}
 
+		bool end = ev.EventType == PointerEvent::Type::Up ||
+				   ev.EventType == PointerEvent::Type::Cancel;
+		auto finish = [&]() -> void
+		{
+			if (!end)
+			{
+				return;
+			}
+			ReleasePointer(ev.PointerId);
+			ReleaseGesture(ev.PointerId, 0);
+			_captureSurfaces.erase(ev.PointerId);
+		};
+
+		if (ev.EventType != PointerEvent::Type::Scroll &&
+			GetCapturedNode(ev.PointerId) != 0)
+		{
+			auto* target = _dispatchToTree(ev);
+			_handleDownFocus(target, ev);
+			_updateHoverForEvent(target, ev);
+			finish();
+			return;
+		}
+
 		if (_tryRouteToCapture(ev) || _tryRouteToModal(ev) ||
 			_tryRouteToChild(ev))
 		{
+			finish();
 			return;
 		}
 
@@ -1620,6 +1651,7 @@ namespace mocca
 		{
 			if (NotifyOutsidePress(ev))
 			{
+				finish();
 				return;
 			}
 			_setFocusSurface(nullptr);
@@ -1629,12 +1661,14 @@ namespace mocca
 		{
 			_dismissScrollLayers();
 			_handleScroll(ev);
+			finish();
 			return;
 		}
 
 		auto* target = _dispatchToTree(ev);
 		_handleDownFocus(target, ev);
 		_updateHoverForEvent(target, ev);
+		finish();
 	}
 
 	void Surface::_handleLeave(PointerEvent ev)
@@ -1652,25 +1686,28 @@ namespace mocca
 
 	auto Surface::_tryRouteToCapture(PointerEvent& ev) -> bool
 	{
-		if (_captureSurface == nullptr)
+		auto it = _captureSurfaces.find(ev.PointerId);
+		if (it == _captureSurfaces.end())
 		{
 			return false;
 		}
 
-		if (_captureSurface->GetState() != SurfaceState::Alive)
+		Surface* target = it->second;
+		if (target == nullptr || target->GetState() != SurfaceState::Alive ||
+			!target->IsCapturingFor(ev.PointerId))
 		{
-			_captureSurface = nullptr;
+			_captureSurfaces.erase(it);
 			return false;
 		}
 
-		ev.X -= _captureSurface->_desc.X;
-		ev.Y -= _captureSurface->_desc.Y;
+		ev.X -= target->_desc.X;
+		ev.Y -= target->_desc.Y;
 
-		_captureSurface->RoutePointer(ev);
+		target->RoutePointer(ev);
 
-		if (!_captureSurface->IsCapturing())
+		if (!target->IsCapturingFor(ev.PointerId))
 		{
-			_captureSurface = nullptr;
+			_captureSurfaces.erase(ev.PointerId);
 		}
 
 		return true;
@@ -1695,7 +1732,10 @@ namespace mocca
 			ev.X -= modal->_desc.X;
 			ev.Y -= modal->_desc.Y;
 			modal->RoutePointer(ev);
-			_captureSurface = modal->IsCapturing() ? modal : nullptr;
+			if (modal->IsCapturingFor(ev.PointerId))
+			{
+				_captureSurfaces[ev.PointerId] = modal;
+			}
 		}
 
 		if (ev.EventType == PointerEvent::Type::Down)
@@ -1736,7 +1776,10 @@ namespace mocca
 			ev.Y -= c->_desc.Y;
 
 			c->RoutePointer(ev);
-			_captureSurface = c->IsCapturing() ? c : nullptr;
+			if (c->IsCapturingFor(ev.PointerId))
+			{
+				_captureSurfaces[ev.PointerId] = c;
+			}
 
 			if (ev.EventType == PointerEvent::Type::Down)
 			{
@@ -1824,8 +1867,28 @@ namespace mocca
 
 		bool touch = ev.Device == PointerDevice::Touch;
 		bool captured = GetCapturedNode(ev.PointerId) != 0 ||
-						!_pointerCaptures.empty();
+						_captureSurfaces.contains(ev.PointerId);
 		UpdateHover(touch || captured ? nullptr : target, ev);
+	}
+
+	void Surface::RoutePinch(PinchEvent& ev)
+	{
+		mc_profileFunction();
+
+		if (_root == nullptr)
+		{
+			return;
+		}
+
+		auto* target = detail::Node::HitTest(_root.get(), ev.X, ev.Y);
+		for (auto* node = target; node != nullptr && !ev.StopPropagation;
+			 node = node->Parent)
+		{
+			if (node->Events != nullptr && node->Events->Has(EventType::Pinch))
+			{
+				node->Events->Call(events::Pinch, ev);
+			}
+		}
 	}
 
 	void Surface::RouteKey(KeyEvent& ev)
@@ -2554,9 +2617,42 @@ namespace mocca
 		_pointerCaptures[pointerId] = id;
 	}
 
+	auto Surface::TryCapturePointer(detail::NodeId id, std::uint32_t pointerId)
+		-> bool
+	{
+		if (id == 0)
+		{
+			_pointerCaptures.erase(pointerId);
+			return true;
+		}
+		auto it = _pointerCaptures.find(pointerId);
+		if (it != _pointerCaptures.end() && it->second != 0 && it->second != id)
+		{
+			return false;
+		}
+		_pointerCaptures[pointerId] = id;
+		return true;
+	}
+
 	void Surface::ReleasePointer(std::uint32_t pointerId)
 	{
 		_pointerCaptures.erase(pointerId);
+		_captureSurfaces.erase(pointerId);
+	}
+
+	auto Surface::IsCapturingFor(std::uint32_t pointerId) const -> bool
+	{
+		if (_pointerCaptures.contains(pointerId))
+		{
+			return true;
+		}
+		auto it = _captureSurfaces.find(pointerId);
+		if (it == _captureSurfaces.end() || it->second == nullptr)
+		{
+			return false;
+		}
+		return it->second->GetState() == SurfaceState::Alive &&
+			   it->second->IsCapturingFor(pointerId);
 	}
 
 	auto Surface::GetCapturedNode(std::uint32_t pointerId) const

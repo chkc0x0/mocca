@@ -6,6 +6,7 @@
 #include "gfx/GfxTypes.h"
 #include "utils/Math.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <string_view>
 #include "GL/glew.h"
 
@@ -178,6 +179,8 @@ namespace mocca::backends
 			{
 				break;
 			}
+			_lastMouseX = event.motion.x;
+			_lastMouseY = event.motion.y;
 			_pending.Pointer.push_back({
 				.EventType = mocca::PointerEvent::Type::Move,
 				.X = event.motion.x,
@@ -191,6 +194,8 @@ namespace mocca::backends
 			{
 				break;
 			}
+			_lastMouseX = event.button.x;
+			_lastMouseY = event.button.y;
 			_pending.Pointer.push_back({
 				.EventType = event.button.down ? mocca::PointerEvent::Type::Down
 											   : mocca::PointerEvent::Type::Up,
@@ -216,14 +221,13 @@ namespace mocca::backends
 			bool isDown = event.type == SDL_EVENT_FINGER_DOWN;
 			bool isEnd = event.type == SDL_EVENT_FINGER_UP ||
 						 event.type == SDL_EVENT_FINGER_CANCELED;
-			if (isDown && _activeTouches == 0)
+			if (isDown)
 			{
-				_primaryFinger = fingerId;
-				_activeTouches = 1;
-			}
-			else if (isDown)
-			{
-				++_activeTouches;
+				if (_activeFingers.empty())
+				{
+					_primaryFinger = fingerId;
+				}
+				_activeFingers.push_back(fingerId);
 			}
 			bool primary = fingerId == _primaryFinger;
 
@@ -252,14 +256,42 @@ namespace mocca::backends
 				.Pressure = finger.pressure,
 			});
 
-			if (isEnd && _activeTouches > 0)
+			if (isEnd)
 			{
-				--_activeTouches;
-				if (_activeTouches == 0)
+				auto it = std::ranges::find(_activeFingers, fingerId);
+				if (it != _activeFingers.end())
 				{
-					_primaryFinger = 0;
+					_activeFingers.erase(it);
+				}
+				if (fingerId == _primaryFinger)
+				{
+					_primaryFinger = _activeFingers.empty()
+										 ? 0
+										 : _activeFingers.front();
 				}
 			}
+			break;
+		}
+		case SDL_EVENT_PINCH_BEGIN:
+		case SDL_EVENT_PINCH_UPDATE:
+		case SDL_EVENT_PINCH_END:
+		{
+			auto type = mocca::PinchEvent::Type::Update;
+			if (event.type == SDL_EVENT_PINCH_BEGIN)
+			{
+				type = mocca::PinchEvent::Type::Begin;
+			}
+			else if (event.type == SDL_EVENT_PINCH_END)
+			{
+				type = mocca::PinchEvent::Type::End;
+			}
+
+			_pending.Pinch.push_back({
+				.EventType = type,
+				.Scale = event.pinch.scale,
+				.X = _lastMouseX,
+				.Y = _lastMouseY,
+			});
 			break;
 		}
 		case SDL_EVENT_MOUSE_WHEEL:

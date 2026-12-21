@@ -1,6 +1,9 @@
 #include "widgets/ScrollArea.h"
-#include "behaviors/PointerCapture.h"
+#include "behaviors/Gesture.h"
 #include "behaviors/Primitive.h"
+#include "core/Context.h"
+#include "core/HookFrame.h"
+#include "core/HookStore.h"
 #include "core/Hooks.h"
 #include "core/Node.h"
 #include "core/Timer.h"
@@ -42,6 +45,18 @@ namespace mocca::widgets
 		std::function<void(bool)> SetHovering;
 		std::function<void(bool)> SetScrolling;
 		std::function<void(bool)> SetDragging;
+	};
+
+	struct TouchScrollState
+	{
+	public:
+		mocca::detail::HookStore* Store = nullptr;
+		mocca::detail::NodeId Id = 0;
+		std::uint32_t AnimHook = 0;
+		std::uint64_t AnimEpoch = 0;
+		bool Animating = false;
+		Vector2 Base{};
+		Vector2 Target{};
 	};
 
 	auto stateKey() -> const behaviors::PrimitiveKey<ScrollAreaState>&
@@ -219,6 +234,7 @@ namespace mocca::widgets
 
 		st->SetScrolling = [st](bool on) -> void
 		{
+			bool changed = st->Scrolling != on;
 			st->Scrolling = on;
 
 			if (st->HideTimer != 0)
@@ -243,7 +259,10 @@ namespace mocca::widgets
 				}
 			}
 
-			st->Notify();
+			if (changed)
+			{
+				st->Notify();
+			}
 		};
 
 		st->SetDragging = [st](bool on) -> void
@@ -340,6 +359,149 @@ namespace mocca::widgets
 			}
 		};
 
+		auto touchSlot = useRef<std::shared_ptr<TouchScrollState>>();
+		if (!*touchSlot)
+		{
+			*touchSlot = std::make_shared<TouchScrollState>();
+		}
+		auto touch = *touchSlot;
+		auto& frame = mocca::detail::currentFrame();
+		touch->Store = frame.Store;
+		touch->Id = frame.Component;
+		touch->AnimHook = frame.NextHook++;
+
+		auto scrollTo = [st](Vector2 target) -> void
+		{
+			if (st == nullptr || st->Viewport == nullptr)
+			{
+				return;
+			}
+			auto* ctx = useContext();
+			auto* scrollNode = ctx != nullptr
+								   ? ctx->FindNodeById(st->Viewport->Id())
+								   : nullptr;
+			if (scrollNode != nullptr && scrollNode->Surface != nullptr)
+			{
+				::mocca::detail::applyScroll(
+					scrollNode,
+					scrollNode->Surface,
+					target,
+					ScrollSource::Drag
+				);
+			}
+			else
+			{
+				st->Viewport->ScrollTo(target);
+			}
+		};
+
+		auto startFling = [touch, st, scrollTo](Vector2 velocity) -> void
+		{
+			Vector2 scrollVelocity{
+				.X = -velocity.X,
+				.Y = -velocity.Y,
+			};
+			if (scrollVelocity.Length() < 20.0F || touch->Store == nullptr)
+			{
+				return;
+			}
+
+			constexpr float Friction = 4.5F;
+			std::uint64_t epoch = ++touch->AnimEpoch;
+			touch->Animating = true;
+			std::weak_ptr<TouchScrollState> weak = touch;
+			touch->Store->PushAnimation(
+				touch->Id,
+				touch->AnimHook,
+				[weak, epoch, st, scrollTo, scrollVelocity](double dt) mutable
+					-> bool
+				{
+					auto state = weak.lock();
+					if (!state || state->AnimEpoch != epoch)
+					{
+						return false;
+					}
+					if (st == nullptr || st->Viewport == nullptr)
+					{
+						state->Animating = false;
+						return false;
+					}
+
+					float step = std::max(0.0F, static_cast<float>(dt));
+					float decay = std::exp(-Friction * step);
+					float factor = Friction > 0.0F ? (1.0F - decay) / Friction
+												   : step;
+					Vector2 current = st->Viewport->ScrollOffset();
+					Vector2 max = st->Viewport->ScrollExtent();
+					Vector2 next{
+						.X = std::clamp(
+							current.X + (scrollVelocity.X * factor),
+							0.0F,
+							max.X
+						),
+						.Y = std::clamp(
+							current.Y + (scrollVelocity.Y * factor),
+							0.0F,
+							max.Y
+						),
+					};
+					scrollVelocity.X *= decay;
+					scrollVelocity.Y *= decay;
+					if (next.X <= 0.0F || next.X >= max.X)
+					{
+						scrollVelocity.X = 0.0F;
+					}
+					if (next.Y <= 0.0F || next.Y >= max.Y)
+					{
+						scrollVelocity.Y = 0.0F;
+					}
+
+					scrollTo(next);
+					if (scrollVelocity.Length() < 8.0F)
+					{
+						state->Animating = false;
+						return false;
+					}
+					return true;
+				}
+			);
+		};
+
+		behaviors::PanOptions panOptions;
+		panOptions.Ref = node;
+		panOptions.Threshold = 8.0F;
+		panOptions.TouchOnly = true;
+		panOptions.LockAxis = true;
+		panOptions.Momentum = false;
+		panOptions.CaptureOnDown = false;
+		panOptions.OnStart = [touch, st]() -> void
+		{
+			touch->AnimEpoch++;
+			touch->Animating = false;
+			touch->Base = st != nullptr && st->Viewport != nullptr
+							  ? st->Viewport->ScrollOffset()
+							  : Vector2{};
+			touch->Target = touch->Base;
+			if (st != nullptr && st->SetScrolling)
+			{
+				st->SetScrolling(true);
+			}
+		};
+		panOptions.OnMove =
+			[touch, scrollTo](const Vector2&, const Vector2& delta) -> void
+		{
+			touch->Target.X -= delta.X;
+			touch->Target.Y -= delta.Y;
+			scrollTo(touch->Target);
+		};
+		panOptions.OnEnd =
+			[touch, startFling](const Vector2&, const Vector2& velocity) -> void
+		{
+			touch->Animating = false;
+			startFling(velocity);
+		};
+		auto pan = behaviors::usePan(panOptions);
+
 		EventView events{
 			on(events::Scroll,
 			   [st](ScrollEvent& ev) -> void
@@ -353,7 +515,9 @@ namespace mocca::widgets
 
 				   if (st->SetScrolling != nullptr &&
 					   (ev.Source == ScrollSource::Wheel ||
-						ev.Source == ScrollSource::Keyboard))
+						ev.Source == ScrollSource::Keyboard ||
+						ev.Source == ScrollSource::Drag ||
+						ev.Source == ScrollSource::Track))
 				   {
 					   st->SetScrolling(true);
 				   }
@@ -399,6 +563,7 @@ namespace mocca::widgets
 				   ev.StopPropagation = true;
 			   }),
 		};
+		events.Merge(pan.Events);
 
 		return box({
 			.A11y = props.A11y,
@@ -594,110 +759,65 @@ namespace mocca::widgets
 			}
 		);
 
-		auto captureSlot = useRef<behaviors::PointerCapture>();
-		auto dragSlot = useRef<ThumbGeometry>();
-		behaviors::PointerCapture* capture = &captureSlot.Current;
-		ThumbGeometry* drag = &dragSlot.Current;
-		auto surface = [node]() -> Surface* { return node->Surface(); };
-
-		auto begin = [st, capture, drag, surface, node, setDragging](
-						 PointerEvent& ev
-					 ) -> void
+		behaviors::PanOptions panOptions;
+		panOptions.Ref = node;
+		panOptions.Threshold = 0.0F;
+		panOptions.Axis = vertical ? behaviors::DragAxis::Vertical
+								   : behaviors::DragAxis::Horizontal;
+		panOptions.Momentum = false;
+		panOptions.StopOnDown = true;
+		panOptions.OnStart = [st, setDragging]() -> void
 		{
-			if (ev.Button != 0 || st == nullptr || st->Viewport == nullptr)
-			{
-				return;
-			}
-
-			const ThumbGeometry g = geometryFor(measure(st), st->Orientation);
-			if (g.Length <= 0.0F)
-			{
-				return;
-			}
-
-			if (!capture->Begin(surface(), node->Id(), ev))
-			{
-				return;
-			}
-
-			Vector2 offset = st->Viewport->ScrollOffset();
-
-			*drag = g;
-			drag->Offset = st->Orientation == ScrollbarOrientation::Vertical
-							   ? offset.Y
-							   : offset.X;
-
 			setDragging(true);
-			if (st->SetDragging)
+			if (st != nullptr && st->SetDragging)
 			{
 				st->SetDragging(true);
 			}
-
-			ev.PreventDefault = true;
-			ev.StopPropagation = true;
 		};
-
-		auto move = [st, capture, drag, surface, node, setDragging, vertical](
-						PointerEvent& ev
-					) -> void
+		panOptions.OnMove =
+			[st, vertical](const Vector2&, const Vector2& delta) -> void
 		{
-			if (st == nullptr || !capture->Active())
+			if (st == nullptr || st->Viewport == nullptr)
 			{
 				return;
 			}
 
-			capture->Handle(
-				surface(),
-				node->Id(),
-				ev,
-				behaviors::PointerCaptureHandlers{
-					.OnMove = [st, drag, vertical](
-								  const behaviors::PointerCaptureMove& m
-							  ) -> void
-					{
-						if (st->Viewport == nullptr)
-						{
-							return;
-						}
+			ScrollbarOrientation orientation =
+				vertical ? ScrollbarOrientation::Vertical
+						 : ScrollbarOrientation::Horizontal;
+			ThumbGeometry g = geometryFor(measure(st), orientation);
+			float travel = g.Track - g.Length;
+			if (g.Max <= 0.0F || travel <= 0.0F)
+			{
+				return;
+			}
 
-						float travel = drag->Track - drag->Length;
-						if (drag->Max <= 0.0F || travel <= 0.0F)
-						{
-							return;
-						}
-
-						float perPixel = drag->Max / travel;
-						float delta = vertical ? m.Delta.Y : m.Delta.X;
-						float offset = drag->Offset + (delta * perPixel);
-						Vector2 current = st->Viewport->ScrollOffset();
-
-						st->Viewport->ScrollTo(
-								vertical ? Vector2{
-												.X = current.X,
-												.Y = offset,
-											}
-										 : Vector2{
-												.X = offset,
-												.Y = current.Y,
-											}
-							);
-					},
-					.OnEnd = [st, setDragging](
-								 const behaviors::PointerCaptureEnd&
-							 ) -> void
-					{
-						setDragging(false);
-						if (st != nullptr && st->SetDragging)
-						{
-							st->SetDragging(false);
-						}
-					},
-				}
+			float perPixel = g.Max / travel;
+			float pixelDelta = vertical ? delta.Y : delta.X;
+			Vector2 current = st->Viewport->ScrollOffset();
+			float offset = (vertical ? current.Y : current.X) +
+						   (pixelDelta * perPixel);
+			st->Viewport->ScrollTo(
+				vertical ? Vector2{
+								.X = current.X,
+								.Y = offset,
+							}
+						 : Vector2{
+								.X = offset,
+								.Y = current.Y,
+							}
 			);
-
-			ev.PreventDefault = true;
-			ev.StopPropagation = true;
 		};
+		panOptions.OnEnd = [st,
+							setDragging](const Vector2&, const Vector2&) -> void
+		{
+			setDragging(false);
+			if (st != nullptr && st->SetDragging)
+			{
+				st->SetDragging(false);
+			}
+		};
+		auto thumbPan = behaviors::usePan(panOptions);
 
 		StyleList style{
 			Position(PositionType::Absolute),
@@ -736,16 +856,10 @@ namespace mocca::widgets
 			);
 		}
 
-		EventView events{
-			on(events::PointerDown, begin),
-			on(events::PointerMove, move),
-			on(events::PointerUp, move),
-		};
-
 		return box({
 			.A11y = props.A11y,
 			.Style = std::move(style),
-			.Events = std::move(events),
+			.Events = std::move(thumbPan.Events),
 			.Ref = node,
 		});
 	}

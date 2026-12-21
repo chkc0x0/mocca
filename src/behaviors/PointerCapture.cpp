@@ -31,7 +31,11 @@ namespace mocca::behaviors
 		};
 		_options = options;
 
-		surface->CapturePointer(node, down.PointerId);
+		if (!surface->TryCapturePointer(node, down.PointerId))
+		{
+			_state = {};
+			return false;
+		}
 		_started = false;
 
 		return true;

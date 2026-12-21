@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <vector>
 
 struct SDL_Window;
 struct SDL_Cursor;
@@ -76,8 +77,10 @@ namespace mocca::backends
 		bool _software = false;
 		std::uint32_t _windowId = 0;
 		bool _shouldClose = false;
-		int _activeTouches = 0;
+		std::vector<std::uint64_t> _activeFingers;
 		std::uint64_t _primaryFinger = 0;
+		float _lastMouseX = 0.0F;
+		float _lastMouseY = 0.0F;
 
 		std::array<SDL_Cursor*, CursorCount> _cursors{};
 		mocca::CursorShapeType _cursor = mocca::CursorShapeType::Default;

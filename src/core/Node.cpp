@@ -193,12 +193,12 @@ namespace mocca::detail
 			return gfx::Matrix::Identity();
 		}
 
-		const bool hasFlip = node.Flip.Offset.X != 0.0F ||
+		bool hasFlip = node.Flip.Offset.X != 0.0F ||
 							 node.Flip.Offset.Y != 0.0F;
 		const auto& style = node.ResolveStyle();
 		const auto& transform = style.Transform;
 		if (transform.Translate == styles::Vector2Length{} &&
-			transform.Scale == Vector2{1.0F, 1.0F} && transform.Rotate == 0.0F)
+			transform.Scale == Vector2{.X=1.0F, .Y=1.0F} && transform.Rotate == 0.0F)
 		{
 			if (!hasFlip)
 			{
@@ -471,7 +471,7 @@ namespace mocca::detail
 		{
 			child->Ghosts->Deadline = useContext()->TimeMs() + exitMs;
 
-			const auto id = child->Id;
+			auto id = child->Id;
 			setTimeout(
 				exitMs,
 				[id]() -> void
@@ -845,7 +845,7 @@ namespace mocca::detail
 		bool needGoal = StyleDirty || !Styled ||
 						(DepGroups & parentChangedGroups) != 0;
 		bool animating = !Transitions.empty();
-		const bool flipInheritedChanged = !(parentFlip == InheritedFlip);
+		bool flipInheritedChanged = !(parentFlip == InheritedFlip);
 
 		bool hasParts = Parts != nullptr || !PartTransitions.empty() ||
 						SubtreeHasParts;
@@ -866,7 +866,7 @@ namespace mocca::detail
 		auto resolveFlip =
 			[&nextFlip](const styles::ComputedStyle& style) -> void
 		{
-			const uint32_t transitionRef =
+			uint32_t transitionRef =
 				style.Get<styles::StyleProperty::Transition>();
 			if (transitionRef == 0)
 			{
@@ -1059,7 +1059,7 @@ namespace mocca::detail
 		{
 			return true;
 		}
-		const auto index = static_cast<std::size_t>(prop);
+		auto index = static_cast<std::size_t>(prop);
 		if (index >= styles::StylePropertyCount)
 		{
 			return false;

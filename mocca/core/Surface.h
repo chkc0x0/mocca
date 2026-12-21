@@ -498,6 +498,8 @@ namespace mocca
 		void DispatchA11yAction(const aria::ActionRequest& request);
 
 		void CapturePointer(detail::NodeId id, std::uint32_t pointerId = 0);
+		auto TryCapturePointer(detail::NodeId id, std::uint32_t pointerId = 0)
+			-> bool;
 		void ReleasePointer(std::uint32_t pointerId = 0);
 		[[nodiscard]] auto GetCapturedNode(std::uint32_t pointerId = 0) const
 			-> detail::NodeId;
@@ -513,8 +515,10 @@ namespace mocca
 
 		[[nodiscard]] auto IsCapturing() const -> bool
 		{
-			return !_pointerCaptures.empty() || _captureSurface != nullptr;
+			return !_pointerCaptures.empty() || !_captureSurfaces.empty();
 		}
+		[[nodiscard]] auto IsCapturingFor(std::uint32_t pointerId) const
+			-> bool;
 
 		void OnOutsidePress(
 			const std::function<bool(Surface&, const PointerEvent&)>& cb
@@ -525,6 +529,7 @@ namespace mocca
 
 		void RouteKey(KeyEvent& ev);
 		void RouteText(TextEvent& ev);
+		void RoutePinch(PinchEvent& ev);
 
 	protected:
 		void RoutePointer(PointerEvent ev);
@@ -626,7 +631,7 @@ namespace mocca
 		SurfaceCloseReason _closeReason = SurfaceCloseReason::Programmatic;
 
 		Surface* _focusSurface = nullptr;
-		Surface* _captureSurface = nullptr;
+		std::unordered_map<std::uint32_t, Surface*> _captureSurfaces;
 
 		std::unique_ptr<gfx::RenderTarget> _target;
 

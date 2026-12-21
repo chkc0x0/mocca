@@ -74,6 +74,10 @@ namespace mocca::behaviors
 		float MinFlingSpeed = 20.0F;
 		bool ApplyTranslate = false;
 		bool SetDraggingState = false;
+		bool TouchOnly = false;
+		bool LockAxis = false;
+		bool CaptureOnDown = true;
+		bool StopOnDown = false;
 		std::function<void()> OnStart;
 		std::function<void(const Vector2& offset, const Vector2& delta)> OnMove;
 		std::function<void(const Vector2& offset, const Vector2& velocity)>
@@ -120,4 +124,43 @@ namespace mocca::behaviors
 	};
 
 	auto useLongPress(const LongPressOptions& options = {}) -> EventView;
+
+	struct PinchOptions
+	{
+	public:
+		NodeRef* Ref = nullptr;
+		float Threshold = 0.0F;
+		float MinScale = 0.0F;
+		float MaxScale = 1.0e30F;
+		float MinRotation = -1.0e30F;
+		float MaxRotation = 1.0e30F;
+		bool ApplyTransform = false;
+		bool SetPinchingState = false;
+		std::function<void(double scale, double rotation, Vector2 origin)>
+			OnStart;
+		std::function<void(double scale, double rotation, Vector2 origin)>
+			OnMove;
+		std::function<
+			void(double scale, double rotation, Vector2 origin, bool canceled)>
+			OnEnd;
+	};
+
+	using RotateOptions = PinchOptions;
+
+	struct PinchResult
+	{
+	public:
+		anim::MotionValue<double> Scale;
+		anim::MotionValue<double> Rotation;
+		anim::MotionValue<Vector2> Origin;
+		anim::MotionValue<bool> Active;
+		EventView Events;
+		std::function<void()> Cancel;
+	};
+
+	using RotateResult = PinchResult;
+
+	auto usePinch(const PinchOptions& options = {}) -> PinchResult;
+	auto useRotate(const RotateOptions& options = {}) -> PinchResult;
+	auto usePinchRotate(const PinchOptions& options = {}) -> PinchResult;
 }
