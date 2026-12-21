@@ -146,6 +146,30 @@ namespace mocca
 		};
 
 		void _parse();
+
+		[[nodiscard]] auto _parseCompound(
+			std::string_view text,
+			std::size_t& i,
+			Compound& compound
+		) -> bool;
+		[[nodiscard]] auto
+		_parseId(std::string_view text, std::size_t& i, Compound& compound)
+			-> bool;
+		[[nodiscard]] auto
+		_parsePseudo(std::string_view text, std::size_t& i, Compound& compound)
+			-> bool;
+		[[nodiscard]] auto
+		_parsePart(std::string_view text, std::size_t& i, Compound& compound)
+			-> bool;
+		static void ApplyPseudoName(std::string_view name, Compound& compound);
+		[[nodiscard]] auto _parseCombinator(
+			std::string_view text,
+			std::size_t& i,
+			bool hadSpace,
+			Combinator& op
+		) -> bool;
+
+		void _summarize();
 		void _fail(std::string_view reason);
 
 		[[nodiscard]] auto _matchStep(

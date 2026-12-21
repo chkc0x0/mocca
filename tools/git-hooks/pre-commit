@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+if ! command -v clang-tidy >/dev/null 2>&1; then
+	echo "pre-commit: clang-tidy not installed, skipping complexity check"
+	exit 0
+fi
+
+build=
+for candidate in "${MOCCA_BUILD_DIR:-build/debug}" build/debug build/rel build; do
+	if [ -f "$candidate/compile_commands.json" ]; then
+		build=$candidate
+		break
+	fi
+done
+
+if [ -z "$build" ]; then
+	echo "pre-commit: no compile_commands.json, skipping complexity check"
+	exit 0
+fi
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/*.cpp' 'mocca/*.h')
+
+if [ -z "$files" ]; then
+	exit 0
+fi
+
+exec python3 tools/cognitive-complexity.py --build-dir "$build" $files

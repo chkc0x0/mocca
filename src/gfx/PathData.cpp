@@ -1,5 +1,6 @@
 #include "gfx/Path.h"
 #include <charconv>
+#include <optional>
 #include <system_error>
 
 namespace mocca::gfx
@@ -93,33 +94,56 @@ namespace mocca::gfx
 			}
 		}
 
+		auto ScanSign() -> void
+		{
+			if (!AtEnd() && (Text[Pos] == '+' || Text[Pos] == '-'))
+			{
+				++Pos;
+			}
+		}
+
+		auto ScanDigits() -> bool
+		{
+			bool any = false;
+			while (!AtEnd() && isDigit(Text[Pos]))
+			{
+				++Pos;
+				any = true;
+			}
+
+			return any;
+		}
+
+		auto ScanExponent() -> void
+		{
+			if (AtEnd() || (Text[Pos] != 'e' && Text[Pos] != 'E'))
+			{
+				return;
+			}
+
+			std::size_t exponent = Pos;
+			++Pos;
+			ScanSign();
+
+			if (!ScanDigits())
+			{
+				Pos = exponent;
+			}
+		}
+
 		auto ReadNumber(float& value) -> bool
 		{
 			SkipCommaWsp();
 
 			std::size_t start = Pos;
-			std::size_t size = Text.size();
 
-			if (Pos < size && (Text[Pos] == '+' || Text[Pos] == '-'))
+			ScanSign();
+			bool digits = ScanDigits();
+
+			if (!AtEnd() && Text[Pos] == '.')
 			{
 				++Pos;
-			}
-
-			bool digits = false;
-			while (Pos < size && isDigit(Text[Pos]))
-			{
-				++Pos;
-				digits = true;
-			}
-
-			if (Pos < size && Text[Pos] == '.')
-			{
-				++Pos;
-				while (Pos < size && isDigit(Text[Pos]))
-				{
-					++Pos;
-					digits = true;
-				}
+				digits = ScanDigits() || digits;
 			}
 
 			if (!digits)
@@ -128,26 +152,7 @@ namespace mocca::gfx
 				return false;
 			}
 
-			if (Pos < size && (Text[Pos] == 'e' || Text[Pos] == 'E'))
-			{
-				std::size_t exponent = Pos;
-				++Pos;
-				if (Pos < size && (Text[Pos] == '+' || Text[Pos] == '-'))
-				{
-					++Pos;
-				}
-				if (Pos < size && isDigit(Text[Pos]))
-				{
-					while (Pos < size && isDigit(Text[Pos]))
-					{
-						++Pos;
-					}
-				}
-				else
-				{
-					Pos = exponent;
-				}
-			}
+			ScanExponent();
 
 			float parsed = 0.0F;
 			auto result =
@@ -177,345 +182,437 @@ namespace mocca::gfx
 		}
 	};
 
-	auto Path::ParsePathData(std::string_view data, Path& out)
-		-> ParseError
+	struct Pen
 	{
-		std::size_t previous = out.Segments().size();
-		Scanner scanner{.Text = data};
+		Vector2 Current{};
+		Vector2 SubpathStart{};
+		Vector2 LastCubicControl{};
+		Vector2 LastQuadControl{};
+		char LastCommand = '\0';
 
-		scanner.SkipWsp();
-		if (scanner.AtEnd())
+		[[nodiscard]] auto Offset(float x, float y) const -> Vector2
 		{
-			return {};
+			return Vector2{.X = Current.X + x, .Y = Current.Y + y};
 		}
 
-		Vector2 current{};
-		Vector2 subpathStart{};
-		Vector2 lastCubicControl{};
-		Vector2 lastQuadControl{};
-		bool haveSubpath = false;
-		char lastCommand = '\0';
-
-		auto fail = [&out, previous](
-						std::size_t offset,
-						std::string_view message
-					) -> ParseError
+		[[nodiscard]] auto ReflectedCubic() const -> Vector2
 		{
-			out.Truncate(previous);
-			return ParseError{.Ok = false, .Offset = offset, .Message = message};
-		};
+			return Vector2{
+				.X = (2.0F * Current.X) - LastCubicControl.X,
+				.Y = (2.0F * Current.Y) - LastCubicControl.Y,
+			};
+		}
 
-		while (!scanner.AtEnd())
+		[[nodiscard]] auto ReflectedQuad() const -> Vector2
 		{
-			scanner.SkipWsp();
-			if (scanner.AtEnd())
+			return Vector2{
+				.X = (2.0F * Current.X) - LastQuadControl.X,
+				.Y = (2.0F * Current.Y) - LastQuadControl.Y,
+			};
+		}
+	};
+
+	class PathParser
+	{
+	public:
+		PathParser(std::string_view data, Path& out)
+			: _in{.Text = data}, _out(out), _mark(out.Segments().size())
+		{
+		}
+
+		[[nodiscard]] auto Run() -> Path::ParseError;
+
+	private:
+		using MaybeError = std::optional<Path::ParseError>;
+
+		[[nodiscard]] auto _fail(std::string_view message) -> MaybeError
+		{
+			return _failAt(_in.Pos, message);
+		}
+
+		[[nodiscard]] auto _failAt(std::size_t offset, std::string_view message)
+			-> MaybeError
+		{
+			_out.Truncate(_mark);
+			return Path::ParseError{
+				.Ok = false,
+				.Offset = offset,
+				.Message = message,
+			};
+		}
+
+		[[nodiscard]] auto _readNumbers(float* values, std::size_t count)
+			-> MaybeError
+		{
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				if (!_in.ReadNumber(values[i]))
+				{
+					return _fail("expected a number");
+				}
+			}
+
+			return std::nullopt;
+		}
+
+		[[nodiscard]] auto _readPoint(bool relative, Vector2& point)
+			-> MaybeError;
+		[[nodiscard]] auto _command() -> MaybeError;
+		[[nodiscard]] auto _segment(char& command, bool first) -> MaybeError;
+		[[nodiscard]] auto _moveto(char& command, bool first) -> MaybeError;
+		[[nodiscard]] auto _lineto(bool relative) -> MaybeError;
+		[[nodiscard]] auto _horizontal(bool relative) -> MaybeError;
+		[[nodiscard]] auto _vertical(bool relative) -> MaybeError;
+		[[nodiscard]] auto _cubic(bool relative) -> MaybeError;
+		[[nodiscard]] auto _smoothCubic(bool relative) -> MaybeError;
+		[[nodiscard]] auto _quad(bool relative) -> MaybeError;
+		[[nodiscard]] auto _smoothQuad(bool relative) -> MaybeError;
+		[[nodiscard]] auto _arc(bool relative) -> MaybeError;
+
+		Scanner _in;
+		Path& _out;
+		std::size_t _mark;
+		Pen _pen;
+		bool _haveSubpath = false;
+	};
+
+	auto PathParser::_readPoint(bool relative, Vector2& point) -> MaybeError
+	{
+		float values[2] = {0.0F, 0.0F};
+		if (auto error = _readNumbers(values, 2))
+		{
+			return error;
+		}
+
+		point = relative ? _pen.Offset(values[0], values[1])
+						 : Vector2{.X = values[0], .Y = values[1]};
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_moveto(char& command, bool first) -> MaybeError
+	{
+		bool relative = command == 'm';
+
+		Vector2 point;
+		if (auto error = _readPoint(relative, point))
+		{
+			return error;
+		}
+
+		if (first)
+		{
+			_out.MoveTo(point.X, point.Y);
+			_pen.SubpathStart = point;
+			_haveSubpath = true;
+		}
+		else
+		{
+			_out.LineTo(point.X, point.Y);
+		}
+
+		_pen.Current = point;
+		_pen.LastCommand = command;
+		command = relative ? 'l' : 'L';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_lineto(bool relative) -> MaybeError
+	{
+		Vector2 point;
+		if (auto error = _readPoint(relative, point))
+		{
+			return error;
+		}
+
+		_out.LineTo(point.X, point.Y);
+		_pen.Current = point;
+		_pen.LastCommand = relative ? 'l' : 'L';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_horizontal(bool relative) -> MaybeError
+	{
+		float x = 0.0F;
+		if (auto error = _readNumbers(&x, 1))
+		{
+			return error;
+		}
+
+		float target = relative ? _pen.Current.X + x : x;
+
+		_out.LineTo(target, _pen.Current.Y);
+		_pen.Current.X = target;
+		_pen.LastCommand = relative ? 'h' : 'H';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_vertical(bool relative) -> MaybeError
+	{
+		float y = 0.0F;
+		if (auto error = _readNumbers(&y, 1))
+		{
+			return error;
+		}
+
+		float target = relative ? _pen.Current.Y + y : y;
+
+		_out.LineTo(_pen.Current.X, target);
+		_pen.Current.Y = target;
+		_pen.LastCommand = relative ? 'v' : 'V';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_cubic(bool relative) -> MaybeError
+	{
+		float values[6] = {};
+		if (auto error = _readNumbers(values, 6))
+		{
+			return error;
+		}
+
+		Vector2 c1{.X = values[0], .Y = values[1]};
+		Vector2 c2{.X = values[2], .Y = values[3]};
+		Vector2 end{.X = values[4], .Y = values[5]};
+
+		if (relative)
+		{
+			c1 = _pen.Offset(c1.X, c1.Y);
+			c2 = _pen.Offset(c2.X, c2.Y);
+			end = _pen.Offset(end.X, end.Y);
+		}
+
+		_out.CubicTo(c1.X, c1.Y, c2.X, c2.Y, end.X, end.Y);
+		_pen.LastCubicControl = c2;
+		_pen.Current = end;
+		_pen.LastCommand = relative ? 'c' : 'C';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_smoothCubic(bool relative) -> MaybeError
+	{
+		float values[4] = {};
+		if (auto error = _readNumbers(values, 4))
+		{
+			return error;
+		}
+
+		Vector2 c2{.X = values[0], .Y = values[1]};
+		Vector2 end{.X = values[2], .Y = values[3]};
+
+		if (relative)
+		{
+			c2 = _pen.Offset(c2.X, c2.Y);
+			end = _pen.Offset(end.X, end.Y);
+		}
+
+		Vector2 c1 = isCubicCommand(_pen.LastCommand) ? _pen.ReflectedCubic()
+													  : _pen.Current;
+
+		_out.CubicTo(c1.X, c1.Y, c2.X, c2.Y, end.X, end.Y);
+		_pen.LastCubicControl = c2;
+		_pen.Current = end;
+		_pen.LastCommand = relative ? 's' : 'S';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_quad(bool relative) -> MaybeError
+	{
+		float values[4] = {};
+		if (auto error = _readNumbers(values, 4))
+		{
+			return error;
+		}
+
+		Vector2 control{.X = values[0], .Y = values[1]};
+		Vector2 end{.X = values[2], .Y = values[3]};
+
+		if (relative)
+		{
+			control = _pen.Offset(control.X, control.Y);
+			end = _pen.Offset(end.X, end.Y);
+		}
+
+		_out.QuadTo(control.X, control.Y, end.X, end.Y);
+		_pen.LastQuadControl = control;
+		_pen.Current = end;
+		_pen.LastCommand = relative ? 'q' : 'Q';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_smoothQuad(bool relative) -> MaybeError
+	{
+		Vector2 end;
+		if (auto error = _readPoint(relative, end))
+		{
+			return error;
+		}
+
+		Vector2 control = isQuadCommand(_pen.LastCommand) ? _pen.ReflectedQuad()
+														  : _pen.Current;
+
+		_out.QuadTo(control.X, control.Y, end.X, end.Y);
+		_pen.LastQuadControl = control;
+		_pen.Current = end;
+		_pen.LastCommand = relative ? 't' : 'T';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_arc(bool relative) -> MaybeError
+	{
+		float head[3] = {};
+		if (auto error = _readNumbers(head, 3))
+		{
+			return error;
+		}
+
+		bool largeArc = false;
+		if (!_in.ReadFlag(largeArc))
+		{
+			return _fail("expected an arc flag (0 or 1)");
+		}
+
+		bool sweep = false;
+		if (!_in.ReadFlag(sweep))
+		{
+			return _fail("expected an arc flag (0 or 1)");
+		}
+
+		Vector2 end;
+		if (auto error = _readPoint(relative, end))
+		{
+			return error;
+		}
+
+		_out.ArcTo(head[0], head[1], head[2], largeArc, sweep, end.X, end.Y);
+		_pen.Current = end;
+		_pen.LastCommand = relative ? 'a' : 'A';
+
+		return std::nullopt;
+	}
+
+	auto PathParser::_segment(char& command, bool first) -> MaybeError
+	{
+		switch (command)
+		{
+		case 'M':
+		case 'm':
+			return _moveto(command, first);
+		case 'L':
+		case 'l':
+			return _lineto(command == 'l');
+		case 'H':
+		case 'h':
+			return _horizontal(command == 'h');
+		case 'V':
+		case 'v':
+			return _vertical(command == 'v');
+		case 'C':
+		case 'c':
+			return _cubic(command == 'c');
+		case 'S':
+		case 's':
+			return _smoothCubic(command == 's');
+		case 'Q':
+		case 'q':
+			return _quad(command == 'q');
+		case 'T':
+		case 't':
+			return _smoothQuad(command == 't');
+		case 'A':
+		case 'a':
+			return _arc(command == 'a');
+		default:
+			return std::nullopt;
+		}
+	}
+
+	auto PathParser::_command() -> MaybeError
+	{
+		std::size_t offset = _in.Pos;
+		char command = _in.Text[_in.Pos];
+
+		if (!isCommand(command))
+		{
+			return _failAt(offset, "expected a path command");
+		}
+
+		if (!_haveSubpath && command != 'M' && command != 'm')
+		{
+			return _failAt(offset, "path data must begin with a moveto");
+		}
+
+		++_in.Pos;
+
+		if (command == 'Z' || command == 'z')
+		{
+			_out.Close();
+			_pen.Current = _pen.SubpathStart;
+			_pen.LastCommand = command;
+			return std::nullopt;
+		}
+
+		bool first = true;
+
+		while (true)
+		{
+			_in.SkipCommaWsp();
+			if (!_in.NumberAhead())
 			{
 				break;
 			}
 
-			std::size_t commandOffset = scanner.Pos;
-			char command = scanner.Text[scanner.Pos];
-
-			if (!isCommand(command))
+			if (auto error = _segment(command, first))
 			{
-				return fail(commandOffset, "expected a path command");
+				return error;
 			}
 
-			if (!haveSubpath && command != 'M' && command != 'm')
+			first = false;
+		}
+
+		if (first)
+		{
+			return _fail("expected a number");
+		}
+
+		return std::nullopt;
+	}
+
+	auto PathParser::Run() -> Path::ParseError
+	{
+		_in.SkipWsp();
+		if (_in.AtEnd())
+		{
+			return {};
+		}
+
+		while (!_in.AtEnd())
+		{
+			_in.SkipWsp();
+			if (_in.AtEnd())
 			{
-				return fail(
-					commandOffset,
-					"path data must begin with a moveto"
-				);
+				break;
 			}
 
-			++scanner.Pos;
-
-			if (command == 'Z' || command == 'z')
+			if (auto error = _command())
 			{
-				out.Close();
-				current = subpathStart;
-				lastCommand = command;
-				continue;
-			}
-
-			bool first = true;
-
-			while (true)
-			{
-				scanner.SkipCommaWsp();
-				if (!scanner.NumberAhead())
-				{
-					break;
-				}
-
-				if (command == 'M' || command == 'm')
-				{
-					float x = 0.0F;
-					float y = 0.0F;
-					if (!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'm';
-					Vector2 point = relative
-											  ? Vector2{
-													.X = current.X + x,
-													.Y = current.Y + y,
-												}
-											  : Vector2{.X = x, .Y = y};
-
-					if (first)
-					{
-						out.MoveTo(point.X, point.Y);
-						subpathStart = point;
-						haveSubpath = true;
-					}
-					else
-					{
-						out.LineTo(point.X, point.Y);
-					}
-
-					current = point;
-					lastCommand = command;
-					command = relative ? 'l' : 'L';
-				}
-				else if (command == 'L' || command == 'l')
-				{
-					float x = 0.0F;
-					float y = 0.0F;
-					if (!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'l';
-					Vector2 point = relative
-											  ? Vector2{
-													.X = current.X + x,
-													.Y = current.Y + y,
-												}
-											  : Vector2{.X = x, .Y = y};
-
-					out.LineTo(point.X, point.Y);
-					current = point;
-					lastCommand = command;
-				}
-				else if (command == 'H' || command == 'h')
-				{
-					float x = 0.0F;
-					if (!scanner.ReadNumber(x))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'h';
-					float target = relative ? current.X + x : x;
-
-					out.LineTo(target, current.Y);
-					current.X = target;
-					lastCommand = command;
-				}
-				else if (command == 'V' || command == 'v')
-				{
-					float y = 0.0F;
-					if (!scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'v';
-					float target = relative ? current.Y + y : y;
-
-					out.LineTo(current.X, target);
-					current.Y = target;
-					lastCommand = command;
-				}
-				else if (command == 'C' || command == 'c')
-				{
-					float c1x = 0.0F;
-					float c1y = 0.0F;
-					float c2x = 0.0F;
-					float c2y = 0.0F;
-					float x = 0.0F;
-					float y = 0.0F;
-
-					if (!scanner.ReadNumber(c1x) || !scanner.ReadNumber(c1y) ||
-						!scanner.ReadNumber(c2x) || !scanner.ReadNumber(c2y) ||
-						!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'c';
-					if (relative)
-					{
-						c1x += current.X;
-						c1y += current.Y;
-						c2x += current.X;
-						c2y += current.Y;
-						x += current.X;
-						y += current.Y;
-					}
-
-					out.CubicTo(c1x, c1y, c2x, c2y, x, y);
-					lastCubicControl = {.X = c2x, .Y = c2y};
-					current = {.X = x, .Y = y};
-					lastCommand = command;
-				}
-				else if (command == 'S' || command == 's')
-				{
-					float c2x = 0.0F;
-					float c2y = 0.0F;
-					float x = 0.0F;
-					float y = 0.0F;
-
-					if (!scanner.ReadNumber(c2x) || !scanner.ReadNumber(c2y) ||
-						!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 's';
-					if (relative)
-					{
-						c2x += current.X;
-						c2y += current.Y;
-						x += current.X;
-						y += current.Y;
-					}
-
-					Vector2 c1 =
-						isCubicCommand(lastCommand)
-							? Vector2{
-								  .X = (2.0F * current.X) - lastCubicControl.X,
-								  .Y = (2.0F * current.Y) -
-									   lastCubicControl.Y,
-							  }
-							: current;
-
-					out.CubicTo(c1.X, c1.Y, c2x, c2y, x, y);
-					lastCubicControl = {.X = c2x, .Y = c2y};
-					current = {.X = x, .Y = y};
-					lastCommand = command;
-				}
-				else if (command == 'Q' || command == 'q')
-				{
-					float cx = 0.0F;
-					float cy = 0.0F;
-					float x = 0.0F;
-					float y = 0.0F;
-
-					if (!scanner.ReadNumber(cx) || !scanner.ReadNumber(cy) ||
-						!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'q';
-					if (relative)
-					{
-						cx += current.X;
-						cy += current.Y;
-						x += current.X;
-						y += current.Y;
-					}
-
-					out.QuadTo(cx, cy, x, y);
-					lastQuadControl = {.X = cx, .Y = cy};
-					current = {.X = x, .Y = y};
-					lastCommand = command;
-				}
-				else if (command == 'T' || command == 't')
-				{
-					float x = 0.0F;
-					float y = 0.0F;
-
-					if (!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 't';
-					if (relative)
-					{
-						x += current.X;
-						y += current.Y;
-					}
-
-					Vector2 control =
-						isQuadCommand(lastCommand)
-							? Vector2{
-								  .X = (2.0F * current.X) - lastQuadControl.X,
-								  .Y = (2.0F * current.Y) -
-									   lastQuadControl.Y,
-							  }
-							: current;
-
-					out.QuadTo(control.X, control.Y, x, y);
-					lastQuadControl = control;
-					current = {.X = x, .Y = y};
-					lastCommand = command;
-				}
-				else if (command == 'A' || command == 'a')
-				{
-					float rx = 0.0F;
-					float ry = 0.0F;
-					float rotation = 0.0F;
-					float x = 0.0F;
-					float y = 0.0F;
-					bool largeArc = false;
-					bool sweep = false;
-
-					if (!scanner.ReadNumber(rx) || !scanner.ReadNumber(ry) ||
-						!scanner.ReadNumber(rotation))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					if (!scanner.ReadFlag(largeArc))
-					{
-						return fail(
-							scanner.Pos,
-							"expected an arc flag (0 or 1)"
-						);
-					}
-
-					if (!scanner.ReadFlag(sweep))
-					{
-						return fail(
-							scanner.Pos,
-							"expected an arc flag (0 or 1)"
-						);
-					}
-
-					if (!scanner.ReadNumber(x) || !scanner.ReadNumber(y))
-					{
-						return fail(scanner.Pos, "expected a number");
-					}
-
-					bool relative = command == 'a';
-					if (relative)
-					{
-						x += current.X;
-						y += current.Y;
-					}
-
-					out.ArcTo(rx, ry, rotation, largeArc, sweep, x, y);
-					current = {.X = x, .Y = y};
-					lastCommand = command;
-				}
-
-				first = false;
-			}
-
-			if (first)
-			{
-				return fail(scanner.Pos, "expected a number");
+				return *error;
 			}
 		}
 
 		return {};
+	}
+
+	auto Path::ParsePathData(std::string_view data, Path& out) -> ParseError
+	{
+		return PathParser(data, out).Run();
 	}
 }

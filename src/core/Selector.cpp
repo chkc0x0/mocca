@@ -6,6 +6,7 @@
 #include "core/Surface.h"
 #include <algorithm>
 #include <cctype>
+#include <optional>
 
 namespace mocca
 {
@@ -47,10 +48,32 @@ namespace mocca
 		return std::string(text.substr(begin, i - begin));
 	}
 
-	auto isShapeKeyword(std::string_view name) -> bool
+	struct ShapeKeyword
 	{
-		return name == "first-child" || name == "last-child" ||
-			   name == "only-child" || name == "root" || name == "empty";
+		std::string_view Name;
+		detail::ShapeFlag Flag;
+	};
+
+	constexpr ShapeKeyword ShapeKeywords[] = {
+		{.Name = "first-child", .Flag = detail::ShapeFlag::FirstChild},
+		{.Name = "last-child", .Flag = detail::ShapeFlag::LastChild},
+		{.Name = "only-child", .Flag = detail::ShapeFlag::OnlyChild},
+		{.Name = "root", .Flag = detail::ShapeFlag::Root},
+		{.Name = "empty", .Flag = detail::ShapeFlag::Empty},
+	};
+
+	auto shapeFlagFromName(std::string_view name)
+		-> std::optional<detail::ShapeFlag>
+	{
+		for (const auto& keyword : ShapeKeywords)
+		{
+			if (keyword.Name == name)
+			{
+				return keyword.Flag;
+			}
+		}
+
+		return std::nullopt;
 	}
 
 	void Selector::_fail(std::string_view reason)
@@ -89,243 +112,8 @@ namespace mocca
 		{
 			Compound compound;
 
-			if (text[i] == '*')
+			if (!_parseCompound(text, i, compound))
 			{
-				compound.Kind = "*";
-				i++;
-			}
-			else if (isNameByte(text[i]))
-			{
-				compound.Kind = readName(text, i);
-			}
-
-			for (;;)
-			{
-				if (i >= text.size())
-				{
-					break;
-				}
-
-				if (text[i] == '#')
-				{
-					i++;
-
-					if (i < text.size() && text[i] == '#')
-					{
-						i++;
-						auto surface = readName(text, i);
-						if (surface.empty())
-						{
-							_fail("## needs a surface id");
-							return;
-						}
-
-						if (!compound.SurfaceId.empty())
-						{
-							_fail("more than one surface id in a compound");
-							return;
-						}
-
-						compound.SurfaceId = std::move(surface);
-						continue;
-					}
-
-					auto name = readName(text, i);
-					if (name.empty())
-					{
-						_fail("an id needs a name");
-						return;
-					}
-
-					if (!compound.Id.empty())
-					{
-						_fail("more than one id in a compound");
-						return;
-					}
-
-					compound.Id = std::move(name);
-					continue;
-				}
-
-				if (text[i] == '.')
-				{
-					i++;
-					auto name = readName(text, i);
-					if (name.empty())
-					{
-						_fail("a class needs a name");
-						return;
-					}
-
-					compound.Classes.push_back(std::move(name));
-					continue;
-				}
-
-				if (text[i] != ':')
-				{
-					break;
-				}
-
-				i++;
-
-				if (i < text.size() && text[i] == ':')
-				{
-					i++;
-					if (readName(text, i) != "part")
-					{
-						_fail("only ::part() is a known pseudo element");
-						return;
-					}
-
-					if (!compound.Part.empty())
-					{
-						_fail("more than one part in a compound");
-						return;
-					}
-
-					if (i >= text.size() || text[i] != '(')
-					{
-						_fail("::part needs a name in parentheses");
-						return;
-					}
-
-					i++;
-
-					while (i < text.size() && isSpace(text[i]))
-					{
-						i++;
-					}
-
-					compound.Part = readName(text, i);
-					if (compound.Part.empty())
-					{
-						_fail("::part needs a name");
-						return;
-					}
-
-					while (i < text.size() && isSpace(text[i]))
-					{
-						i++;
-					}
-
-					if (i >= text.size() || text[i] != ')')
-					{
-						_fail("unclosed ::part()");
-						return;
-					}
-
-					i++;
-					continue;
-				}
-
-				auto name = readName(text, i);
-				if (name.empty())
-				{
-					_fail("a pseudo class needs a name");
-					return;
-				}
-
-				if (i < text.size() && text[i] == '(')
-				{
-					i++;
-
-					std::size_t begin = i;
-					while (i < text.size() && text[i] != ')')
-					{
-						i++;
-					}
-
-					if (i >= text.size())
-					{
-						_fail("unclosed pseudo class arguments");
-						return;
-					}
-
-					std::string_view arg = text.substr(begin, i - begin);
-					i++;
-
-					if (name != "nth-child")
-					{
-						_fail("unknown functional pseudo class");
-						return;
-					}
-
-					auto value = 0;
-					try
-					{
-						value = std::stoi(std::string(arg));
-					}
-					catch (const std::exception&)
-					{
-						_fail(":nth-child needs a number");
-						return;
-					}
-
-					if (value < 1)
-					{
-						_fail(":nth-child counts from 1");
-						return;
-					}
-
-					compound.Shape |= static_cast<std::uint32_t>(
-						detail::ShapeFlag::NthChild
-					);
-					compound.Nth = value;
-					continue;
-				}
-
-				if (auto state = detail::stateFromName(name);
-					state != ElementState::None)
-				{
-					compound.StateBits |= detail::stateMask(state);
-				}
-				else if (isShapeKeyword(name))
-				{
-					using detail::ShapeFlag;
-
-					if (name == "first-child")
-					{
-						compound.Shape |= static_cast<std::uint32_t>(
-							ShapeFlag::FirstChild
-						);
-					}
-					else if (name == "last-child")
-					{
-						compound.Shape |= static_cast<std::uint32_t>(
-							ShapeFlag::LastChild
-						);
-					}
-					else if (name == "only-child")
-					{
-						compound.Shape |= static_cast<std::uint32_t>(
-							ShapeFlag::OnlyChild
-						);
-					}
-					else if (name == "root")
-					{
-						compound.Shape |= static_cast<std::uint32_t>(
-							ShapeFlag::Root
-						);
-					}
-					else
-					{
-						compound.Shape |= static_cast<std::uint32_t>(
-							ShapeFlag::Empty
-						);
-					}
-				}
-				else
-				{
-					compound.States.push_back(std::move(name));
-				}
-			}
-
-			if (compound.Kind.empty() && compound.Id.empty() &&
-				compound.SurfaceId.empty() && compound.Classes.empty() &&
-				compound.States.empty() && compound.StateBits == 0 &&
-				compound.Shape == 0 && compound.Part.empty())
-			{
-				_fail("empty compound");
 				return;
 			}
 
@@ -350,41 +138,322 @@ namespace mocca
 				return;
 			}
 
-			if (text[i] == '>' || text[i] == '+' || text[i] == '~')
+			if (!_parseCombinator(text, i, hadSpace, op))
 			{
-				op = (text[i] == '>')	? Combinator::Child
-					 : (text[i] == '+') ? Combinator::NextSibling
-										: Combinator::LaterSibling;
-				i++;
-
-				while (i < text.size() && isSpace(text[i]))
-				{
-					i++;
-				}
-
-				if (i >= text.size())
-				{
-					_fail("a combinator needs something after it");
-					return;
-				}
-
-				continue;
-			}
-
-			if (!hadSpace)
-			{
-				_fail("unexpected character");
 				return;
 			}
-
-			op = Combinator::Descendant;
 		}
 
 		_valid = true;
+		_summarize();
+	}
 
+	auto Selector::_parseCompound(
+		std::string_view text,
+		std::size_t& i,
+		Compound& compound
+	) -> bool
+	{
+		if (text[i] == '*')
+		{
+			compound.Kind = "*";
+			i++;
+		}
+		else if (isNameByte(text[i]))
+		{
+			compound.Kind = readName(text, i);
+		}
+
+		for (;;)
+		{
+			if (i >= text.size())
+			{
+				break;
+			}
+
+			if (text[i] == '#')
+			{
+				if (!_parseId(text, i, compound))
+				{
+					return false;
+				}
+			}
+			else if (text[i] == '.')
+			{
+				i++;
+
+				auto name = readName(text, i);
+				if (name.empty())
+				{
+					_fail("a class needs a name");
+					return false;
+				}
+
+				compound.Classes.push_back(std::move(name));
+			}
+			else if (text[i] == ':')
+			{
+				i++;
+
+				if (!_parsePseudo(text, i, compound))
+				{
+					return false;
+				}
+			}
+			else
+			{
+				break;
+			}
+		}
+
+		if (compound.Kind.empty() && compound.Id.empty() &&
+			compound.SurfaceId.empty() && compound.Classes.empty() &&
+			compound.States.empty() && compound.StateBits == 0 &&
+			compound.Shape == 0 && compound.Part.empty())
+		{
+			_fail("empty compound");
+			return false;
+		}
+
+		return true;
+	}
+
+	auto Selector::_parseId(
+		std::string_view text,
+		std::size_t& i,
+		Compound& compound
+	) -> bool
+	{
+		i++;
+
+		if (i < text.size() && text[i] == '#')
+		{
+			i++;
+
+			auto surface = readName(text, i);
+			if (surface.empty())
+			{
+				_fail("## needs a surface id");
+				return false;
+			}
+
+			if (!compound.SurfaceId.empty())
+			{
+				_fail("more than one surface id in a compound");
+				return false;
+			}
+
+			compound.SurfaceId = std::move(surface);
+			return true;
+		}
+
+		auto name = readName(text, i);
+		if (name.empty())
+		{
+			_fail("an id needs a name");
+			return false;
+		}
+
+		if (!compound.Id.empty())
+		{
+			_fail("more than one id in a compound");
+			return false;
+		}
+
+		compound.Id = std::move(name);
+		return true;
+	}
+
+	auto Selector::_parsePseudo(
+		std::string_view text,
+		std::size_t& i,
+		Compound& compound
+	) -> bool
+	{
+		if (i < text.size() && text[i] == ':')
+		{
+			return _parsePart(text, i, compound);
+		}
+
+		auto name = readName(text, i);
+		if (name.empty())
+		{
+			_fail("a pseudo class needs a name");
+			return false;
+		}
+
+		if (i < text.size() && text[i] == '(')
+		{
+			i++;
+
+			std::size_t begin = i;
+			while (i < text.size() && text[i] != ')')
+			{
+				i++;
+			}
+
+			if (i >= text.size())
+			{
+				_fail("unclosed pseudo class arguments");
+				return false;
+			}
+
+			std::string_view arg = text.substr(begin, i - begin);
+			i++;
+
+			if (name != "nth-child")
+			{
+				_fail("unknown functional pseudo class");
+				return false;
+			}
+
+			auto value = 0;
+			try
+			{
+				value = std::stoi(std::string(arg));
+			}
+			catch (const std::exception&)
+			{
+				_fail(":nth-child needs a number");
+				return false;
+			}
+
+			if (value < 1)
+			{
+				_fail(":nth-child counts from 1");
+				return false;
+			}
+
+			compound.Shape |= static_cast<std::uint32_t>(
+				detail::ShapeFlag::NthChild
+			);
+			compound.Nth = value;
+			return true;
+		}
+
+		ApplyPseudoName(name, compound);
+		return true;
+	}
+
+	auto Selector::_parsePart(
+		std::string_view text,
+		std::size_t& i,
+		Compound& compound
+	) -> bool
+	{
+		i++;
+
+		if (readName(text, i) != "part")
+		{
+			_fail("only ::part() is a known pseudo element");
+			return false;
+		}
+
+		if (!compound.Part.empty())
+		{
+			_fail("more than one part in a compound");
+			return false;
+		}
+
+		if (i >= text.size() || text[i] != '(')
+		{
+			_fail("::part needs a name in parentheses");
+			return false;
+		}
+
+		i++;
+
+		while (i < text.size() && isSpace(text[i]))
+		{
+			i++;
+		}
+
+		auto name = readName(text, i);
+		if (name.empty())
+		{
+			_fail("::part needs a name");
+			return false;
+		}
+
+		while (i < text.size() && isSpace(text[i]))
+		{
+			i++;
+		}
+
+		if (i >= text.size() || text[i] != ')')
+		{
+			_fail("unclosed ::part()");
+			return false;
+		}
+
+		i++;
+
+		compound.Part = std::move(name);
+		return true;
+	}
+
+	void Selector::ApplyPseudoName(std::string_view name, Compound& compound)
+	{
+		if (auto state = detail::stateFromName(name);
+			state != ElementState::None)
+		{
+			compound.StateBits |= detail::stateMask(state);
+			return;
+		}
+
+		if (auto flag = shapeFlagFromName(name); flag.has_value())
+		{
+			compound.Shape |= static_cast<std::uint32_t>(*flag);
+			return;
+		}
+
+		compound.States.emplace_back(name);
+	}
+
+	auto Selector::_parseCombinator(
+		std::string_view text,
+		std::size_t& i,
+		bool hadSpace,
+		Combinator& op
+	) -> bool
+	{
+		if (text[i] == '>' || text[i] == '+' || text[i] == '~')
+		{
+			op = (text[i] == '>')	? Combinator::Child
+				 : (text[i] == '+') ? Combinator::NextSibling
+									: Combinator::LaterSibling;
+			i++;
+
+			while (i < text.size() && isSpace(text[i]))
+			{
+				i++;
+			}
+
+			if (i >= text.size())
+			{
+				_fail("a combinator needs something after it");
+				return false;
+			}
+
+			return true;
+		}
+
+		if (!hadSpace)
+		{
+			_fail("unexpected character");
+			return false;
+		}
+
+		op = Combinator::Descendant;
+		return true;
+	}
+
+	void Selector::_summarize()
+	{
 		std::uint32_t a = 0;
 		std::uint32_t b = 0;
 		std::uint32_t c = 0;
+		bool structural = false;
 
 		for (const auto& step : _steps)
 		{
@@ -398,147 +467,162 @@ namespace mocca
 			b += m.SurfaceId.empty() ? 0U : 1U;
 			c += (!m.Kind.empty() && m.Kind != "*") ? 1U : 0U;
 			c += m.Part.empty() ? 0U : 1U;
+
+			if (step.Op == Combinator::NextSibling ||
+				step.Op == Combinator::LaterSibling || m.Shape != 0)
+			{
+				structural = true;
+			}
 		}
 
 		_specificity = 1 + ((std::min(a, 1023U) << 20U) |
 							(std::min(b, 1023U) << 10U) | std::min(c, 1023U));
-
-		_structural = false;
-		for (const auto& step : _steps)
-		{
-			if (step.Op == Combinator::NextSibling ||
-				step.Op == Combinator::LaterSibling || step.Match.Shape != 0)
-			{
-				_structural = true;
-			}
-		}
+		_structural = structural;
 	}
 
-	auto matchCompound(const auto& compound, const detail::Node& node)
-		-> std::optional<std::size_t>
+	auto matchId(const auto& compound, const detail::Node& node) -> bool
 	{
-		std::size_t consumedClasses = 0;
-		if (!compound.Id.empty() && node.ElementId != compound.Id)
+		return compound.Id.empty() || node.ElementId == compound.Id;
+	}
+
+	auto isBare(const auto& compound) -> bool
+	{
+		return compound.Id.empty() && compound.Kind.empty() &&
+			   compound.Classes.empty() && compound.States.empty() &&
+			   compound.StateBits == 0 && compound.Shape == 0 &&
+			   compound.Part.empty();
+	}
+
+	auto matchSurface(const auto& compound, const detail::Node& node) -> bool
+	{
+		if (compound.SurfaceId.empty())
 		{
-			return std::nullopt;
+			return true;
 		}
 
-		if (!compound.SurfaceId.empty())
+		if (node.Surface == nullptr ||
+			node.Surface->GetId() != compound.SurfaceId)
 		{
-			if (node.Surface == nullptr ||
-				node.Surface->GetId() != compound.SurfaceId)
-			{
-				return std::nullopt;
-			}
-
-			bool bare = compound.Id.empty() && compound.Kind.empty() &&
-						compound.Classes.empty() && compound.States.empty() &&
-						compound.StateBits == 0 && compound.Shape == 0 &&
-						compound.Part.empty();
-
-			if (bare && node.Parent != nullptr)
-			{
-				return std::nullopt;
-			}
+			return false;
 		}
 
-		if (!compound.Kind.empty() && compound.Kind != "*")
+		return !(isBare(compound) && node.Parent != nullptr);
+	}
+
+	auto qualifiedName(
+		std::string_view kind,
+		const std::vector<std::string>& classes,
+		std::size_t count
+	) -> std::string
+	{
+		std::string name(kind);
+
+		for (std::size_t i = 0; i < count; ++i)
 		{
-			const std::string& kind = compound.Kind;
-
-			if (kind == "box")
-			{
-				if (!node.IsBox())
-				{
-					return std::nullopt;
-				}
-			}
-			else if (kind == "text")
-			{
-				if (!node.IsText())
-				{
-					return std::nullopt;
-				}
-			}
-			else if (kind == "component")
-			{
-				if (!node.IsComponent())
-				{
-					return std::nullopt;
-				}
-			}
-			else if (kind == "fragment")
-			{
-				if (!node.IsFragment())
-				{
-					return std::nullopt;
-				}
-			}
-			else if (kind == "path")
-			{
-				if (!node.IsPath())
-				{
-					return std::nullopt;
-				}
-			}
-			else
-			{
-				if (!node.IsComponent())
-				{
-					return std::nullopt;
-				}
-
-				std::string_view full =
-					std::get<ComponentElement>(node.Kind).Name;
-
-				bool matched = false;
-				for (std::size_t take = compound.Classes.size() + 1; take > 0;
-					 --take)
-				{
-					std::string candidate(kind);
-					for (std::size_t i = 0; i + 1 < take; ++i)
-					{
-						candidate.push_back('.');
-						candidate += compound.Classes[i];
-					}
-
-					if (componentNameMatches(full, candidate))
-					{
-						consumedClasses = take - 1;
-						matched = true;
-						break;
-					}
-				}
-
-				if (!matched)
-				{
-					return std::nullopt;
-				}
-			}
+			name.push_back('.');
+			name += classes[i];
 		}
 
-		for (std::size_t c = consumedClasses; c < compound.Classes.size(); ++c)
+		return name;
+	}
+
+	auto matchKind(
+		const auto& compound,
+		const detail::Node& node,
+		std::size_t& consumedClasses
+	) -> bool
+	{
+		if (compound.Kind.empty() || compound.Kind == "*")
 		{
-			const std::string& name = compound.Classes[c];
-			if (!node.HasClass(name))
+			return true;
+		}
+
+		const std::string& kind = compound.Kind;
+
+		if (kind == "box")
+		{
+			return node.IsBox();
+		}
+
+		if (kind == "text")
+		{
+			return node.IsText();
+		}
+
+		if (kind == "component")
+		{
+			return node.IsComponent();
+		}
+
+		if (kind == "fragment")
+		{
+			return node.IsFragment();
+		}
+
+		if (kind == "path")
+		{
+			return node.IsPath();
+		}
+
+		if (!node.IsComponent())
+		{
+			return false;
+		}
+
+		std::string_view full = std::get<ComponentElement>(node.Kind).Name;
+
+		for (std::size_t take = compound.Classes.size() + 1; take > 0; --take)
+		{
+			if (componentNameMatches(
+					full,
+					qualifiedName(kind, compound.Classes, take - 1)
+				))
 			{
-				return std::nullopt;
+				consumedClasses = take - 1;
+				return true;
 			}
 		}
 
+		return false;
+	}
+
+	auto matchClasses(
+		const auto& compound,
+		const detail::Node& node,
+		std::size_t from
+	) -> bool
+	{
+		for (std::size_t c = from; c < compound.Classes.size(); ++c)
+		{
+			if (!node.HasClass(compound.Classes[c]))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	auto matchStates(const auto& compound, const detail::Node& node) -> bool
+	{
 		if ((node.States & compound.StateBits) != compound.StateBits)
 		{
-			return std::nullopt;
+			return false;
 		}
 
 		for (const std::string& state : compound.States)
 		{
 			if (!node.HasState(state))
 			{
-				return std::nullopt;
+				return false;
 			}
 		}
 
+		return true;
+	}
+
+	auto matchShape(const auto& compound, const detail::Node& node) -> bool
+	{
 		using detail::ShapeFlag;
 
 		auto flags = compound.Shape;
@@ -547,40 +631,57 @@ namespace mocca
 
 		if (wants(ShapeFlag::Root) && node.Parent != nullptr)
 		{
-			return std::nullopt;
+			return false;
 		}
 
 		if (wants(ShapeFlag::Empty) && !node.Children.empty())
 		{
-			return std::nullopt;
+			return false;
 		}
 
-		if (wants(ShapeFlag::FirstChild) || wants(ShapeFlag::LastChild) ||
-			wants(ShapeFlag::OnlyChild) || wants(ShapeFlag::NthChild))
+		bool siblingDependent = wants(ShapeFlag::FirstChild) ||
+									  wants(ShapeFlag::LastChild) ||
+									  wants(ShapeFlag::OnlyChild) ||
+									  wants(ShapeFlag::NthChild);
+
+		if (!siblingDependent)
 		{
-			bool hasPrevious = node.PreviousSibling() != nullptr;
-			bool hasNext = node.NextSibling() != nullptr;
+			return true;
+		}
 
-			if (wants(ShapeFlag::FirstChild) && hasPrevious)
-			{
-				return std::nullopt;
-			}
+		bool hasPrevious = node.PreviousSibling() != nullptr;
+		bool hasNext = node.NextSibling() != nullptr;
 
-			if (wants(ShapeFlag::LastChild) && hasNext)
-			{
-				return std::nullopt;
-			}
+		if (wants(ShapeFlag::FirstChild) && hasPrevious)
+		{
+			return false;
+		}
 
-			if (wants(ShapeFlag::OnlyChild) && (hasPrevious || hasNext))
-			{
-				return std::nullopt;
-			}
+		if (wants(ShapeFlag::LastChild) && hasNext)
+		{
+			return false;
+		}
 
-			if (wants(ShapeFlag::NthChild) &&
-				node.SiblingIndex() + 1 != compound.Nth)
-			{
-				return std::nullopt;
-			}
+		if (wants(ShapeFlag::OnlyChild) && (hasPrevious || hasNext))
+		{
+			return false;
+		}
+
+		return !wants(ShapeFlag::NthChild) ||
+			   node.SiblingIndex() + 1 == compound.Nth;
+	}
+
+	auto matchCompound(const auto& compound, const detail::Node& node)
+		-> std::optional<std::size_t>
+	{
+		std::size_t consumedClasses = 0;
+
+		if (!matchId(compound, node) || !matchSurface(compound, node) ||
+			!matchKind(compound, node, consumedClasses) ||
+			!matchClasses(compound, node, consumedClasses) ||
+			!matchStates(compound, node) || !matchShape(compound, node))
+		{
+			return std::nullopt;
 		}
 
 		return consumedClasses;
