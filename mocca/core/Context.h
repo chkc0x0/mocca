@@ -152,17 +152,17 @@ namespace mocca
 		{
 			_inputThisFrame = true;
 		}
-		
+
 		[[nodiscard]] auto HadInputThisFrame() const -> bool
 		{
 			return _inputThisFrame;
 		}
-		
+
 		void ClearFrameInput()
 		{
 			_inputThisFrame = false;
 		}
-		
+
 	private:
 		struct ContextValue
 		{
@@ -213,6 +213,30 @@ namespace mocca
 		);
 		auto _resolveProvider(std::uint64_t keyId, bool consume = true)
 			-> detail::NodeId;
+
+		[[nodiscard]] auto _providerAt(
+			detail::NodeId id,
+			std::uint64_t keyId,
+			std::unordered_set<detail::NodeId>& seen
+		) const -> bool;
+		[[nodiscard]] auto _providerInNodeChain(
+			detail::Node* node,
+			std::uint64_t keyId,
+			std::unordered_set<detail::NodeId>& seen
+		) const -> detail::NodeId;
+		[[nodiscard]] auto _providerInAncestors(
+			std::uint64_t keyId,
+			std::unordered_set<detail::NodeId>& seen
+		) const -> detail::NodeId;
+		[[nodiscard]] auto _providerInRenders(
+			std::uint64_t keyId,
+			std::unordered_set<detail::NodeId>& seen
+		) const -> detail::NodeId;
+		[[nodiscard]] auto _providerAcrossSurfaces(
+			Surface* surface,
+			std::uint64_t keyId,
+			std::unordered_set<detail::NodeId>& seen
+		) -> detail::NodeId;
 		void _endRender(detail::NodeId component);
 		void _removeComponents(const std::unordered_set<detail::NodeId>& ids);
 		void _invalidateConsumersOfKey(std::uint64_t keyId);

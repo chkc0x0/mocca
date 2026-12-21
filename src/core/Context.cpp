@@ -123,68 +123,79 @@ namespace mocca
 		state.Provided.insert(keyId);
 	}
 
-	auto Context::_resolveProvider(std::uint64_t keyId, bool consume)
-		-> detail::NodeId
+	auto Context::_providerAt(
+		detail::NodeId id,
+		std::uint64_t keyId,
+		std::unordered_set<detail::NodeId>& seen
+	) const -> bool
 	{
-		const auto& frame = detail::currentFrame();
-		detail::NodeId component = frame.Component;
-		Surface* surface = frame.CurrentSurface;
-
-		detail::NodeId provider = 0;
-		std::unordered_set<detail::NodeId> seen;
-
-		auto check = [&](detail::NodeId id) -> bool
+		if (id == 0 || !seen.insert(id).second)
 		{
-			if (id == 0 || !seen.insert(id).second)
-			{
-				return false;
-			}
-
-			auto it = _providers.find(id);
-			if (it != _providers.end() && it->second.contains(keyId))
-			{
-				provider = id;
-				return true;
-			}
 			return false;
-		};
+		}
 
-		if (auto* node = FindNodeById(component))
+		auto it = _providers.find(id);
+		return it != _providers.end() && it->second.contains(keyId);
+	}
+
+	auto Context::_providerInNodeChain(
+		detail::Node* node,
+		std::uint64_t keyId,
+		std::unordered_set<detail::NodeId>& seen
+	) const -> detail::NodeId
+	{
+		for (auto* n = node; n != nullptr; n = n->Parent)
 		{
-			for (auto* n = node; n != nullptr; n = n->Parent)
+			if (_providerAt(n->Id, keyId, seen))
 			{
-				if (check(n->Id))
-				{
-					break;
-				}
+				return n->Id;
 			}
 		}
 
-		if (provider == 0)
+		return 0;
+	}
+
+	auto Context::_providerInAncestors(
+		std::uint64_t keyId,
+		std::unordered_set<detail::NodeId>& seen
+	) const -> detail::NodeId
+	{
+		for (auto id : _reconcileAncestors | std::views::reverse)
 		{
-			for (auto& _reconcileAncestor :
-				 std::views::reverse(_reconcileAncestors))
+			if (_providerAt(id, keyId, seen))
 			{
-				if (check(_reconcileAncestor))
-				{
-					break;
-				}
+				return id;
 			}
 		}
 
-		if (provider == 0)
+		return 0;
+	}
+
+	auto Context::_providerInRenders(
+		std::uint64_t keyId,
+		std::unordered_set<detail::NodeId>& seen
+	) const -> detail::NodeId
+	{
+		for (const auto& render : _renders | std::views::reverse)
 		{
-			for (auto& _render : std::views::reverse(_renders))
+			if (_providerAt(render.Component, keyId, seen))
 			{
-				if (check(_render.Component))
-				{
-					break;
-				}
+				return render.Component;
 			}
 		}
 
+		return 0;
+	}
+
+	auto Context::_providerAcrossSurfaces(
+		Surface* surface,
+		std::uint64_t keyId,
+		std::unordered_set<detail::NodeId>& seen
+	) -> detail::NodeId
+	{
 		Surface* current = surface;
-		while (provider == 0 && current != nullptr)
+
+		while (current != nullptr)
 		{
 			const auto& anchor = current->GetContextAnchor();
 			if (anchor.Parent == nullptr)
@@ -193,16 +204,46 @@ namespace mocca
 			}
 
 			current = anchor.Parent;
-			if (auto* node = FindNodeById(anchor.Anchor))
+
+			if (auto found = _providerInNodeChain(
+					FindNodeById(anchor.Anchor),
+					keyId,
+					seen
+				);
+				found != 0)
 			{
-				for (auto* n = node; n != nullptr; n = n->Parent)
-				{
-					if (check(n->Id))
-					{
-						break;
-					}
-				}
+				return found;
 			}
+		}
+
+		return 0;
+	}
+
+	auto Context::_resolveProvider(std::uint64_t keyId, bool consume)
+		-> detail::NodeId
+	{
+		const auto& frame = detail::currentFrame();
+		const detail::NodeId component = frame.Component;
+		Surface* surface = frame.CurrentSurface;
+
+		std::unordered_set<detail::NodeId> seen;
+
+		detail::NodeId provider =
+			_providerInNodeChain(FindNodeById(component), keyId, seen);
+
+		if (provider == 0)
+		{
+			provider = _providerInAncestors(keyId, seen);
+		}
+
+		if (provider == 0)
+		{
+			provider = _providerInRenders(keyId, seen);
+		}
+
+		if (provider == 0)
+		{
+			provider = _providerAcrossSurfaces(surface, keyId, seen);
 		}
 
 		if (!consume || _renders.empty())

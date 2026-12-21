@@ -8,7 +8,6 @@ src/behaviors/Motion.cpp	usePresence	37
 src/behaviors/Popup.cpp	usePopup	26
 src/core/Application.cpp	Application	34
 src/core/Application.cpp	Tick	32
-src/core/Context.cpp	_resolveProvider	39
 src/core/HookStore.cpp	RemoveComponent	29
 src/core/Part.cpp	Resolve	27
 src/core/Surface.cpp	FocusNextWithin	26
