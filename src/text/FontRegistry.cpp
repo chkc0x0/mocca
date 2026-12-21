@@ -489,6 +489,175 @@ namespace mocca::mtext
 		);
 	}
 
+	struct FontRegistry::FontLoadJob
+	{
+	public:
+		std::shared_ptr<Lifetime> Guard;
+		FontDescriptorOverrides Overrides;
+		std::function<std::shared_ptr<const std::vector<std::byte>>(
+			const async::CancelToken&
+		)>
+			Fetch;
+		std::string Name;
+		std::string Fallback;
+		async::CancelToken Token;
+		Promise<FontFaceIds>::Resolve Resolve;
+		Promise<FontFaceIds>::Reject Reject;
+
+		std::shared_ptr<const std::vector<std::byte>> Bytes;
+		std::shared_ptr<ParsedFaces> Faces;
+	};
+
+	void FontRegistry::PostReject(const FontLoadJob& job, std::string reason)
+	{
+		async::postToMain(
+			[guard = job.Guard,
+			 reject = job.Reject,
+			 reason = std::move(reason)]() -> void
+			{
+				if (guard->Owner == nullptr)
+				{
+					return;
+				}
+
+				reject(std::make_exception_ptr(std::runtime_error(reason)));
+			}
+		);
+	}
+
+	void
+	FontRegistry::PostError(const FontLoadJob& job, const std::exception_ptr& error)
+	{
+		async::postToMain(
+			[guard = job.Guard, reject = job.Reject, error]() -> void
+			{
+				if (guard->Owner == nullptr)
+				{
+					return;
+				}
+
+				reject(error);
+			}
+		);
+	}
+
+	auto FontRegistry::LoadFaces(
+		FontLoadJob& job,
+		const async::CancelToken& jobToken
+	) -> bool
+	{
+		mocca::detail::Metrics::Scoped stage{
+			mocca::detail::Metrics::Stage::FontLoad
+		};
+
+		try
+		{
+			job.Bytes = job.Fetch(jobToken);
+
+			if (job.Bytes != nullptr && !job.Bytes->empty())
+			{
+				job.Faces = FontRegistry::ParseFaces(
+					FontSource{
+						FontMemorySource{
+							.Data = std::span<const std::byte>(*job.Bytes),
+							.Copy = false,
+						},
+					},
+					job.Overrides,
+					job.Fallback
+				);
+			}
+		}
+		catch (...)
+		{
+			PostError(job, std::current_exception());
+			return false;
+		}
+
+		return true;
+	}
+
+	void FontRegistry::FinishLoad(const FontLoadJob& job)
+	{
+		async::postToMain(
+			[job]() mutable -> void
+			{
+				auto* self = job.Guard->Owner;
+				if (self == nullptr)
+				{
+					return;
+				}
+
+				if (job.Token.Cancelled())
+				{
+					job.Reject(
+						std::make_exception_ptr(async::CancelledError{})
+					);
+					return;
+				}
+
+				auto ids = self->_registerLoaded(
+					FontSource{
+						FontMemorySource{
+							.Data = std::span<const std::byte>(*job.Bytes),
+							.Copy = false,
+						},
+					},
+					job.Bytes,
+					job.Faces,
+					job.Overrides,
+					job.Name
+				);
+
+				if (ids.empty())
+				{
+					job.Reject(
+						std::make_exception_ptr(
+							std::runtime_error(
+								"font " + job.Name +
+								" adds no new faces (already registered?)"
+							)
+						)
+					);
+					return;
+				}
+
+				job.Resolve(std::move(ids));
+			}
+		);
+	}
+
+	void
+	FontRegistry::RunLoad(FontLoadJob job, const async::CancelToken& token)
+	{
+		if (job.Token.Cancelled() || token.Cancelled())
+		{
+			return;
+		}
+
+		if (!LoadFaces(job, token))
+		{
+			return;
+		}
+
+		if (job.Bytes == nullptr || job.Bytes->empty())
+		{
+			PostReject(job, "font " + job.Name + " could not be read");
+			return;
+		}
+
+		if (job.Faces == nullptr)
+		{
+			PostReject(
+				job,
+				"font " + job.Name + " contains no readable faces"
+			);
+			return;
+		}
+
+		FinishLoad(job);
+	}
+
 	auto FontRegistry::_submitAsync(
 		const std::string& key,
 		std::string_view label,
@@ -518,162 +687,27 @@ namespace mocca::mtext
 				const async::CancelToken& token
 			) -> void
 			{
-				auto body = [guard,
-							 fallback,
-							 overrides,
-							 fetch,
-							 name,
-							 token,
-							 resolve,
-							 reject](const async::CancelToken& job) -> void
-				{
-					if (token.Cancelled() || job.Cancelled())
-					{
-						return;
-					}
-
-					auto fail = [guard, reject](std::string reason) -> void
-					{
-						async::postToMain(
-							[guard,
-							 reject,
-							 reason = std::move(reason)]() -> void
-							{
-								if (guard->Owner == nullptr)
-								{
-									return;
-								}
-
-								reject(
-									std::make_exception_ptr(
-										std::runtime_error(reason)
-									)
-								);
-							}
-						);
-					};
-
-					std::shared_ptr<const std::vector<std::byte>> bytes;
-					std::shared_ptr<ParsedFaces> faces;
-
-					{
-						mocca::detail::Metrics::Scoped stage{
-							mocca::detail::Metrics::Stage::FontLoad
-						};
-
-						try
-						{
-							bytes = fetch(job);
-
-							if (bytes != nullptr && !bytes->empty())
-							{
-								faces = FontRegistry::ParseFaces(
-									FontSource{
-										FontMemorySource{
-											.Data = std::span<const std::byte>(
-												*bytes
-											),
-											.Copy = false,
-										},
-									},
-									overrides,
-									fallback
-								);
-							}
-						}
-						catch (...)
-						{
-							auto error = std::current_exception();
-							async::postToMain(
-								[guard, reject, error]() -> void
-								{
-									if (guard->Owner == nullptr)
-									{
-										return;
-									}
-
-									reject(error);
-								}
-							);
-							return;
-						}
-					}
-
-					if (bytes == nullptr || bytes->empty())
-					{
-						fail("font " + name + " could not be read");
-						return;
-					}
-
-					if (faces == nullptr)
-					{
-						fail("font " + name + " contains no readable faces");
-						return;
-					}
-
-					async::postToMain(
-						[guard,
-						 bytes,
-						 faces,
-						 overrides,
-						 name,
-						 token,
-						 resolve,
-						 reject]() mutable -> void
-						{
-							auto* self = guard->Owner;
-							if (self == nullptr)
-							{
-								return;
-							}
-
-							if (token.Cancelled())
-							{
-								reject(
-									std::make_exception_ptr(
-										async::CancelledError{}
-									)
-								);
-								return;
-							}
-
-							auto ids = self->_registerLoaded(
-								FontSource{
-									FontMemorySource{
-										.Data =
-											std::span<const std::byte>(*bytes),
-										.Copy = false,
-									},
-								},
-								std::move(bytes),
-								faces,
-								overrides,
-								name
-							);
-
-							if (ids.empty())
-							{
-								reject(
-									std::make_exception_ptr(
-										std::runtime_error(
-											"font " + name +
-											" adds no new faces (already "
-											"registered?)"
-										)
-									)
-								);
-								return;
-							}
-
-							resolve(std::move(ids));
-						}
-					);
+				FontLoadJob job{
+					.Guard = guard,
+					.Overrides = overrides,
+					.Fetch = fetch,
+					.Name = name,
+					.Fallback = fallback,
+					.Token = token,
+					.Resolve = resolve,
+					.Reject = reject,
 				};
 
 				auto* pool = async::defaultPool();
 				if (pool != nullptr && !pool->Inline())
 				{
-					pool->Submit(async::ThreadPool::Lane::Background, body)
+					pool->Submit(
+							async::ThreadPool::Lane::Background,
+							[job = std::move(job)](
+								const async::CancelToken& jobToken
+							) mutable -> void
+							{ RunLoad(std::move(job), jobToken); }
+					)
 						.Catch(
 							[reject](std::exception_ptr error) -> void
 							{ reject(std::move(error)); }
@@ -681,7 +715,7 @@ namespace mocca::mtext
 					return;
 				}
 
-				body(async::CancelToken{});
+				RunLoad(std::move(job), async::CancelToken{});
 			}
 		);
 

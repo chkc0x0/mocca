@@ -459,6 +459,7 @@ namespace mocca::behaviors
 						step
 					);
 				}
+				Vector2 previous = state->Offset;
 				state->Offset = offset;
 				state->Velocity = {
 					.X = springX.Velocity,
@@ -467,6 +468,17 @@ namespace mocca::behaviors
 				setMotionValue(state->OffsetState, offset);
 				setMotionValue(state->VelocityState, state->Velocity);
 				applyPanTranslate(*state);
+
+				if (state->Options.OnOffset)
+				{
+					state->Options.OnOffset(
+						offset,
+						Vector2{
+							.X = offset.X - previous.X,
+							.Y = offset.Y - previous.Y,
+						}
+					);
+				}
 
 				bool settled =
 					anim::springSettled(offset.X, target.X, springX) &&
@@ -559,11 +571,23 @@ namespace mocca::behaviors
 					velocityState = {};
 				}
 
+				Vector2 previous = state->Offset;
 				state->Offset = offset;
 				state->Velocity = velocityState;
 				setMotionValue(state->OffsetState, offset);
 				setMotionValue(state->VelocityState, velocityState);
 				applyPanTranslate(*state);
+
+				if (state->Options.OnOffset)
+				{
+					state->Options.OnOffset(
+						offset,
+						Vector2{
+							.X = offset.X - previous.X,
+							.Y = offset.Y - previous.Y,
+						}
+					);
+				}
 
 				if (done)
 				{
@@ -617,11 +641,14 @@ namespace mocca::behaviors
 
 		if (canceled)
 		{
-			startSpring(
-				statePtr,
-				clampToBounds(state.Options, state.BaseOffset),
-				{}
-			);
+			if (state.Options.SpringBackOnCancel)
+			{
+				startSpring(
+					statePtr,
+					clampToBounds(state.Options, state.BaseOffset),
+					{}
+				);
+			}
 			return;
 		}
 
@@ -813,6 +840,11 @@ namespace mocca::behaviors
 		if (s.Options.OnMove)
 		{
 			s.Options.OnMove(applied, appliedDelta);
+		}
+
+		if (s.Options.OnOffset)
+		{
+			s.Options.OnOffset(applied, appliedDelta);
 		}
 
 		ev.PreventDefault = true;
@@ -1805,8 +1837,8 @@ namespace mocca::behaviors
 		TapHookState& s = *statePtr;
 
 		bool pairs = s.HasLastTap &&
-						   (now - s.LastTapTime) <= s.Options.DoubleTapDelay &&
-						   s.LastTapPos.Distance(pos) <= s.Options.MaxDistance;
+					 (now - s.LastTapTime) <= s.Options.DoubleTapDelay &&
+					 s.LastTapPos.Distance(pos) <= s.Options.MaxDistance;
 
 		if (pairs)
 		{

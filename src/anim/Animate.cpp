@@ -5,6 +5,7 @@
 #include "core/NodeRef.h"
 #include "core/Surface.h"
 #include "style/StyleBuilder.h"
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -56,6 +57,116 @@ namespace mocca::anim
 				return nullptr;
 			}
 			return node;
+		}
+
+		void MarkNodeAnimating(::mocca::detail::Node& node)
+		{
+			node.StyleDirty = true;
+			node.MarkStyleUp();
+
+			if (node.Surface != nullptr)
+			{
+				node.Surface->MarkAnimating();
+				node.Surface->RequestRepaint();
+			}
+		}
+
+		void NotifyComplete(RuntimeAnimationState& s)
+		{
+			if (s.OnComplete)
+			{
+				s.OnComplete();
+			}
+
+			auto callbacks = std::move(s.ThenCallbacks);
+
+			for (auto& cb : callbacks)
+			{
+				if (cb)
+				{
+					cb();
+				}
+			}
+		}
+
+		void PruneSettledProps(
+			std::vector<styles::StyleProperty>& pending,
+			const std::vector<::mocca::detail::ActiveTransition>& active
+		)
+		{
+			std::erase_if(
+				pending,
+				[&active](styles::StyleProperty prop) -> bool
+				{
+					return std::ranges::none_of(
+						active,
+						[prop](const ::mocca::detail::ActiveTransition& tr)
+							-> bool { return tr.Prop == prop; }
+					);
+				}
+			);
+		}
+
+		auto WatchAnimation(
+			const std::shared_ptr<RuntimeAnimationState>& s,
+			const std::vector<::mocca::detail::ActiveTransition>& active
+		) -> bool
+		{
+			PruneSettledProps(s->Pending, active);
+
+			if (!s->Pending.empty())
+			{
+				return true;
+			}
+
+			s->Finished = true;
+			NotifyComplete(*s);
+			return false;
+		}
+
+		void ApplyTarget(
+			::mocca::detail::Node& node,
+			const AnimateTarget& target,
+			const AnimateOptions& opts,
+			bool reducedMotion,
+			RuntimeAnimationState& state
+		)
+		{
+			styles::StyleEntry goal = target.Goal;
+			styles::StyleProperty prop = target.Prop;
+
+			if (prop == styles::StyleProperty::None)
+			{
+				prop = goal.Prop;
+			}
+
+			if (prop == styles::StyleProperty::None ||
+				prop == styles::StyleProperty::Transition)
+			{
+				return;
+			}
+
+			goal.Prop = prop;
+			node.RuntimeStyle.Add(goal);
+			state.Props.push_back(prop);
+
+			if (reducedMotion)
+			{
+				return;
+			}
+
+			node.RuntimeStyle.Add(
+				styles::Transition(
+					prop,
+					opts.Duration,
+					opts.Curve,
+					opts.Delay,
+					opts.Repeat,
+					opts.RepeatType,
+					opts.RepeatDelay
+				)
+			);
+			state.Pending.push_back(prop);
 		}
 	}
 
@@ -166,47 +277,14 @@ namespace mocca::anim
 			state->Finished = true;
 			return AnimationHandle{state};
 		}
+
 		state->NodeId = node->Id;
-		bool reducedMotion = Application::main != nullptr &&
-							 Application::main->ReducedMotion() &&
-							 !opts.ForceMotion;
+		bool reducedMotion = Application::main->ReducedMotion() &&
+								   !opts.ForceMotion;
 
 		for (const auto& target : targets)
 		{
-			styles::StyleEntry goal = target.Goal;
-			styles::StyleProperty prop = target.Prop;
-			if (prop == styles::StyleProperty::None)
-			{
-				prop = goal.Prop;
-			}
-			if (prop == styles::StyleProperty::None ||
-				prop == styles::StyleProperty::Transition)
-			{
-				continue;
-			}
-
-			goal.Prop = prop;
-			if (reducedMotion)
-			{
-				node->RuntimeStyle.Add(goal);
-				state->Props.push_back(prop);
-				continue;
-			}
-			node->RuntimeStyle.Add(goal);
-			node->RuntimeStyle.Add(
-				styles::Transition(
-					prop,
-					opts.Duration,
-					opts.Curve,
-					opts.Delay,
-					opts.Repeat,
-					opts.RepeatType,
-					opts.RepeatDelay
-				)
-			);
-
-			state->Props.push_back(prop);
-			state->Pending.push_back(prop);
+			ApplyTarget(*node, target, opts, reducedMotion, *state);
 		}
 
 		if (state->Props.empty())
@@ -218,17 +296,13 @@ namespace mocca::anim
 		if (reducedMotion)
 		{
 			state->Finished = true;
-			node->StyleDirty = true;
-			node->MarkStyleUp();
-			if (node->Surface != nullptr)
-			{
-				node->Surface->MarkAnimating();
-				node->Surface->RequestRepaint();
-			}
+			MarkNodeAnimating(*node);
+
 			if (state->OnComplete)
 			{
 				state->OnComplete();
 			}
+
 			return AnimationHandle{state};
 		}
 
@@ -243,55 +317,11 @@ namespace mocca::anim
 					return false;
 				}
 
-				for (auto it = s->Pending.begin(); it != s->Pending.end();)
-				{
-					bool hasActive = false;
-					for (const auto& tr : active)
-					{
-						if (tr.Prop == *it)
-						{
-							hasActive = true;
-							break;
-						}
-					}
-					if (hasActive)
-					{
-						++it;
-					}
-					else
-					{
-						it = s->Pending.erase(it);
-					}
-				}
-
-				if (s->Pending.empty())
-				{
-					s->Finished = true;
-					if (s->OnComplete)
-					{
-						s->OnComplete();
-					}
-					auto callbacks = std::move(s->ThenCallbacks);
-					for (auto& cb : callbacks)
-					{
-						if (cb)
-						{
-							cb();
-						}
-					}
-					return false;
-				}
-				return true;
+				return WatchAnimation(s, active);
 			}
 		);
 
-		node->StyleDirty = true;
-		node->MarkStyleUp();
-		if (node->Surface != nullptr)
-		{
-			node->Surface->MarkAnimating();
-			node->Surface->RequestRepaint();
-		}
+		MarkNodeAnimating(*node);
 
 		return AnimationHandle{state};
 	}

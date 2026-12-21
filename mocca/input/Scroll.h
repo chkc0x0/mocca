@@ -2,6 +2,7 @@
 #include "core/InView.h"
 #include "input/InputTypes.h"
 #include "utils/Math.h"
+#include <optional>
 
 namespace mocca
 {
@@ -27,6 +28,9 @@ namespace mocca::detail
 	) -> bool;
 
 	void emitScroll(Node* n, Surface* surface, ScrollSource source);
+
+	[[nodiscard]] auto scrollKeyDelta(KeyCode code, float step)
+		-> std::optional<Vector2>;
 
 	auto computeNodeInView(
 		const Node& node,

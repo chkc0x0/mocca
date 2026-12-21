@@ -77,9 +77,12 @@ namespace mocca::behaviors
 		bool TouchOnly = false;
 		bool LockAxis = false;
 		bool CaptureOnDown = true;
+		bool SpringBackOnCancel = true;
 		bool StopOnDown = false;
 		std::function<void()> OnStart;
 		std::function<void(const Vector2& offset, const Vector2& delta)> OnMove;
+		std::function<void(const Vector2& offset, const Vector2& delta)>
+			OnOffset;
 		std::function<void(const Vector2& offset, const Vector2& velocity)>
 			OnEnd;
 	};

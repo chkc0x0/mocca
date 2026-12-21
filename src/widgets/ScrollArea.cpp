@@ -1,11 +1,8 @@
 #include "widgets/ScrollArea.h"
 #include "behaviors/Gesture.h"
+#include "behaviors/Scroll.h"
 #include "behaviors/Primitive.h"
-#include "core/Context.h"
-#include "core/HookFrame.h"
-#include "core/HookStore.h"
 #include "core/Hooks.h"
-#include "core/Node.h"
 #include "core/Timer.h"
 #include "input/Scroll.h"
 #include "style/StyleBuilder.h"
@@ -47,22 +44,24 @@ namespace mocca::widgets
 		std::function<void(bool)> SetDragging;
 	};
 
-	struct TouchScrollState
-	{
-	public:
-		mocca::detail::HookStore* Store = nullptr;
-		mocca::detail::NodeId Id = 0;
-		std::uint32_t AnimHook = 0;
-		std::uint64_t AnimEpoch = 0;
-		bool Animating = false;
-		Vector2 Base{};
-		Vector2 Target{};
-	};
-
 	auto stateKey() -> const behaviors::PrimitiveKey<ScrollAreaState>&
 	{
 		static behaviors::PrimitiveKey<ScrollAreaState> key{"scroll-area"};
 		return key;
+	}
+
+	auto isUserScrollSource(ScrollSource source) -> bool
+	{
+		switch (source)
+		{
+		case ScrollSource::Wheel:
+		case ScrollSource::Keyboard:
+		case ScrollSource::Drag:
+		case ScrollSource::Track:
+			return true;
+		default:
+			return false;
+		}
 	}
 
 	auto measure(const ScrollAreaState* st) -> ScrollEvent
@@ -202,6 +201,173 @@ namespace mocca::widgets
 	auto thumbActiveColor() -> Color
 	{
 		return {255, 255, 255, 128};
+	}
+
+	auto pageScrollAmount(
+		const ScrollEvent& metrics,
+		const ThumbGeometry& g,
+		bool vertical,
+		const PointerEvent& ev,
+		const Rectangle& barRect
+	) -> std::optional<float>
+	{
+		float local = vertical ? (ev.Y - barRect.Y) : (ev.X - barRect.X);
+		float view = vertical ? metrics.ViewportHeight
+									: metrics.ViewportWidth;
+		float travel = g.Track - g.Length;
+
+		if (travel <= 0.0F || view <= 0.0F)
+		{
+			return std::nullopt;
+		}
+
+		if (ev.Mods.Alt)
+		{
+			return ((local - (g.Length * 0.5F)) - g.Offset) * (g.Max / travel);
+		}
+
+		return (local < g.Offset ? -1.0F : 1.0F) * view * PageScrollShare;
+	}
+
+	void pageScrollbar(
+		ScrollAreaState* st,
+		bool vertical,
+		NodeRef* node,
+		PointerEvent& ev
+	)
+	{
+		if (st == nullptr || st->Viewport == nullptr || ev.Button != 0 ||
+			!node->Valid())
+		{
+			return;
+		}
+
+		ScrollEvent metrics = measure(st);
+		ThumbGeometry g = geometryFor(
+			metrics,
+			vertical ? ScrollbarOrientation::Vertical
+					 : ScrollbarOrientation::Horizontal
+		);
+
+		if (g.Length <= 0.0F)
+		{
+			return;
+		}
+
+		auto amount = pageScrollAmount(metrics, g, vertical, ev, node->Rect());
+		if (!amount.has_value())
+		{
+			return;
+		}
+
+		st->Viewport->ScrollBy(
+			vertical ? Vector2{.X = 0.0F, .Y = *amount}
+					 : Vector2{.X = *amount, .Y = 0.0F}
+		);
+
+		if (st->SetScrolling)
+		{
+			st->SetScrolling(true);
+		}
+
+		ev.PreventDefault = true;
+		ev.StopPropagation = true;
+	}
+
+	void dragThumb(ScrollAreaState* st, bool vertical, const Vector2& delta)
+	{
+		if (st == nullptr || st->Viewport == nullptr)
+		{
+			return;
+		}
+
+		ThumbGeometry g = geometryFor(
+			measure(st),
+			vertical ? ScrollbarOrientation::Vertical
+					 : ScrollbarOrientation::Horizontal
+		);
+		float travel = g.Track - g.Length;
+
+		if (g.Max <= 0.0F || travel <= 0.0F)
+		{
+			return;
+		}
+
+		float perPixel = g.Max / travel;
+		float pixelDelta = vertical ? delta.Y : delta.X;
+		Vector2 current = st->Viewport->ScrollOffset();
+		float offset = (vertical ? current.Y : current.X) +
+							 (pixelDelta * perPixel);
+
+		st->Viewport->ScrollTo(
+			vertical ? Vector2{
+						   .X = current.X,
+						   .Y = offset,
+					   }
+					 : Vector2{
+						   .X = offset,
+						   .Y = current.Y,
+					   }
+		);
+	}
+
+	void setThumbDragging(
+		ScrollAreaState* st,
+		const std::function<void(bool)>& setDragging,
+		bool dragging
+	)
+	{
+		setDragging(dragging);
+
+		if (st != nullptr && st->SetDragging)
+		{
+			st->SetDragging(dragging);
+		}
+	}
+
+	auto thumbStyle(bool dragging, const ThumbGeometry& geo, bool vertical)
+		-> styles::StyleList
+	{
+		using namespace styles;
+
+		StyleList style{
+			Position(PositionType::Absolute),
+			BackgroundColor(dragging ? thumbActiveColor() : thumbColor()),
+			BorderRadius(px(ScrollbarThickness * 0.5F)),
+			Transition(
+				StyleProperty::BackgroundColor,
+				anim::presets::springs::Smooth
+			),
+		};
+
+		if (geo.Length <= ThumbEpsilon)
+		{
+			style.Add(Display(DisplayType::None));
+			return style;
+		}
+
+		if (vertical)
+		{
+			style.Add(
+				StyleList{
+					Top(px(geo.Offset)),
+					Height(px(geo.Length)),
+					Left(px(0)),
+					Right(px(0)),
+				}
+			);
+			return style;
+		}
+
+		style.Add(
+			StyleList{
+				Left(px(geo.Offset)),
+				Width(px(geo.Length)),
+				Top(px(0)),
+				Bottom(px(0)),
+			}
+		);
+		return style;
 	}
 
 	auto ScrollArea_t::_render(const ScrollAreaProps& props) const -> Element
@@ -345,7 +511,15 @@ namespace mocca::widgets
 			st->Viewport = node;
 		}
 
-		auto scrollBy = [st](float dx, float dy) -> void
+		auto markScrolling = [st]() -> void
+		{
+			if (st != nullptr && st->SetScrolling)
+			{
+				st->SetScrolling(true);
+			}
+		};
+
+		auto scrollBy = [st, markScrolling](float dx, float dy) -> void
 		{
 			if (st == nullptr || st->Viewport == nullptr)
 			{
@@ -353,158 +527,17 @@ namespace mocca::widgets
 			}
 
 			st->Viewport->ScrollBy({.X = dx, .Y = dy});
-			if (st->SetScrolling)
-			{
-				st->SetScrolling(true);
-			}
+			markScrolling();
 		};
 
-		auto touchSlot = useRef<std::shared_ptr<TouchScrollState>>();
-		if (!*touchSlot)
-		{
-			*touchSlot = std::make_shared<TouchScrollState>();
-		}
-		auto touch = *touchSlot;
-		auto& frame = mocca::detail::currentFrame();
-		touch->Store = frame.Store;
-		touch->Id = frame.Component;
-		touch->AnimHook = frame.NextHook++;
-
-		auto scrollTo = [st](Vector2 target) -> void
-		{
-			if (st == nullptr || st->Viewport == nullptr)
-			{
-				return;
-			}
-			auto* ctx = useContext();
-			auto* scrollNode = ctx != nullptr
-								   ? ctx->FindNodeById(st->Viewport->Id())
-								   : nullptr;
-			if (scrollNode != nullptr && scrollNode->Surface != nullptr)
-			{
-				::mocca::detail::applyScroll(
-					scrollNode,
-					scrollNode->Surface,
-					target,
-					ScrollSource::Drag
-				);
-			}
-			else
-			{
-				st->Viewport->ScrollTo(target);
-			}
-		};
-
-		auto startFling = [touch, st, scrollTo](Vector2 velocity) -> void
-		{
-			Vector2 scrollVelocity{
-				.X = -velocity.X,
-				.Y = -velocity.Y,
-			};
-			if (scrollVelocity.Length() < 20.0F || touch->Store == nullptr)
-			{
-				return;
-			}
-
-			constexpr float Friction = 4.5F;
-			std::uint64_t epoch = ++touch->AnimEpoch;
-			touch->Animating = true;
-			std::weak_ptr<TouchScrollState> weak = touch;
-			touch->Store->PushAnimation(
-				touch->Id,
-				touch->AnimHook,
-				[weak, epoch, st, scrollTo, scrollVelocity](double dt) mutable
-					-> bool
-				{
-					auto state = weak.lock();
-					if (!state || state->AnimEpoch != epoch)
-					{
-						return false;
-					}
-					if (st == nullptr || st->Viewport == nullptr)
-					{
-						state->Animating = false;
-						return false;
-					}
-
-					float step = std::max(0.0F, static_cast<float>(dt));
-					float decay = std::exp(-Friction * step);
-					float factor = Friction > 0.0F ? (1.0F - decay) / Friction
-												   : step;
-					Vector2 current = st->Viewport->ScrollOffset();
-					Vector2 max = st->Viewport->ScrollExtent();
-					Vector2 next{
-						.X = std::clamp(
-							current.X + (scrollVelocity.X * factor),
-							0.0F,
-							max.X
-						),
-						.Y = std::clamp(
-							current.Y + (scrollVelocity.Y * factor),
-							0.0F,
-							max.Y
-						),
-					};
-					scrollVelocity.X *= decay;
-					scrollVelocity.Y *= decay;
-					if (next.X <= 0.0F || next.X >= max.X)
-					{
-						scrollVelocity.X = 0.0F;
-					}
-					if (next.Y <= 0.0F || next.Y >= max.Y)
-					{
-						scrollVelocity.Y = 0.0F;
-					}
-
-					scrollTo(next);
-					if (scrollVelocity.Length() < 8.0F)
-					{
-						state->Animating = false;
-						return false;
-					}
-					return true;
-				}
-			);
-		};
-
-		behaviors::PanOptions panOptions;
-		panOptions.Ref = node;
-		panOptions.Threshold = 8.0F;
-		panOptions.TouchOnly = true;
-		panOptions.LockAxis = true;
-		panOptions.Momentum = false;
-		panOptions.CaptureOnDown = false;
-		panOptions.OnStart = [touch, st]() -> void
-		{
-			touch->AnimEpoch++;
-			touch->Animating = false;
-			touch->Base = st != nullptr && st->Viewport != nullptr
-							  ? st->Viewport->ScrollOffset()
-							  : Vector2{};
-			touch->Target = touch->Base;
-			if (st != nullptr && st->SetScrolling)
-			{
-				st->SetScrolling(true);
-			}
-		};
-		panOptions.OnMove =
-			[touch, scrollTo](const Vector2&, const Vector2& delta) -> void
-		{
-			touch->Target.X -= delta.X;
-			touch->Target.Y -= delta.Y;
-			scrollTo(touch->Target);
-		};
-		panOptions.OnEnd =
-			[touch, startFling](const Vector2&, const Vector2& velocity) -> void
-		{
-			touch->Animating = false;
-			startFling(velocity);
-		};
-		auto pan = behaviors::usePan(panOptions);
+		auto gesture = behaviors::useScrollGesture({
+			.Ref = node,
+			.OnScrollStart = markScrolling,
+		});
 
 		EventView events{
 			on(events::Scroll,
-			   [st](ScrollEvent& ev) -> void
+			   [st, markScrolling](ScrollEvent& ev) -> void
 			   {
 				   if (st == nullptr)
 				   {
@@ -513,57 +546,27 @@ namespace mocca::widgets
 
 				   st->Notify();
 
-				   if (st->SetScrolling != nullptr &&
-					   (ev.Source == ScrollSource::Wheel ||
-						ev.Source == ScrollSource::Keyboard ||
-						ev.Source == ScrollSource::Drag ||
-						ev.Source == ScrollSource::Track))
+				   if (isUserScrollSource(ev.Source))
 				   {
-					   st->SetScrolling(true);
+					   markScrolling();
 				   }
 			   }),
 			on(events::KeyDown,
 			   [scrollBy](KeyEvent& ev) -> void
 			   {
-				   float dx = 0.0F;
-				   float dy = 0.0F;
-
-				   switch (ev.Code)
+				   auto delta =
+					   ::mocca::detail::scrollKeyDelta(ev.Code, KeyScrollStep);
+				   if (!delta.has_value())
 				   {
-				   case KeyCode::Up:
-					   dy = -KeyScrollStep;
-					   break;
-				   case KeyCode::Down:
-					   dy = KeyScrollStep;
-					   break;
-				   case KeyCode::Left:
-					   dx = -KeyScrollStep;
-					   break;
-				   case KeyCode::Right:
-					   dx = KeyScrollStep;
-					   break;
-				   case KeyCode::PageUp:
-					   dy = -KeyScrollStep * 8.0F;
-					   break;
-				   case KeyCode::PageDown:
-					   dy = KeyScrollStep * 8.0F;
-					   break;
-				   case KeyCode::Home:
-					   dy = -1.0e7F;
-					   break;
-				   case KeyCode::End:
-					   dy = 1.0e7F;
-					   break;
-				   default:
 					   return;
 				   }
 
-				   scrollBy(dx, dy);
+				   scrollBy(delta->X, delta->Y);
 				   ev.PreventDefault = true;
 				   ev.StopPropagation = true;
 			   }),
 		};
-		events.Merge(pan.Events);
+		events.Merge(gesture.Events);
 
 		return box({
 			.A11y = props.A11y,
@@ -641,55 +644,6 @@ namespace mocca::widgets
 
 		bool visible = live.Visible;
 
-		auto page = [st, vertical, node](PointerEvent& ev) -> void
-		{
-			if (st == nullptr || st->Viewport == nullptr || ev.Button != 0 ||
-				!node->Valid())
-			{
-				return;
-			}
-
-			ScrollEvent metrics = measure(st);
-			ThumbGeometry g = geometryFor(
-				metrics,
-				vertical ? ScrollbarOrientation::Vertical
-						 : ScrollbarOrientation::Horizontal
-			);
-
-			if (g.Length <= 0.0F)
-			{
-				return;
-			}
-
-			Rectangle rect = node->Rect();
-			float local = vertical ? (ev.Y - rect.Y) : (ev.X - rect.X);
-			float view = vertical ? metrics.ViewportHeight
-								  : metrics.ViewportWidth;
-			float travel = g.Track - g.Length;
-			if (travel <= 0.0F || view <= 0.0F)
-			{
-				return;
-			}
-
-			float amount = ev.Mods.Alt
-							   ? ((local - (g.Length * 0.5F)) - g.Offset) *
-									 (g.Max / travel)
-							   : (local < g.Offset ? -1.0F : 1.0F) * view *
-									 PageScrollShare;
-			st->Viewport->ScrollBy(
-				vertical ? Vector2{.X = 0.0F, .Y = amount}
-						 : Vector2{.X = amount, .Y = 0.0F}
-			);
-
-			if (st->SetScrolling)
-			{
-				st->SetScrolling(true);
-			}
-
-			ev.PreventDefault = true;
-			ev.StopPropagation = true;
-		};
-
 		StyleList style{
 			Position(PositionType::Absolute),
 			Opacity(visible ? 1.0F : 0.0F),
@@ -717,7 +671,9 @@ namespace mocca::widgets
 		);
 
 		EventView events{
-			on(events::PointerDown, page),
+			on(events::PointerDown,
+			   [st, vertical, node](PointerEvent& ev) -> void
+			   { pageScrollbar(st, vertical, node, ev); }),
 		};
 
 		return box({
@@ -767,94 +723,16 @@ namespace mocca::widgets
 		panOptions.Momentum = false;
 		panOptions.StopOnDown = true;
 		panOptions.OnStart = [st, setDragging]() -> void
-		{
-			setDragging(true);
-			if (st != nullptr && st->SetDragging)
-			{
-				st->SetDragging(true);
-			}
-		};
+		{ setThumbDragging(st, setDragging, true); };
 		panOptions.OnMove =
 			[st, vertical](const Vector2&, const Vector2& delta) -> void
-		{
-			if (st == nullptr || st->Viewport == nullptr)
-			{
-				return;
-			}
-
-			ScrollbarOrientation orientation =
-				vertical ? ScrollbarOrientation::Vertical
-						 : ScrollbarOrientation::Horizontal;
-			ThumbGeometry g = geometryFor(measure(st), orientation);
-			float travel = g.Track - g.Length;
-			if (g.Max <= 0.0F || travel <= 0.0F)
-			{
-				return;
-			}
-
-			float perPixel = g.Max / travel;
-			float pixelDelta = vertical ? delta.Y : delta.X;
-			Vector2 current = st->Viewport->ScrollOffset();
-			float offset = (vertical ? current.Y : current.X) +
-						   (pixelDelta * perPixel);
-			st->Viewport->ScrollTo(
-				vertical ? Vector2{
-								.X = current.X,
-								.Y = offset,
-							}
-						 : Vector2{
-								.X = offset,
-								.Y = current.Y,
-							}
-			);
-		};
+		{ dragThumb(st, vertical, delta); };
 		panOptions.OnEnd = [st,
 							setDragging](const Vector2&, const Vector2&) -> void
-		{
-			setDragging(false);
-			if (st != nullptr && st->SetDragging)
-			{
-				st->SetDragging(false);
-			}
-		};
+		{ setThumbDragging(st, setDragging, false); };
 		auto thumbPan = behaviors::usePan(panOptions);
 
-		StyleList style{
-			Position(PositionType::Absolute),
-			BackgroundColor(dragging ? thumbActiveColor() : thumbColor()),
-			BorderRadius(px(ScrollbarThickness * 0.5F)),
-			Transition(
-				StyleProperty::BackgroundColor,
-				anim::presets::springs::Smooth
-			),
-		};
-
-		if (geo.Length <= ThumbEpsilon)
-		{
-			style.Add(Display(DisplayType::None));
-		}
-		else if (vertical)
-		{
-			style.Add(
-				StyleList{
-					Top(px(geo.Offset)),
-					Height(px(geo.Length)),
-					Left(px(0)),
-					Right(px(0)),
-				}
-			);
-		}
-		else
-		{
-			style.Add(
-				StyleList{
-					Left(px(geo.Offset)),
-					Width(px(geo.Length)),
-					Top(px(0)),
-					Bottom(px(0)),
-				}
-			);
-		}
+		StyleList style = thumbStyle(dragging, geo, vertical);
 
 		return box({
 			.A11y = props.A11y,

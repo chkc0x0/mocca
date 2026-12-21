@@ -11,6 +11,33 @@
 
 namespace mocca::detail
 {
+	constexpr float ScrollKeyPageFactor = 8.0F;
+	constexpr float ScrollKeyToEnd = 1.0e7F;
+
+	auto scrollKeyDelta(KeyCode code, float step) -> std::optional<Vector2>
+	{
+		switch (code)
+		{
+		case KeyCode::Up:
+			return Vector2{.X = 0.0F, .Y = -step};
+		case KeyCode::Down:
+			return Vector2{.X = 0.0F, .Y = step};
+		case KeyCode::Left:
+			return Vector2{.X = -step, .Y = 0.0F};
+		case KeyCode::Right:
+			return Vector2{.X = step, .Y = 0.0F};
+		case KeyCode::PageUp:
+			return Vector2{.X = 0.0F, .Y = -step * ScrollKeyPageFactor};
+		case KeyCode::PageDown:
+			return Vector2{.X = 0.0F, .Y = step * ScrollKeyPageFactor};
+		case KeyCode::Home:
+			return Vector2{.X = 0.0F, .Y = -ScrollKeyToEnd};
+		case KeyCode::End:
+			return Vector2{.X = 0.0F, .Y = ScrollKeyToEnd};
+		default:
+			return std::nullopt;
+		}
+	}
 	auto findScrollableAncestor(Node* node) -> Node*
 	{
 		mc_profileFunction();

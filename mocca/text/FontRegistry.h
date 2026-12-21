@@ -4,6 +4,7 @@
 #include "text/FontTypes.h"
 #include <atomic>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <span>
@@ -102,6 +103,14 @@ namespace mocca::mtext
 	private:
 		struct Lifetime;
 		struct ParsedFaces;
+		struct FontLoadJob;
+
+		static void PostReject(const FontLoadJob& job, std::string reason);
+		static void PostError(const FontLoadJob& job, const std::exception_ptr& error);
+		[[nodiscard]] static auto
+		LoadFaces(FontLoadJob& job, const async::CancelToken& jobToken) -> bool;
+		static void FinishLoad(const FontLoadJob& job);
+		static void RunLoad(FontLoadJob job, const async::CancelToken& token);
 
 		static auto Normalize(std::string_view s) -> std::string;
 
