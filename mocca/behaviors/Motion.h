@@ -1,6 +1,7 @@
 #pragma once
 #include "anim/Curve.h"
 #include "anim/Presets.h"
+#include <functional>
 #include <memory>
 
 namespace mocca::behaviors
@@ -46,6 +47,10 @@ namespace mocca::behaviors
 		float EnterDuration = 0.15F;
 		float ExitDuration = 0.10F;
 		anim::Curve Curve = anim::presets::springs::Smooth;
+		anim::Curve ExitCurve = anim::presets::springs::Smooth;
+		float ExitDelay = 0.0F;
+		float ExitStagger = 0.0F;
+		std::function<void()> OnExitComplete;
 	};
 
 	class Presence

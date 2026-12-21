@@ -422,6 +422,9 @@ namespace mocca
 			_relayout = true;
 		}
 
+		void TrackInView(detail::Node* node);
+		void MarkInViewDirty();
+
 		[[nodiscard]] auto FindSurfaceContaining(detail::NodeId id) -> Surface*;
 
 		void SetA11yBridge(std::unique_ptr<aria::Bridge> bridge);
@@ -560,6 +563,7 @@ namespace mocca
 		void _updateCursor(detail::Node* node);
 		void _syncStates();
 		void _applyStyleSheets();
+		void _updateInView();
 		void _advanceAnimations(double dt);
 		void _preflightText();
 		void _drainA11yActions();
@@ -601,6 +605,8 @@ namespace mocca
 		bool _relayout = false;
 		bool _preflightWholeTree = false;
 		bool _sheetsFullDirty = true;
+		bool _inViewDirty = false;
+		std::vector<detail::NodeId> _inViewNodes;
 		std::vector<detail::NodeId> _styleDirtyNodes;
 		std::uint64_t _appSheetsVersion = 0;
 		std::uint64_t _sheetsVersion = 0;

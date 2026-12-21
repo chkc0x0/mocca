@@ -677,6 +677,79 @@ namespace mocca
 		}
 	}
 
+	void Surface::TrackInView(detail::Node* node)
+	{
+		if (node == nullptr || node->InViewTracked)
+		{
+			return;
+		}
+		node->InViewTracked = true;
+		_inViewNodes.push_back(node->Id);
+	}
+
+	void Surface::MarkInViewDirty()
+	{
+		if (_inViewDirty)
+		{
+			return;
+		}
+		_inViewDirty = true;
+		for (auto& child : _children)
+		{
+			if (child != nullptr && child->GetState() == SurfaceState::Alive)
+			{
+				child->MarkInViewDirty();
+			}
+		}
+	}
+
+	void Surface::_updateInView()
+	{
+		mc_profileFunction();
+		_inViewDirty = false;
+
+		if (_root == nullptr)
+		{
+			_inViewNodes.clear();
+			return;
+		}
+
+		for (std::size_t i = 0; i < _inViewNodes.size();)
+		{
+			auto* node =
+				detail::Node::FindNodeById(_root.get(), _inViewNodes[i]);
+			if (node == nullptr || !node->InView ||
+				node->Life != detail::NodeLife::Alive)
+			{
+				if (node != nullptr)
+				{
+					node->InViewTracked = false;
+					if (node->InViewVisible)
+					{
+						node->InViewVisible = false;
+						node->SetState(ElementState::InView, false);
+					}
+				}
+				_inViewNodes[i] = _inViewNodes.back();
+				_inViewNodes.pop_back();
+				continue;
+			}
+
+			bool visible =
+				detail::computeNodeInView(*node, this, *node->InView);
+			if (node->InView->Once && node->InViewVisible)
+			{
+				visible = true;
+			}
+			if (visible != node->InViewVisible)
+			{
+				node->InViewVisible = visible;
+				node->SetState(ElementState::InView, visible);
+			}
+			++i;
+		}
+	}
+
 	void Surface::_applyStyleSheets()
 	{
 		mc_profileFunction();
@@ -921,6 +994,8 @@ namespace mocca
 				MarkAnimating();
 			}
 		}
+
+		_updateInView();
 	}
 
 	void Surface::Tick(double dt)
@@ -1029,7 +1104,8 @@ namespace mocca
 			}
 		}
 
-		if (IsDirty() || _animating || !_dirtyComponents.empty() || _relayout)
+		if (IsDirty() || _animating || !_dirtyComponents.empty() || _relayout ||
+			_inViewDirty)
 		{
 			Update(dt);
 		}
@@ -1067,6 +1143,8 @@ namespace mocca
 		{
 			bool wasDirty = _dirty;
 			_dirty = false;
+			bool inViewDirty = _inViewDirty;
+			_inViewDirty = false;
 			std::vector<detail::NodeId> comps = std::move(_dirtyComponents);
 			_dirtyComponents.clear();
 
@@ -1082,6 +1160,10 @@ namespace mocca
 			{
 				_advanceAnimations(dt);
 				_relayout = false;
+			}
+			else if (inViewDirty)
+			{
+				_updateInView();
 			}
 
 			ctx->_store->FlushLayoutEffects(this);

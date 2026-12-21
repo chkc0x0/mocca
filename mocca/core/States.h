@@ -17,6 +17,7 @@ namespace mocca
 		Checked = 1U << 7,
 		Open = 1U << 8,
 		Zombie = 1U << 9,
+		InView = 1U << 10,
 	};
 
 	namespace detail
@@ -68,6 +69,10 @@ namespace mocca
 			{
 				return ElementState::Zombie;
 			}
+			if (name == "inview")
+			{
+				return ElementState::InView;
+			}
 
 			return ElementState::None;
 		}
@@ -96,6 +101,8 @@ namespace mocca
 				return "open";
 			case ElementState::Zombie:
 				return "zombie";
+			case ElementState::InView:
+				return "inview";
 			default:
 				return "";
 			}

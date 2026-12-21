@@ -3,7 +3,10 @@
 #include "anim/Presets.h"
 #include "anim/Value.h"
 #include "anim/MotionHooks.h"
+#include "core/Context.h"
 #include "core/Hooks.h"
+#include "core/Node.h"
+#include "core/Surface.h"
 #include "core/NodeRef.h"
 #include "style/StyleBuilder.h"
 #include <optional>
@@ -541,5 +544,185 @@ namespace mtest
 		EXPECT_TRUE(handle.Finished());
 		EXPECT_EQ(completions, 1);
 		EXPECT_EQ(animateProbe.Renders, renders);
+	}
+
+	auto addValueSheet(
+		mocca::Surface* surface,
+		std::string_view selector,
+		mocca::styles::StyleList declarations
+	) -> bool
+	{
+		mocca::styles::StyleSheet sheet;
+		if (!sheet.Add(selector, std::move(declarations)))
+		{
+			return false;
+		}
+		surface->StyleSheets().Add(std::move(sheet));
+		return true;
+	}
+
+	TEST_F(ValueTest, InViewStateDrivesStyle)
+	{
+		NodeRef scroll;
+		NodeRef target;
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "inview-state"},
+			[&scroll, &target]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(px(100)),
+							Height(px(100)),
+							FlexDirection(FlexDirections::Column),
+							Overflow(OverflowType::Scroll),
+						},
+					.Children =
+						{
+							mocca::box({
+								.Style =
+									{
+										Width(px(100)),
+										Height(px(230)),
+										FlexShrink(0.0F),
+									},
+							}),
+							mocca::box({
+								.Key = ElementKey("iv-state-target"),
+								.Style =
+									{
+										Width(px(100)),
+										Height(px(20)),
+										FlexShrink(0.0F),
+									},
+								.Ref = &target,
+								.Class = "iv-target",
+								.InView = mocca::inView({.Threshold = 1.0F}),
+							}),
+						},
+					.Ref = &scroll,
+				});
+			}
+		);
+		ASSERT_TRUE(addValueSheet(
+			s,
+			".iv-target",
+			{
+				BackgroundColor(mocca::colors::Transparent),
+				Transition(
+					StyleProperty::BackgroundColor,
+					0.1F,
+					mocca::anim::presets::cubic::Linear
+				),
+			}
+		));
+		ASSERT_TRUE(addValueSheet(
+			s,
+			".iv-target:inview",
+			{BackgroundColor(mocca::colors::Red)}
+		));
+
+		Tick(0.016F, 2);
+		EXPECT_FALSE(target.HasState("inview"));
+		EXPECT_EQ(firstFillColor(commandsOf(*s)), mocca::colors::Transparent);
+
+		scroll.ScrollTo({.X = 0.0F, .Y = 150.0F});
+		Tick(0.016F, 1);
+		EXPECT_TRUE(target.HasState("inview"));
+		Tick(0.11F, 1);
+		EXPECT_EQ(firstFillColor(commandsOf(*s)), mocca::colors::Red);
+
+		scroll.ScrollTo({.X = 0.0F, .Y = 0.0F});
+		Tick(0.016F, 1);
+		EXPECT_FALSE(target.HasState("inview"));
+		Tick(0.2F, 1);
+		EXPECT_EQ(firstFillColor(commandsOf(*s)), mocca::colors::Transparent);
+	}
+
+	struct InViewMarginProbe
+	{
+		NodeRef MarginNode;
+		NodeRef OnceNode;
+		std::optional<mocca::StateSetter<bool>> SetFar;
+	};
+	InViewMarginProbe inViewMarginProbe;
+
+	auto inViewMarginComponent() -> Element
+	{
+		auto [far, setFar] = mocca::useState(false);
+		if (!inViewMarginProbe.SetFar)
+		{
+			inViewMarginProbe.SetFar.emplace(setFar);
+		}
+
+		float top = far ? 300.0F : 110.0F;
+		auto style = [top](float left) -> StyleList
+		{
+			return {
+				Position(PositionType::Absolute),
+				Left(px(left)),
+				Top(px(top)),
+				Width(px(20)),
+				Height(px(20)),
+				BackgroundColor(mocca::colors::Red),
+			};
+		};
+
+		return mocca::box({
+			.Style =
+				{
+					Width(px(100)),
+					Height(px(100)),
+				},
+			.Children = {
+				mocca::box({
+					.Key = ElementKey("iv-margin"),
+					.Style = style(0.0F),
+					.Ref = &inViewMarginProbe.MarginNode,
+					.InView = mocca::inView({
+						.RootMargin =
+							{
+								.Top = 0.0F,
+								.Right = 0.0F,
+								.Bottom = 30.0F,
+								.Left = 0.0F,
+							},
+					}),
+				}),
+				mocca::box({
+					.Key = ElementKey("iv-once"),
+					.Style = style(30.0F),
+					.Ref = &inViewMarginProbe.OnceNode,
+					.InView = mocca::inView({
+						.Once = true,
+						.RootMargin = {
+							.Top = 0.0F,
+							.Right = 0.0F,
+							.Bottom = 30.0F,
+							.Left = 0.0F,
+						},
+					}),
+				}),
+			},
+		});
+	}
+
+	TEST_F(ValueTest, InViewRootMarginAndOnce)
+	{
+		inViewMarginProbe = {};
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "inview-margin"},
+			[]() -> Element { return inViewMarginComponent(); }
+		);
+		(void)s;
+
+		Tick(0.016F, 2);
+		EXPECT_TRUE(inViewMarginProbe.MarginNode.HasState("inview"));
+		EXPECT_TRUE(inViewMarginProbe.OnceNode.HasState("inview"));
+
+		(*inViewMarginProbe.SetFar)(true);
+		Tick(0.016F, 2);
+		EXPECT_FALSE(inViewMarginProbe.MarginNode.HasState("inview"));
+		EXPECT_TRUE(inViewMarginProbe.OnceNode.HasState("inview"));
 	}
 }

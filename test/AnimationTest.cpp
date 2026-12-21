@@ -1458,4 +1458,94 @@ namespace mtest
 		EXPECT_FLOAT_EQ(kfProbe.Value, 3.0F);
 		EXPECT_FALSE(kfProbe.Control->IsActive());
 	}
+
+	TEST_F(AnimationTest, StyleTransitionStaggerOffsetsList)
+	{
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 120, .Title = "stagger-list"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				std::vector<mocca::Element> items;
+				items.reserve(3);
+
+				for (int i = 0; i < 3; ++i)
+				{
+					items.push_back(
+						mocca::box({
+							.Key = mocca::ElementKey(300 + i),
+							.Style = {
+								Width(px(40)),
+								Height(px(20)),
+								FlexShrink(0.0F),
+								Translate({
+									.X = px(on ? 100.0F : 0.0F),
+									.Y = px(0),
+								}),
+								Transition(
+									StyleProperty::Translate,
+									0.2F,
+									mocca::anim::presets::cubic::Linear,
+									mocca::anim::stagger(i, 0.1F)
+								),
+							},
+						})
+					);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							Width(px(200)),
+							Height(px(120)),
+							FlexDirection(FlexDirections::Column),
+						},
+					.Children = std::move(items),
+				});
+			}
+		);
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.15F, 1);
+
+		std::vector<float> mid;
+		for (const auto& cmd : commandsOf(*s))
+		{
+			if (const auto* concat =
+					std::get_if<mocca::gfx::cmds::ConcatCmd>(&cmd))
+			{
+				if (concat->Matrix.M[2] > 0.0F)
+				{
+					mid.push_back(concat->Matrix.M[2]);
+				}
+			}
+		}
+		ASSERT_EQ(mid.size(), 2U);
+		std::sort(mid.begin(), mid.end());
+		EXPECT_NEAR(mid[0], 25.0F, 1.0F);
+		EXPECT_NEAR(mid[1], 75.0F, 1.0F);
+
+		Tick(0.3F, 1);
+		int finished = 0;
+		for (const auto& cmd : commandsOf(*s))
+		{
+			if (const auto* concat =
+					std::get_if<mocca::gfx::cmds::ConcatCmd>(&cmd))
+			{
+				if (concat->Matrix.M[2] >= 99.0F)
+				{
+					finished++;
+				}
+			}
+		}
+		EXPECT_EQ(finished, 3);
+	}
 }

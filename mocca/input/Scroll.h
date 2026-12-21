@@ -1,4 +1,5 @@
 #pragma once
+#include "core/InView.h"
 #include "input/InputTypes.h"
 #include "utils/Math.h"
 
@@ -10,7 +11,7 @@ namespace mocca
 namespace mocca::detail
 {
 	struct Node;
-	
+
 	auto findScrollableAncestor(Node* node) -> Node*;
 
 	auto contentExtent(const Node* n, float& maxX, float& maxY) -> void;
@@ -26,6 +27,12 @@ namespace mocca::detail
 	) -> bool;
 
 	void emitScroll(Node* n, Surface* surface, ScrollSource source);
+
+	auto computeNodeInView(
+		const Node& node,
+		Surface* surface,
+		const InViewConfig& config
+	) -> bool;
 
 	auto paintedRect(const Node& node) -> Rectangle;
 	auto contentRect(const Node& node) -> Rectangle;

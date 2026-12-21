@@ -1,6 +1,7 @@
 #pragma once
 #include "a11y/A11y.h"
 #include "core/ElementEvents.h"
+#include "core/InView.h"
 #include "core/Part.h"
 #include "gfx/Path.h"
 #include "Identifiers.h"
@@ -82,6 +83,7 @@ namespace mocca
 		PartList Parts;
 		std::string Id;
 		std::string Class;
+		InViewSpec InView;
 
 		[[nodiscard]] auto IsBox() const -> bool
 		{
@@ -125,6 +127,7 @@ namespace mocca
 		FocusMode Focus = FocusMode::None;
 		std::string Id;
 		std::string Class;
+		InViewSpec InView;
 	};
 
 	struct TextDescriptor
@@ -140,6 +143,7 @@ namespace mocca
 		FocusMode Focus = FocusMode::None;
 		std::string Id;
 		std::string Class;
+		InViewSpec InView;
 	};
 
 	struct FragmentDescriptor
@@ -154,6 +158,7 @@ namespace mocca
 		FocusMode Focus = FocusMode::None;
 		std::string Id;
 		std::string Class;
+		InViewSpec InView;
 	};
 
 	struct PathDescriptor
@@ -171,6 +176,7 @@ namespace mocca
 		FocusMode Focus = FocusMode::None;
 		std::string Id;
 		std::string Class;
+		InViewSpec InView;
 	};
 
 	struct ComponentDescriptor
@@ -182,6 +188,7 @@ namespace mocca
 		std::string Id;
 		std::string Class;
 		std::uint64_t Type = 0;
+		InViewSpec InView;
 	};
 
 	inline auto componentPropsTarget(Element& element) -> Element*
@@ -279,6 +286,7 @@ namespace mocca
 			.Parts = partList(std::move(desc.Parts)),
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+			.InView = desc.InView,
 		};
 	}
 
@@ -294,6 +302,7 @@ namespace mocca
 			.A11y = std::move(desc.A11y),
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+			.InView = desc.InView,
 		};
 	}
 
@@ -330,6 +339,7 @@ namespace mocca
 			.Parts = partList(std::move(desc.Parts)),
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+			.InView = desc.InView,
 		};
 	}
 
@@ -360,6 +370,7 @@ namespace mocca
 			.Parts = partList(std::move(desc.Parts)),
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+			.InView = desc.InView,
 		};
 	}
 
@@ -397,6 +408,7 @@ namespace mocca
 			.Style = desc.Style,
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
+			.InView = desc.InView,
 		};
 	}
 
@@ -419,6 +431,7 @@ namespace mocca
 			.Style = desc.Style,
 			.Id = desc.Id,
 			.Class = desc.Class,
+			.InView = desc.InView,
 		};
 	}
 
@@ -457,6 +470,7 @@ namespace mocca
 			.Style = desc.Style,
 			.Id = desc.Id,
 			.Class = desc.Class,
+			.InView = desc.InView,
 		};
 	}
 

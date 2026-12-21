@@ -13,6 +13,7 @@ mocca_sources = files(
 	'core/Element.cpp',
 	'core/HookFrame.cpp',
 	'core/Identifiers.cpp',
+	'core/InView.cpp',
 	'core/TypeKey.cpp',
 	'core/Part.cpp',
 	'core/Selector.cpp',

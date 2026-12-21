@@ -193,12 +193,12 @@ namespace mocca::detail
 			return gfx::Matrix::Identity();
 		}
 
-		bool hasFlip = node.Flip.Offset.X != 0.0F ||
-							 node.Flip.Offset.Y != 0.0F;
+		bool hasFlip = node.Flip.Offset.X != 0.0F || node.Flip.Offset.Y != 0.0F;
 		const auto& style = node.ResolveStyle();
 		const auto& transform = style.Transform;
 		if (transform.Translate == styles::Vector2Length{} &&
-			transform.Scale == Vector2{.X=1.0F, .Y=1.0F} && transform.Rotate == 0.0F)
+			transform.Scale == Vector2{.X = 1.0F, .Y = 1.0F} &&
+			transform.Rotate == 0.0F)
 		{
 			if (!hasFlip)
 			{
@@ -599,6 +599,16 @@ namespace mocca::detail
 		Life = NodeLife::Alive;
 		Ghosts.reset();
 		States &= ~stateMask(ElementState::Zombie);
+		if (InView)
+		{
+			InViewTracked = false;
+			InViewVisible = false;
+			if (Surface != nullptr)
+			{
+				Surface->TrackInView(this);
+				Surface->MarkInViewDirty();
+			}
+		}
 
 		YogaDirty = true;
 		StyleDirty = true;
@@ -1929,6 +1939,7 @@ namespace mocca::detail
 		node->Key = element.Key;
 		node->ElementId = element.Id;
 		node->Classes = element.Class;
+		node->InView = element.InView;
 		node->InlineStyle = element.Style;
 		node->Declared.Assign(element.Style);
 		node->DepGroups = node->Declared.DependentGroups();
@@ -1937,6 +1948,10 @@ namespace mocca::detail
 		if (node->Surface != nullptr)
 		{
 			node->Surface->MarkStyleSheetsStale(node->Id);
+			if (node->InView)
+			{
+				node->Surface->TrackInView(node.get());
+			}
 		}
 
 		useContext()->_nodes[node->Id] = node.get();
@@ -1948,10 +1963,12 @@ namespace mocca::detail
 				if constexpr (std::is_same_v<T, BoxElement>)
 				{
 					node->Kind = std::monostate{};
+					std::size_t childIndex = 0;
 					for (const auto& child : arm.Children)
 					{
 						auto childNode = BuildNodeTree(child);
 						childNode->Parent = node.get();
+						childNode->SiblingOrder = childIndex++;
 						node->Children.push_back(std::move(childNode));
 					}
 				}
@@ -1971,10 +1988,12 @@ namespace mocca::detail
 				else if constexpr (std::is_same_v<T, FragmentElement>)
 				{
 					node->Kind = FragmentElement{};
+					std::size_t childIndex = 0;
 					for (const auto& child : arm.Children)
 					{
 						auto childNode = BuildNodeTree(child);
 						childNode->Parent = node.get();
+						childNode->SiblingOrder = childIndex++;
 						node->Children.push_back(std::move(childNode));
 					}
 				}
@@ -3232,6 +3251,7 @@ namespace mocca::detail
 			if (reconciled)
 			{
 				reconciled->Parent = parent;
+				reconciled->SiblingOrder = newChildren.size();
 				if (reconciled->SubtreeStyleDirty)
 				{
 					reconciled->MarkStyleUp();
@@ -3298,6 +3318,7 @@ namespace mocca::detail
 				if (auto n = Reconcile(std::move(prev), &kids[i]))
 				{
 					n->Parent = parent;
+					n->SiblingOrder = i;
 					if (n.get() != prevRaw)
 					{
 						childrenChanged = true;
@@ -3422,6 +3443,25 @@ namespace mocca::detail
 		oldNode->Events = newElement->Events;
 		oldNode->Focus = newElement->Focus;
 		oldNode->Parts = newElement->Parts;
+		if (oldNode->InView != newElement->InView)
+		{
+			oldNode->InView = newElement->InView;
+			auto* surface = useContext()->_currentSurface;
+			if (!oldNode->InView)
+			{
+				if (oldNode->InViewVisible)
+				{
+					oldNode->InViewVisible = false;
+					oldNode->SetState(ElementState::InView, false);
+				}
+				oldNode->InViewTracked = false;
+			}
+			else if (surface != nullptr)
+			{
+				surface->TrackInView(oldNode.get());
+				surface->MarkInViewDirty();
+			}
+		}
 		if (oldNode->Parts != nullptr || !oldNode->PartTransitions.empty())
 		{
 			oldNode->MarkHasPartsUp();

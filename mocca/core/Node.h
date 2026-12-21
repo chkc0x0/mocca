@@ -111,10 +111,14 @@ namespace mocca::detail
 		ElementKey Key = mc_keyNone;
 		std::string ElementId;
 		std::string Classes;
+		InViewSpec InView{};
+		bool InViewVisible = false;
+		bool InViewTracked = false;
 
 		std::vector<std::uint64_t> CustomStates;
 
 		Node* Parent = nullptr;
+		std::size_t SiblingOrder = 0;
 		class Surface* Surface = nullptr;
 		YGNodeRef YogaNode{nullptr};
 

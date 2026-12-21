@@ -886,4 +886,124 @@ namespace mtest
 
 		EXPECT_EQ(mocca::useContext()->FindNodeById(rowId), nullptr);
 	}
+
+	struct StaggerPresenceProbe
+	{
+		std::shared_ptr<bool> Open = std::make_shared<bool>(true);
+		std::function<void()> Close;
+		std::vector<float> Progress;
+		std::vector<int> ExitOrder;
+		int Exits = 0;
+	};
+	std::shared_ptr<StaggerPresenceProbe> staggerProbe;
+
+	auto staggerPresenceSurface(SurfaceTest& t) -> mocca::Surface*
+	{
+		staggerProbe = std::make_shared<StaggerPresenceProbe>();
+		auto probe = staggerProbe;
+		return t.AddSurface(
+			{.Width = 100, .Height = 100, .Title = "presence-stagger"},
+			[probe]() -> mocca::Element
+			{
+				auto [shown, setShown] = mocca::useState(true);
+				probe->Close = [setShown]() -> void { setShown(false); };
+
+				std::vector<mocca::Element> kids;
+				if (shown)
+				{
+					for (int i = 0; i < 2; ++i)
+					{
+						kids.push_back(
+							mocca::component(
+								{[probe, i]() -> mocca::Element
+								 {
+									 if (probe->Progress.size() < 2)
+									 {
+										 probe->Progress.resize(2, 1.0F);
+									 }
+									 auto presence = usePresence({
+										 .Present = *probe->Open,
+										 .ExitDuration = 0.10F,
+										 .ExitCurve = mocca::anim::presets::
+											 cubic::Linear,
+										 .ExitDelay = 0.05F,
+										 .ExitStagger = 0.10F,
+										 .OnExitComplete = [probe, i]() -> void
+										 {
+											 probe->Exits++;
+											 probe->ExitOrder.push_back(i);
+										 },
+									 });
+									 probe->Progress[static_cast<std::size_t>(
+										 i
+									 )] = presence.Progress();
+									 return mocca::box({
+										 .Style = {
+											 mocca::styles::Width(
+												 mocca::styles::px(20.0F)
+											 ),
+											 mocca::styles::Height(
+												 mocca::styles::px(10.0F)
+											 ),
+										 },
+									 });
+								 }},
+								mocca::ElementKey(200 + i),
+								"row"
+							)
+						);
+					}
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							mocca::styles::Width(mocca::styles::px(100.0F)),
+							mocca::styles::Height(mocca::styles::px(100.0F)),
+						},
+					.Children = std::move(kids),
+				});
+			}
+		);
+	}
+
+	TEST_F(ZombieTest, PresenceExitStaggerAndComplete)
+	{
+		auto* surface = staggerPresenceSurface(*this);
+		Tick();
+		ASSERT_NE(staggerProbe, nullptr);
+		ASSERT_EQ(staggerProbe->Progress.size(), 2U);
+		EXPECT_FLOAT_EQ(staggerProbe->Progress[0], 1.0F);
+		EXPECT_FLOAT_EQ(staggerProbe->Progress[1], 1.0F);
+
+		*staggerProbe->Open = false;
+		staggerProbe->Close();
+		Tick();
+		EXPECT_EQ(surface->ZombieCount(), 2);
+		EXPECT_EQ(staggerProbe->Exits, 0);
+
+		Tick(0.04F, 1);
+		EXPECT_EQ(staggerProbe->Exits, 0);
+
+		Tick(0.06F, 1);
+		EXPECT_NEAR(staggerProbe->Progress[0], 0.5F, 0.15F);
+		EXPECT_NEAR(staggerProbe->Progress[1], 1.0F, 0.01F);
+
+		EXPECT_TRUE(RunUntil(
+			[probe = staggerProbe]() -> bool { return probe->Exits >= 1; },
+			60
+		));
+		EXPECT_EQ(staggerProbe->Exits, 1);
+		EXPECT_EQ(staggerProbe->ExitOrder.size(), 1U);
+		EXPECT_EQ(staggerProbe->ExitOrder[0], 0);
+
+		EXPECT_TRUE(RunUntil(
+			[surface]() -> bool { return surface->ZombieCount() == 0; },
+			120
+		));
+		EXPECT_EQ(staggerProbe->Exits, 2);
+		ASSERT_EQ(staggerProbe->ExitOrder.size(), 2U);
+		EXPECT_EQ(staggerProbe->ExitOrder[0], 0);
+		EXPECT_EQ(staggerProbe->ExitOrder[1], 1);
+	}
 }

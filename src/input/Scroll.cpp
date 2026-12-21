@@ -120,7 +120,68 @@ namespace mocca::detail
 
 		n->ScrollOffset = next;
 		emitScroll(n, surface, source);
+		if (surface != nullptr)
+		{
+			surface->MarkInViewDirty();
+		}
 		return true;
+	}
+
+	auto computeNodeInView(
+		const Node& node,
+		Surface* surface,
+		const InViewConfig& config
+	) -> bool
+	{
+		if (node.Life != NodeLife::Alive)
+		{
+			return false;
+		}
+
+		Rectangle rect = node.YogaNode != nullptr ? paintedRect(node)
+												  : node.SubtreeBounds;
+		if (rect.Width <= 0.0F || rect.Height <= 0.0F)
+		{
+			return false;
+		}
+
+		Rectangle visible = rect;
+		if (surface != nullptr)
+		{
+			SurfaceDesc desc = surface->GetDescriptor();
+			const EdgeSizes& margin = config.RootMargin;
+			Rectangle viewport{
+				.X = -margin.Left,
+				.Y = -margin.Top,
+				.Width = desc.Width + margin.Left + margin.Right,
+				.Height = desc.Height + margin.Top + margin.Bottom,
+			};
+			visible = visible.Intersect(viewport);
+		}
+		for (const Node* parent = node.Parent; parent != nullptr;
+			 parent = parent->Parent)
+		{
+			if (!parent->IsBox() || parent->YogaNode == nullptr)
+			{
+				continue;
+			}
+			auto overflow =
+				parent->ResolveStyle().Get<styles::StyleProperty::Overflow>();
+			if (overflow == styles::OverflowType::Hidden ||
+				overflow == styles::OverflowType::Scroll)
+			{
+				visible = visible.Intersect(paintedRect(*parent));
+			}
+		}
+
+		if (visible.Width <= 0.0F || visible.Height <= 0.0F)
+		{
+			return false;
+		}
+		float area = rect.Width * rect.Height;
+		float visibleArea = visible.Width * visible.Height;
+		float fraction = area > 0.0F ? visibleArea / area : 0.0F;
+		return fraction > 0.0F && fraction >= config.Threshold;
 	}
 
 	auto paintedRect(const Node& node) -> Rectangle

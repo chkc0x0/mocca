@@ -21,6 +21,7 @@ namespace mocca
 	public:
 		float Threshold = 0.0F;
 		bool Once = false;
+		EdgeSizes RootMargin{};
 		std::function<void()> OnEnter;
 		std::function<void()> OnLeave;
 	};
@@ -143,6 +144,7 @@ namespace mocca::detail
 		bool Dead = false;
 		float Threshold = 0.0F;
 		bool Once = false;
+		EdgeSizes RootMargin{};
 		std::function<void()> OnEnter;
 		std::function<void()> OnLeave;
 		bool LastValue = false;
@@ -207,7 +209,8 @@ namespace mocca::detail
 		apply(s.ProgressY, s.LastProgressY, progressY);
 	}
 
-	inline auto computeInView(NodeRef& ref, Context* ctx, float threshold)
+	inline auto
+	computeInView(NodeRef& ref, Context* ctx, const InViewConfig& config)
 		-> bool
 	{
 		if (ctx == nullptr || !ref.Valid())
@@ -215,54 +218,11 @@ namespace mocca::detail
 			return false;
 		}
 		Node* node = ctx->FindNodeById(ref.Id());
-		if (node == nullptr || node->Life != NodeLife::Alive)
+		if (node == nullptr)
 		{
 			return false;
 		}
-
-		Rectangle rect = node->YogaNode != nullptr ? paintedRect(*node)
-												   : node->SubtreeBounds;
-		if (rect.Width <= 0.0F || rect.Height <= 0.0F)
-		{
-			return false;
-		}
-
-		Rectangle visible = rect;
-		if (auto* surface = ref.Surface())
-		{
-			SurfaceDesc desc = surface->GetDescriptor();
-			Rectangle viewport{
-				.X = 0.0F,
-				.Y = 0.0F,
-				.Width = desc.Width,
-				.Height = desc.Height,
-			};
-			visible = visible.Intersect(viewport);
-		}
-		for (Node* parent = node->Parent; parent != nullptr;
-			 parent = parent->Parent)
-		{
-			if (!parent->IsBox() || parent->YogaNode == nullptr)
-			{
-				continue;
-			}
-			auto overflow =
-				parent->ResolveStyle().Get<styles::StyleProperty::Overflow>();
-			if (overflow == styles::OverflowType::Hidden ||
-				overflow == styles::OverflowType::Scroll)
-			{
-				visible = visible.Intersect(paintedRect(*parent));
-			}
-		}
-
-		if (visible.Width <= 0.0F || visible.Height <= 0.0F)
-		{
-			return false;
-		}
-		float area = rect.Width * rect.Height;
-		float visibleArea = visible.Width * visible.Height;
-		float fraction = area > 0.0F ? visibleArea / area : 0.0F;
-		return fraction > 0.0F && fraction >= threshold;
+		return computeNodeInView(*node, ref.Surface(), config);
 	}
 
 	inline auto pollInView(InViewHookSlot& s, bool notify) -> void
@@ -272,8 +232,12 @@ namespace mocca::detail
 			return;
 		}
 
-		bool visible = s.Ref != nullptr &&
-					   computeInView(*s.Ref, s.Ctx, s.Threshold);
+		InViewConfig config{
+			.Threshold = s.Threshold,
+			.Once = s.Once,
+			.RootMargin = s.RootMargin,
+		};
+		bool visible = s.Ref != nullptr && computeInView(*s.Ref, s.Ctx, config);
 		if (s.Done)
 		{
 			visible = true;
@@ -742,6 +706,7 @@ namespace mocca
 		slot->Ref = ref;
 		slot->Threshold = opts.Threshold;
 		slot->Once = opts.Once;
+		slot->RootMargin = opts.RootMargin;
 		slot->OnEnter = std::move(opts.OnEnter);
 		slot->OnLeave = std::move(opts.OnLeave);
 		detail::pollInView(*slot, false);
