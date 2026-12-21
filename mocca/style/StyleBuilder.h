@@ -557,7 +557,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		return detail::makeTransition(
@@ -569,6 +570,7 @@ namespace mocca::styles
 				.Repeat = repeat,
 				.RepeatType = repeatType,
 				.RepeatDelay = repeatDelay,
+				.ForceMotion = forceMotion,
 			}
 		);
 	}
@@ -579,7 +581,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		return Transition(
@@ -589,7 +592,8 @@ namespace mocca::styles
 			delay,
 			repeat,
 			repeatType,
-			repeatDelay
+			repeatDelay,
+			forceMotion
 		);
 	}
 
@@ -600,7 +604,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		PropertySet mask{};
@@ -617,6 +622,7 @@ namespace mocca::styles
 				.Repeat = repeat,
 				.RepeatType = repeatType,
 				.RepeatDelay = repeatDelay,
+				.ForceMotion = forceMotion,
 			}
 		);
 	}
@@ -627,7 +633,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		return Transition(
@@ -637,7 +644,8 @@ namespace mocca::styles
 			delay,
 			repeat,
 			repeatType,
-			repeatDelay
+			repeatDelay,
+			forceMotion
 		);
 	}
 
@@ -647,7 +655,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		return detail::makeTransition(
@@ -659,6 +668,7 @@ namespace mocca::styles
 				.Repeat = repeat,
 				.RepeatType = repeatType,
 				.RepeatDelay = repeatDelay,
+				.ForceMotion = forceMotion,
 			}
 		);
 	}
@@ -668,7 +678,8 @@ namespace mocca::styles
 		float delay = 0.0F,
 		std::int32_t repeat = 0,
 		anim::RepeatType repeatType = anim::RepeatType::Loop,
-		float repeatDelay = 0.0F
+		float repeatDelay = 0.0F,
+		bool forceMotion = false
 	) -> StyleEntry
 	{
 		return Transition(
@@ -677,7 +688,8 @@ namespace mocca::styles
 			delay,
 			repeat,
 			repeatType,
-			repeatDelay
+			repeatDelay,
+			forceMotion
 		);
 	}
 

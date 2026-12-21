@@ -96,6 +96,7 @@ namespace mocca::styles
 		std::int32_t Repeat = 0;
 		anim::RepeatType RepeatType = anim::RepeatType::Loop;
 		float RepeatDelay = 0.0F;
+		bool ForceMotion = false;
 
 		constexpr auto operator==(const TransitionType&) const
 			-> bool = default;

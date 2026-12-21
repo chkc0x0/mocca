@@ -381,6 +381,12 @@ namespace mocca::behaviors
 		};
 	}
 
+	auto reducedMotionActive() -> bool
+	{
+		return Application::main != nullptr &&
+			   Application::main->ReducedMotion();
+	}
+
 	auto startSpring(
 		const std::shared_ptr<PanHookState>& statePtr,
 		Vector2 target,
@@ -388,6 +394,16 @@ namespace mocca::behaviors
 	) -> void
 	{
 		PanHookState& state = *statePtr;
+		if (reducedMotionActive())
+		{
+			state.Offset = target;
+			state.Velocity = {};
+			setMotionValue(state.OffsetState, target);
+			setMotionValue(state.VelocityState, state.Velocity);
+			applyPanTranslate(state);
+			state.AnimRunning = false;
+			return;
+		}
 		std::uint64_t epoch = ++state.AnimEpoch;
 		state.AnimRunning = true;
 
@@ -476,6 +492,10 @@ namespace mocca::behaviors
 	) -> void
 	{
 		PanHookState& state = *statePtr;
+		if (reducedMotionActive())
+		{
+			return;
+		}
 		float speed = velocity.Length();
 		if (!state.Options.Momentum || speed < state.Options.MinFlingSpeed)
 		{

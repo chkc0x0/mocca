@@ -1548,4 +1548,350 @@ namespace mtest
 		}
 		EXPECT_EQ(finished, 3);
 	}
+
+	TEST_F(AnimationTest, TransitionBeginCancelEndEvents)
+	{
+		struct Recorder
+		{
+			int Begins = 0;
+			int Completes = 0;
+			int Cancels = 0;
+			std::uint64_t BeginSeq = 0;
+			std::uint64_t CompleteSeq = 0;
+			std::uint64_t CancelSeq = 0;
+		};
+		Recorder rec;
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "transition-events"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							Width(px(40)),
+							Height(px(40)),
+							Translate({
+								.X = px(on ? 50.0F : 0.0F),
+								.Y = px(0),
+							}),
+							Transition(
+								StyleProperty::Translate,
+								0.2F,
+								mocca::anim::presets::cubic::Linear
+							),
+						},
+					.Events = {
+						mocca::on(
+							mocca::events::TransitionBegin,
+							[&rec](mocca::TransitionEvent& ev) -> void
+							{
+								rec.Begins++;
+								rec.BeginSeq = ev.Sequence;
+							}
+						),
+						mocca::on(
+							mocca::events::TransitionComplete,
+							[&rec](mocca::TransitionEvent& ev) -> void
+							{
+								rec.Completes++;
+								rec.CompleteSeq = ev.Sequence;
+							}
+						),
+						mocca::on(
+							mocca::events::TransitionCancel,
+							[&rec](mocca::TransitionEvent& ev) -> void
+							{
+								rec.Cancels++;
+								rec.CancelSeq = ev.Sequence;
+							}
+						),
+					},
+				});
+			}
+		);
+		(void)s;
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.05F, 1);
+		EXPECT_EQ(rec.Begins, 1);
+		EXPECT_EQ(rec.Completes, 0);
+		EXPECT_EQ(rec.Cancels, 0);
+		EXPECT_GT(rec.BeginSeq, 0U);
+		std::uint64_t firstSeq = rec.BeginSeq;
+
+		(*setOnOuter)(false);
+		Tick(0.01F, 1);
+		EXPECT_EQ(rec.Cancels, 1);
+		EXPECT_EQ(rec.CancelSeq, firstSeq);
+		EXPECT_EQ(rec.Begins, 2);
+		EXPECT_NE(rec.BeginSeq, firstSeq);
+		EXPECT_EQ(rec.Completes, 0);
+		std::uint64_t secondSeq = rec.BeginSeq;
+
+		Tick(0.25F, 1);
+		EXPECT_EQ(rec.Completes, 1);
+		EXPECT_EQ(rec.CompleteSeq, secondSeq);
+		EXPECT_EQ(rec.Cancels, 1);
+	}
+
+	TEST_F(AnimationTest, TransitionEndHelperOnNodeRef)
+	{
+		mocca::NodeRef target;
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+		int translateEnds = 0;
+		int scaleEnds = 0;
+		mocca::styles::StyleProperty endProp =
+			mocca::styles::StyleProperty::None;
+		std::uint64_t endSeq = 0;
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "transition-end-helper"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							Width(px(40)),
+							Height(px(40)),
+							Translate({
+								.X = px(on ? 50.0F : 0.0F),
+								.Y = px(0),
+							}),
+							Transition(
+								StyleProperty::Translate,
+								0.1F,
+								mocca::anim::presets::cubic::Linear
+							),
+						},
+					.Ref = &target,
+				});
+			}
+		);
+		(void)s;
+		Tick();
+		ASSERT_TRUE(target.Valid());
+
+		target.OnTransitionEnd(
+			mocca::styles::StyleProperty::Translate,
+			[&](const mocca::TransitionComplete& ev) -> void
+			{
+				translateEnds++;
+				endProp = ev.Property;
+				endSeq = ev.Sequence;
+			}
+		);
+		target.OnTransitionEnd(
+			mocca::styles::StyleProperty::Scale,
+			[&](const mocca::TransitionComplete&) -> void { scaleEnds++; }
+		);
+
+		(*setOnOuter)(true);
+		Tick(0.05F, 1);
+		EXPECT_EQ(translateEnds, 0);
+		Tick(0.1F, 1);
+		EXPECT_EQ(translateEnds, 1);
+		EXPECT_EQ(scaleEnds, 0);
+		EXPECT_EQ(endProp, mocca::styles::StyleProperty::Translate);
+		EXPECT_GT(endSeq, 0U);
+	}
+
+	TEST_F(AnimationTest, ReducedMotionSnapsTransitions)
+	{
+		EXPECT_NE(mocca::Application::main, nullptr);
+		mocca::Application::main->SetReducedMotion(true);
+
+		struct Recorder
+		{
+			int Begins = 0;
+			int Completes = 0;
+			int Cancels = 0;
+			std::uint64_t BeginSeq = 0;
+			std::uint64_t CompleteSeq = 0;
+		};
+		Recorder rec;
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "reduced-style"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style =
+						{
+							Width(px(40)),
+							Height(px(40)),
+							Translate({
+								.X = px(on ? 50.0F : 0.0F),
+								.Y = px(0),
+							}),
+							Transition(
+								StyleProperty::Translate,
+								0.2F,
+								mocca::anim::presets::cubic::Linear
+							),
+						},
+					.Events = {
+						mocca::on(
+							mocca::events::TransitionBegin,
+							[&rec](mocca::TransitionEvent& ev) -> void
+							{
+								rec.Begins++;
+								rec.BeginSeq = ev.Sequence;
+							}
+						),
+						mocca::on(
+							mocca::events::TransitionComplete,
+							[&rec](mocca::TransitionEvent& ev) -> void
+							{
+								rec.Completes++;
+								rec.CompleteSeq = ev.Sequence;
+							}
+						),
+						mocca::on(
+							mocca::events::TransitionCancel,
+							[&](mocca::TransitionEvent&) -> void
+							{ rec.Cancels++; }
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.016F, 1);
+		const auto* concat = firstConcat(commandsOf(*s));
+		ASSERT_NE(concat, nullptr);
+		EXPECT_FLOAT_EQ(concat->Matrix.M[2], 50.0F);
+		EXPECT_EQ(rec.Begins, 1);
+		EXPECT_EQ(rec.Completes, 1);
+		EXPECT_EQ(rec.Cancels, 0);
+		EXPECT_EQ(rec.BeginSeq, rec.CompleteSeq);
+
+		mocca::Application::main->SetReducedMotion(false);
+	}
+
+	TEST_F(AnimationTest, ReducedMotionForceMotionOverride)
+	{
+		mocca::Application::main->SetReducedMotion(true);
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "reduced-override"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style = {
+						Width(px(40)),
+						Height(px(40)),
+						Translate({
+							.X = px(on ? 50.0F : 0.0F),
+							.Y = px(0),
+						}),
+						Transition(
+							StyleProperty::Translate,
+							0.2F,
+							mocca::anim::presets::cubic::Linear,
+							0.0F,
+							0,
+							mocca::anim::RepeatType::Loop,
+							0.0F,
+							true
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		(*setOnOuter)(true);
+		Tick(0.1F, 1);
+		const auto* mid = firstConcat(commandsOf(*s));
+		ASSERT_NE(mid, nullptr);
+		EXPECT_GT(mid->Matrix.M[2], 0.0F);
+		EXPECT_LT(mid->Matrix.M[2], 50.0F);
+
+		Tick(0.2F, 1);
+		const auto* end = firstConcat(commandsOf(*s));
+		ASSERT_NE(end, nullptr);
+		EXPECT_FLOAT_EQ(end->Matrix.M[2], 50.0F);
+
+		mocca::Application::main->SetReducedMotion(false);
+	}
+
+	struct ReducedHookProbe
+	{
+		float Value = -1.0F;
+		int Completes = 0;
+		std::optional<mocca::StateSetter<float>> SetTarget;
+	};
+	ReducedHookProbe reducedHookProbe;
+
+	auto reducedHookComponent() -> mocca::Element
+	{
+		auto [target, setTarget] = mocca::useState(0.0F);
+		if (!reducedHookProbe.SetTarget)
+		{
+			reducedHookProbe.SetTarget.emplace(setTarget);
+		}
+		mocca::AnimationOptions opts;
+		opts.Curve = mocca::anim::presets::cubic::Linear;
+		opts.Duration = 0.2F;
+		opts.OnComplete = []() -> void { reducedHookProbe.Completes++; };
+		auto [value, control] = mocca::useAnimation(target, opts);
+		(void)control;
+		reducedHookProbe.Value = value;
+		return box(50, 50);
+	}
+
+	TEST_F(AnimationTest, ReducedMotionHooksCompleteImmediately)
+	{
+		reducedHookProbe = {};
+		mocca::Application::main->SetReducedMotion(true);
+		auto* s = AddSurface(
+			{.Width = 50, .Height = 50, .Title = "reduced-hook"},
+			[]() -> mocca::Element { return reducedHookComponent(); }
+		);
+		(void)s;
+
+		Tick();
+		(*reducedHookProbe.SetTarget)(1.0F);
+		Tick(0.016F, 1);
+		EXPECT_FLOAT_EQ(reducedHookProbe.Value, 1.0F);
+		Tick(0.016F, 1);
+		EXPECT_EQ(reducedHookProbe.Completes, 1);
+
+		mocca::Application::main->SetReducedMotion(false);
+	}
 }

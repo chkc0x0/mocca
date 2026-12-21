@@ -725,4 +725,39 @@ namespace mtest
 		EXPECT_FALSE(inViewMarginProbe.MarginNode.HasState("inview"));
 		EXPECT_TRUE(inViewMarginProbe.OnceNode.HasState("inview"));
 	}
+
+	TEST_F(ValueTest, ReducedMotionAnimateSnaps)
+	{
+		animateProbe = {};
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "animate-reduced"},
+			[]() -> Element { return animateComponent(); }
+		);
+		Tick();
+		ASSERT_TRUE(animateProbe.Box.Valid());
+
+		mocca::Application::main->SetReducedMotion(true);
+		int completes = 0;
+		auto handle = mocca::anim::animate(
+			&animateProbe.Box,
+			{
+				mocca::styles::Translate(
+					{.X = mocca::styles::px(50.0F),
+					 .Y = mocca::styles::px(0.0F)}
+				),
+			},
+			mocca::anim::AnimateOptions{
+				.Curve = mocca::anim::presets::cubic::Linear,
+				.Duration = 0.5F,
+				.OnComplete = [&]() -> void { completes++; },
+			}
+		);
+		EXPECT_TRUE(handle.Finished());
+		EXPECT_EQ(completes, 1);
+		Tick(0.016F, 1);
+		const auto* concat = firstConcat(commandsOf(*s));
+		ASSERT_NE(concat, nullptr);
+		EXPECT_FLOAT_EQ(concat->Matrix.M[2], 50.0F);
+		mocca::Application::main->SetReducedMotion(false);
+	}
 }

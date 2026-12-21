@@ -80,6 +80,21 @@ namespace mocca::anim
 		{
 			for (auto prop : _state->Props)
 			{
+				for (const auto& tr : node->Transitions)
+				{
+					if (tr.Prop == prop)
+					{
+						node->DispatchTransitionEvent(
+							EventType::TransitionCancel,
+							TransitionComplete{
+								.Node = node->Id,
+								.Property = prop,
+								.Sequence = tr.Seq,
+							}
+						);
+						break;
+					}
+				}
 				if (auto entry = CurrentStyleEntry(node->ResolveStyle(), prop);
 					entry.has_value())
 				{
@@ -152,6 +167,9 @@ namespace mocca::anim
 			return AnimationHandle{state};
 		}
 		state->NodeId = node->Id;
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion() &&
+							 !opts.ForceMotion;
 
 		for (const auto& target : targets)
 		{
@@ -168,6 +186,12 @@ namespace mocca::anim
 			}
 
 			goal.Prop = prop;
+			if (reducedMotion)
+			{
+				node->RuntimeStyle.Add(goal);
+				state->Props.push_back(prop);
+				continue;
+			}
 			node->RuntimeStyle.Add(goal);
 			node->RuntimeStyle.Add(
 				styles::Transition(
@@ -188,6 +212,23 @@ namespace mocca::anim
 		if (state->Props.empty())
 		{
 			state->Finished = true;
+			return AnimationHandle{state};
+		}
+
+		if (reducedMotion)
+		{
+			state->Finished = true;
+			node->StyleDirty = true;
+			node->MarkStyleUp();
+			if (node->Surface != nullptr)
+			{
+				node->Surface->MarkAnimating();
+				node->Surface->RequestRepaint();
+			}
+			if (state->OnComplete)
+			{
+				state->OnComplete();
+			}
 			return AnimationHandle{state};
 		}
 

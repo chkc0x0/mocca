@@ -37,6 +37,8 @@ namespace mocca
 		TransitionComplete,
 		PointerCancel,
 		Pinch,
+		TransitionBegin,
+		TransitionCancel,
 	};
 
 	struct TransitionComplete
@@ -46,6 +48,8 @@ namespace mocca
 		styles::StyleProperty Property = styles::StyleProperty::None;
 		std::uint64_t Sequence = 0;
 	};
+
+	using TransitionEvent = TransitionComplete;
 
 	constexpr uint32_t FirstCustomEventId = 1U << 16;
 
@@ -108,8 +112,14 @@ namespace mocca
 		inline constexpr EventKey<ScrollEvent> Scroll{
 			static_cast<uint32_t>(EventType::Scroll),
 		};
-		inline constexpr EventKey<TransitionComplete> TransitionComplete{
+		inline constexpr EventKey<TransitionEvent> TransitionComplete{
 			static_cast<uint32_t>(EventType::TransitionComplete),
+		};
+		inline constexpr EventKey<TransitionEvent> TransitionBegin{
+			static_cast<uint32_t>(EventType::TransitionBegin),
+		};
+		inline constexpr EventKey<TransitionEvent> TransitionCancel{
+			static_cast<uint32_t>(EventType::TransitionCancel),
 		};
 		inline constexpr EventKey<PointerEvent> PointerCancel{
 			static_cast<uint32_t>(EventType::PointerCancel),

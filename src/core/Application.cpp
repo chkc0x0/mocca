@@ -107,6 +107,20 @@ namespace mocca
 			}
 		);
 
+		auto envFlag = [](const char* name) -> bool
+		{
+			const char* value = getenv(name);
+			if (value == nullptr)
+			{
+				return false;
+			}
+			return value[0] == '1' || value[0] == 't' || value[0] == 'T' ||
+				   value[0] == 'y' || value[0] == 'Y' || value[0] == 'o' ||
+				   value[0] == 'O';
+		};
+		_reducedMotion = envFlag("MOCCA_REDUCED_MOTION") ||
+						 envFlag("MC_REDUCED_MOTION");
+
 		_interners = std::make_unique<detail::TypeInterners>();
 		_timers = std::make_unique<TimerQueue>();
 		if (auto* tcount = getenv("MC_THREADS"))

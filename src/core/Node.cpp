@@ -1,4 +1,5 @@
 #include "core/Node.h"
+#include "core/Application.h"
 #include "anim/Interpolate.h"
 #include "core/ElementEvents.h"
 #include "core/HookStore.h"
@@ -1063,6 +1064,36 @@ namespace mocca::detail
 		return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 	}
 
+	struct TransitionEventRecord
+	{
+		EventType Type = EventType::TransitionComplete;
+		TransitionComplete Payload{};
+	};
+
+	void emitTransitionEvent(
+		std::vector<TransitionEventRecord>* events,
+		EventType type,
+		std::uint64_t nodeId,
+		styles::StyleProperty prop,
+		std::uint64_t seq
+	)
+	{
+		if (events == nullptr)
+		{
+			return;
+		}
+		events->push_back(
+			TransitionEventRecord{
+				.Type = type,
+				.Payload = TransitionComplete{
+					.Node = nodeId,
+					.Property = prop,
+					.Sequence = seq,
+				},
+			}
+		);
+	}
+
 	auto isLayoutAffectingProperty(styles::StyleProperty prop) -> bool
 	{
 		if (prop == styles::StyleProperty::LayoutDirection)
@@ -1091,13 +1122,23 @@ namespace mocca::detail
 		bool& anyActive,
 		std::uint8_t& liveChanged,
 		std::uint64_t ownerId,
-		std::vector<TransitionComplete>* completed
+		std::vector<TransitionEventRecord>* events
 	)
 	{
 		uint32_t transitionRef =
 			target.Get<styles::StyleProperty::Transition>();
 		if (transitionRef == 0)
 		{
+			if (auto* existing = findActiveTransition(transitions, P))
+			{
+				emitTransitionEvent(
+					events,
+					EventType::TransitionCancel,
+					ownerId,
+					P,
+					existing->Seq
+				);
+			}
 			removeActiveTransition(transitions, P);
 			return;
 		}
@@ -1113,9 +1154,23 @@ namespace mocca::detail
 
 		if (spec == nullptr)
 		{
+			if (auto* existing = findActiveTransition(transitions, P))
+			{
+				emitTransitionEvent(
+					events,
+					EventType::TransitionCancel,
+					ownerId,
+					P,
+					existing->Seq
+				);
+			}
 			removeActiveTransition(transitions, P);
 			return;
 		}
+
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion() &&
+							 !spec->ForceMotion;
 
 		Value goal = target.Get<P>();
 		Value beforeValue = current.Get<P>();
@@ -1150,6 +1205,13 @@ namespace mocca::detail
 			fresh.Iteration = 0;
 			fresh.Spring.Reset(spec->InitialVelocity);
 			fresh.Seq = nextTransitionSequence();
+			emitTransitionEvent(
+				events,
+				EventType::TransitionBegin,
+				ownerId,
+				P,
+				fresh.Seq
+			);
 			transitions.push_back(fresh);
 			tr = &transitions.back();
 		}
@@ -1170,6 +1232,13 @@ namespace mocca::detail
 				}
 			}
 
+			emitTransitionEvent(
+				events,
+				EventType::TransitionCancel,
+				ownerId,
+				P,
+				tr->Seq
+			);
 			tr->From = styles::detail::encodeStyleEntry(P, present);
 			tr->Goal = styles::detail::encodeStyleEntry(P, goal);
 			tr->Elapsed = 0.0F;
@@ -1182,6 +1251,24 @@ namespace mocca::detail
 			tr->Repeat = spec->Repeat;
 			tr->RepeatType = spec->RepeatType;
 			tr->Iteration = 0;
+			tr->Seq = nextTransitionSequence();
+			emitTransitionEvent(
+				events,
+				EventType::TransitionBegin,
+				ownerId,
+				P,
+				tr->Seq
+			);
+		}
+
+		if (reducedMotion)
+		{
+			tr->Duration = 0.0F;
+			tr->Delay = 0.0F;
+			tr->RepeatDelay = 0.0F;
+			tr->Repeat = 0;
+			tr->Curve = anim::Curve{.Kind = anim::CurveKind::Linear};
+			tr->Spring.Reset(0.0F);
 		}
 
 		float remainingDt = std::max(0.0F, static_cast<float>(dt));
@@ -1368,16 +1455,13 @@ namespace mocca::detail
 			{
 				liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
 			}
-			if (completed != nullptr)
-			{
-				completed->push_back(
-					TransitionComplete{
-						.Node = ownerId,
-						.Property = P,
-						.Sequence = seq,
-					}
-				);
-			}
+			emitTransitionEvent(
+				events,
+				EventType::TransitionComplete,
+				ownerId,
+				P,
+				seq
+			);
 			removeActiveTransition(transitions, P);
 		}
 		else
@@ -1400,7 +1484,7 @@ namespace mocca::detail
 		bool& anyActive,
 		std::uint8_t& liveChanged,
 		std::uint64_t ownerId,
-		std::vector<TransitionComplete>* completed
+		std::vector<TransitionEventRecord>* events
 	)
 	{
 #define mc_animatable(name)                                                    \
@@ -1412,7 +1496,7 @@ namespace mocca::detail
 		anyActive,                                                             \
 		liveChanged,                                                           \
 		ownerId,                                                               \
-		completed                                                              \
+		events                                                                 \
 	);
 		mc_animatableProperties
 #undef mc_animatable
@@ -1432,7 +1516,7 @@ namespace mocca::detail
 		}
 
 		bool anyActive = false;
-		std::vector<TransitionComplete> completed;
+		std::vector<TransitionEventRecord> events;
 
 		bool hadLayoutTransition = false;
 		for (const auto& tr : Transitions)
@@ -1453,18 +1537,14 @@ namespace mocca::detail
 			anyActive,
 			liveChanged,
 			Id,
-			&completed
+			&events
 		);
 
 		current = goal;
 
-		if (Events != nullptr && !completed.empty())
+		for (const auto& record : events)
 		{
-			for (const auto& done : completed)
-			{
-				TransitionComplete payload = done;
-				Events->Call(events::TransitionComplete, payload);
-			}
+			DispatchTransitionEvent(record.Type, record.Payload);
 		}
 
 		if (anyActive)
@@ -1498,6 +1578,50 @@ namespace mocca::detail
 		return liveChanged;
 	}
 
+	void Node::DispatchTransitionEvent(
+		EventType type,
+		const TransitionComplete& event
+	)
+	{
+		if (Events != nullptr)
+		{
+			TransitionComplete payload = event;
+			switch (type)
+			{
+			case EventType::TransitionBegin:
+				Events->Call(events::TransitionBegin, payload);
+				break;
+			case EventType::TransitionCancel:
+				Events->Call(events::TransitionCancel, payload);
+				break;
+			case EventType::TransitionComplete:
+				Events->Call(events::TransitionComplete, payload);
+				break;
+			default:
+				break;
+			}
+		}
+
+		std::vector<std::function<void(const TransitionComplete&)>> callbacks;
+		for (const auto& listener : TransitionListeners)
+		{
+			if (listener.Type != type || !listener.Callback)
+			{
+				continue;
+			}
+			if (listener.Property != styles::StyleProperty::None &&
+				listener.Property != event.Property)
+			{
+				continue;
+			}
+			callbacks.push_back(listener.Callback);
+		}
+		for (const auto& callback : callbacks)
+		{
+			callback(event);
+		}
+	}
+
 	constexpr float FlipRestDelta = 0.05F;
 	constexpr float FlipRestSpeed = 1.0F;
 
@@ -1511,6 +1635,8 @@ namespace mocca::detail
 	auto Node::AdvanceFlips(double dt, bool suppressStart, bool& anyActive)
 		-> bool
 	{
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion();
 		bool changed = false;
 		std::vector<Node*> stack;
 		stack.push_back(this);
@@ -1552,9 +1678,24 @@ namespace mocca::detail
 				};
 				flip.PrevRelPos = node->RelPos;
 
-				if ((delta.X != 0.0F || delta.Y != 0.0F) &&
+				if (reducedMotion)
+				{
+					if (flip.Active || flip.Offset.X != 0.0F ||
+						flip.Offset.Y != 0.0F)
+					{
+						flip.Offset = {};
+						flip.From = {};
+						flip.Active = false;
+						flip.Duration = 0.0F;
+						flip.Elapsed = 0.0F;
+						nodeChanged = true;
+					}
+				}
+				else if (
+					(delta.X != 0.0F || delta.Y != 0.0F) &&
 					node->FlipCfg.Armed && !node->SelfLayoutTransitioning &&
-					!suppressStart)
+					!suppressStart
+				)
 				{
 					Vector2 oldOffset = flip.Offset;
 					flip.Offset.X += delta.X;

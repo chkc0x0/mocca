@@ -1,5 +1,6 @@
 #pragma once
 #include "Context.h"
+#include "Application.h"
 #include "HookStore.h"
 #include "HookFrame.h"
 #include "NodeRef.h"
@@ -50,6 +51,7 @@ namespace mocca
 		std::int32_t Repeat = 0;
 		anim::RepeatType RepeatType = anim::RepeatType::Loop;
 		float RepeatDelay = 0.0F;
+		bool ForceMotion = false;
 		std::function<void()> OnComplete;
 	};
 
@@ -426,12 +428,19 @@ namespace mocca
 		auto& f = detail::currentFrame();
 		std::uint32_t hook = f.NextHook++;
 
-		anim::AnimatedValue<T>& a =
-			f.Store->GetOrCreate<anim::AnimatedValue<T>>(
-				f.Component,
-				hook,
-				anim::AnimatedValue<T>{}
-			);
+		detail::HookStore* store = f.Store;
+		detail::NodeId id = f.Component;
+
+		anim::AnimatedValue<T>& a = store->GetOrCreate<anim::AnimatedValue<T>>(
+			id,
+			hook,
+			anim::AnimatedValue<T>{}
+		);
+
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion() &&
+							 !opts.ForceMotion;
+		bool snapped = false;
 
 		if (!a.Initialized)
 		{
@@ -441,15 +450,30 @@ namespace mocca
 		}
 		else if (a.Target != target)
 		{
-			a.StartWithOptions(
-				target,
-				opts.Duration,
-				opts.Curve,
-				opts.Delay,
-				opts.Repeat,
-				opts.RepeatType,
-				opts.RepeatDelay
-			);
+			if (reducedMotion)
+			{
+				a.Jump(target);
+				a.Duration = opts.Duration;
+				a.Easing = opts.Curve;
+				a.EasingFunction = nullptr;
+				a.Options.Delay = opts.Delay;
+				a.Options.Repeat = opts.Repeat;
+				a.Options.RepeatType = opts.RepeatType;
+				a.Options.RepeatDelay = opts.RepeatDelay;
+				snapped = true;
+			}
+			else
+			{
+				a.StartWithOptions(
+					target,
+					opts.Duration,
+					opts.Curve,
+					opts.Delay,
+					opts.Repeat,
+					opts.RepeatType,
+					opts.RepeatDelay
+				);
+			}
 		}
 		else
 		{
@@ -460,12 +484,16 @@ namespace mocca
 			a.Options.Repeat = opts.Repeat;
 			a.Options.RepeatType = opts.RepeatType;
 			a.Options.RepeatDelay = opts.RepeatDelay;
+			if (reducedMotion && a.Active)
+			{
+				a.Jump(target);
+				a.Duration = opts.Duration;
+				a.Easing = opts.Curve;
+				snapped = true;
+			}
 		}
 
-		detail::HookStore* store = f.Store;
-		detail::NodeId id = f.Component;
-
-		if (a.Active)
+		if (a.Active && !reducedMotion)
 		{
 			store->PushAnimation(
 				id,
@@ -497,6 +525,20 @@ namespace mocca
 						opts.OnComplete();
 					}
 					return active;
+				}
+			);
+		}
+
+		if (snapped && opts.OnComplete)
+		{
+			auto complete = opts.OnComplete;
+			store->PushAnimation(
+				id,
+				hook,
+				[complete = std::move(complete)](double) -> bool
+				{
+					complete();
+					return false;
 				}
 			);
 		}
@@ -534,17 +576,42 @@ namespace mocca
 				detail::KeyframesSlot<T>{}
 			);
 
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion();
+
 		if (!slot.Initialized)
 		{
 			slot.State = std::move(track);
-			if (!slot.State.Active && slot.State.Keyframes.size() >= 2)
+			if (reducedMotion)
+			{
+				if (!slot.State.Keyframes.empty())
+				{
+					slot.State.Jump(slot.State.Keyframes.back());
+				}
+				else
+				{
+					slot.State.Stop();
+				}
+			}
+			else if (!slot.State.Active && slot.State.Keyframes.size() >= 2)
 			{
 				slot.State.Start(slot.State.Keyframes.front());
 			}
 			slot.Initialized = true;
 		}
+		else if (reducedMotion && slot.State.Active)
+		{
+			if (!slot.State.Keyframes.empty())
+			{
+				slot.State.Jump(slot.State.Keyframes.back());
+			}
+			else
+			{
+				slot.State.Stop();
+			}
+		}
 
-		if (slot.State.Active)
+		if (slot.State.Active && !reducedMotion)
 		{
 			store->PushAnimation(
 				id,
@@ -583,6 +650,9 @@ namespace mocca
 				anim::AnimatedValue<T>{}
 			);
 
+		bool reducedMotion = Application::main != nullptr &&
+							 Application::main->ReducedMotion();
+
 		if (!a.Initialized)
 		{
 			a.Jump(target);
@@ -591,18 +661,33 @@ namespace mocca
 		}
 		else if (a.Target != target)
 		{
-			a.Start(target, duration, easing);
+			if (reducedMotion)
+			{
+				a.Jump(target);
+				a.Duration = duration;
+				a.EasingFunction = easing;
+			}
+			else
+			{
+				a.Start(target, duration, easing);
+			}
 		}
 		else
 		{
 			a.Duration = duration;
 			a.EasingFunction = easing;
+			if (reducedMotion && a.Active)
+			{
+				a.Jump(target);
+				a.Duration = duration;
+				a.EasingFunction = easing;
+			}
 		}
 
 		detail::HookStore* store = f.Store;
 		detail::NodeId id = f.Component;
 
-		if (a.Active)
+		if (a.Active && !reducedMotion)
 		{
 			store->PushAnimation(
 				id,

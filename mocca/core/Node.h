@@ -127,6 +127,13 @@ namespace mocca::detail
 		styles::StyleList RuntimeStyle;
 		std::vector<std::function<bool(const std::vector<ActiveTransition>&)>>
 			RuntimeWatchers;
+		struct TransitionListener
+		{
+			EventType Type = EventType::TransitionComplete;
+			styles::StyleProperty Property = styles::StyleProperty::None;
+			std::function<void(const TransitionComplete&)> Callback;
+		};
+		std::vector<TransitionListener> TransitionListeners;
 		styles::StyleId Style = styles::DefaultStyleId;
 		std::vector<ActiveTransition> Transitions;
 
@@ -332,6 +339,11 @@ namespace mocca::detail
 			styles::ComputedStyle& goal,
 			double dt
 		) -> std::uint8_t;
+
+		void DispatchTransitionEvent(
+			EventType type,
+			const TransitionComplete& event
+		);
 		void AdvancePartTransitions(double dt, bool& anyActive);
 
 		[[nodiscard]] auto ResolvePartStyle(const Part& part) const

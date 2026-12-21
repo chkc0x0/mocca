@@ -1,4 +1,5 @@
 #pragma once
+#include "core/Application.h"
 #include "core/Context.h"
 #include "core/HookFrame.h"
 #include "core/HookStore.h"
@@ -474,6 +475,16 @@ namespace mocca
 						auto s = weakSlot.lock();
 						if (!s || !s->Out)
 						{
+							return;
+						}
+						if (Application::main != nullptr &&
+							Application::main->ReducedMotion())
+						{
+							if (!anim::valueEquals(s->Out->Value, value))
+							{
+								s->Out->Value = value;
+								anim::notifyValue(*s->Out, value);
+							}
 							return;
 						}
 						anim::MotionValue<T> out{s->Out};

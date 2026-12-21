@@ -31,6 +31,7 @@ namespace mocca
 			std::int32_t Repeat = 0;
 			enum RepeatType RepeatType = RepeatType::Loop;
 			float RepeatDelay = 0.0F;
+			bool ForceMotion = false;
 			std::function<void()> OnComplete;
 		};
 

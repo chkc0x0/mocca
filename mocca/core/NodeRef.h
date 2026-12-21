@@ -68,6 +68,19 @@ namespace mocca
 		void ReleaseZombie();
 		void Revive();
 
+		void OnTransitionBegin(
+			styles::StyleProperty prop,
+			std::function<void(const TransitionComplete&)> cb
+		) const;
+		void OnTransitionEnd(
+			styles::StyleProperty prop,
+			std::function<void(const TransitionComplete&)> cb
+		) const;
+		void OnTransitionCancel(
+			styles::StyleProperty prop,
+			std::function<void(const TransitionComplete&)> cb
+		) const;
+
 		void Focus(FocusReason reason = FocusReason::Programmatic);
 		void Blur();
 		[[nodiscard]] auto IsFocused() const -> bool;

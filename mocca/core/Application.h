@@ -143,6 +143,16 @@ namespace mocca
 
 		void SetWorkerPoolOptions(const async::PoolOptions& options);
 
+		void SetReducedMotion(bool on)
+		{
+			_reducedMotion = on;
+		}
+
+		[[nodiscard]] auto ReducedMotion() const -> bool
+		{
+			return _reducedMotion;
+		}
+
 		static void PostToMain(std::function<void()> fn)
 		{
 			async::postToMain(std::move(fn));
@@ -198,6 +208,7 @@ namespace mocca
 		bool _init = false;
 		std::uint64_t _componentGeneration = 0;
 		bool _stateOnEffectWarned = false;
+		bool _reducedMotion = false;
 		bool _hasLast = false;
 		uint32_t _stateOnEffectStreak = 0;
 		uint32_t _a11yPruneCounter = 0;

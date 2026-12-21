@@ -307,6 +307,65 @@ namespace mocca
 		}
 	}
 
+	auto addTransitionListener(
+		mocca::detail::Node* node,
+		EventType type,
+		styles::StyleProperty prop,
+		std::function<void(const TransitionComplete&)> cb
+	) -> void
+	{
+		if (node == nullptr || !cb)
+		{
+			return;
+		}
+		node->TransitionListeners.push_back(
+			mocca::detail::Node::TransitionListener{
+				.Type = type,
+				.Property = prop,
+				.Callback = std::move(cb),
+			}
+		);
+	}
+
+	void NodeRef::OnTransitionBegin(
+		styles::StyleProperty prop,
+		std::function<void(const TransitionComplete&)> cb
+	) const
+	{
+		addTransitionListener(
+			findNode(_id, _surface),
+			EventType::TransitionBegin,
+			prop,
+			std::move(cb)
+		);
+	}
+
+	void NodeRef::OnTransitionEnd(
+		styles::StyleProperty prop,
+		std::function<void(const TransitionComplete&)> cb
+	) const
+	{
+		addTransitionListener(
+			findNode(_id, _surface),
+			EventType::TransitionComplete,
+			prop,
+			std::move(cb)
+		);
+	}
+
+	void NodeRef::OnTransitionCancel(
+		styles::StyleProperty prop,
+		std::function<void(const TransitionComplete&)> cb
+	) const
+	{
+		addTransitionListener(
+			findNode(_id, _surface),
+			EventType::TransitionCancel,
+			prop,
+			std::move(cb)
+		);
+	}
+
 	void NodeRef::ScrollIntoView()
 	{
 		ScrollRectIntoView(Rect());
