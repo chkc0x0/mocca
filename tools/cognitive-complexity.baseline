@@ -3,12 +3,8 @@
 mocca/anim/MotionHooks.h	useSpring	27
 mocca/anim/MotionHooks.h	useTransform	26
 mocca/anim/MotionHooks.h	useVelocity	26
-src/a11y/AccessKitBridge.cpp	_buildNode	85
 src/a11y/Snapshot.cpp	_visit	29
 src/anim/Animate.cpp	animate	47
-src/behaviors/Gesture.cpp	usePanImpl	66
-src/behaviors/Gesture.cpp	usePinchImpl	86
-src/behaviors/Gesture.cpp	useTapImpl	35
 src/behaviors/Motion.cpp	usePresence	37
 src/behaviors/Placement.cpp	computePopupPlacement	42
 src/behaviors/Popup.cpp	CreateSurface	45
@@ -29,7 +25,6 @@ src/gfx/Capabilities.cpp	drawCmdRequiredFeatures	36
 src/gfx/Capabilities.cpp	lambda	27
 src/gfx/TextureCache.cpp	Sync	32
 src/gfx/TextureRegistry.cpp	_startDecode	32
-src/style/ComputedStyle.cpp	Blend	82
 src/text/FontRegistry.cpp	_submitAsync	49
 src/text/FontRegistry.cpp	lambda	32
 src/text/TextLayoutBuilder.cpp	BuildLayout	29

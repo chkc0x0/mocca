@@ -214,7 +214,7 @@ namespace mocca::aria
 		}
 
 		auto _buildTreeUpdate() -> accesskit_tree_update*;
-		auto _rootTransform() const -> accesskit_affine;
+		[[nodiscard]] auto _rootTransform() const -> accesskit_affine;
 		void _handleAction(accesskit_action_request* request);
 		auto _buildNode(const Node& node, bool isRoot) -> accesskit_node*;
 		void _createAdapter();
@@ -274,6 +274,262 @@ namespace mocca::aria
 		return update;
 	}
 
+	using NodeIdList = std::vector<detail::NodeId>;
+
+	struct IdListField
+	{
+		NodeIdList Node::* Field;
+		void (*Set)(accesskit_node*, size_t, const accesskit_node_id*);
+	};
+
+	constexpr IdListField NodeIdLists[] = {
+		{&Node::Children, &accesskit_node_set_children},
+		{&Node::LabelledBy, &accesskit_node_set_labelled_by},
+		{&Node::DescribedBy, &accesskit_node_set_described_by},
+		{&Node::Controls, &accesskit_node_set_controls},
+		{&Node::Details, &accesskit_node_set_details},
+		{&Node::Owns, &accesskit_node_set_owns},
+		{&Node::FlowTo, &accesskit_node_set_flow_to},
+	};
+
+	struct StringField
+	{
+		std::string Props::* Field;
+		void (*Set)(accesskit_node*, const char*);
+	};
+
+	constexpr StringField PropStrings[] = {
+		{.Field = &Props::Description, .Set = &accesskit_node_set_description},
+		{.Field = &Props::Value, .Set = &accesskit_node_set_value},
+		{.Field = &Props::Placeholder, .Set = &accesskit_node_set_placeholder},
+		{
+			.Field = &Props::RoleDescription,
+			.Set = &accesskit_node_set_role_description,
+		},
+		{
+			.Field = &Props::KeyboardShortcut,
+			.Set = &accesskit_node_set_keyboard_shortcut,
+		},
+		{.Field = &Props::Language, .Set = &accesskit_node_set_language},
+	};
+
+	struct FlagField
+	{
+		bool Props::* Field;
+		void (*Set)(accesskit_node*);
+	};
+
+	constexpr FlagField PropFlags[] = {
+		{.Field = &Props::Disabled, .Set = &accesskit_node_set_disabled},
+		{.Field = &Props::Hidden, .Set = &accesskit_node_set_hidden},
+		{.Field = &Props::ReadOnly, .Set = &accesskit_node_set_read_only},
+		{.Field = &Props::Required, .Set = &accesskit_node_set_required},
+		{.Field = &Props::Busy, .Set = &accesskit_node_set_busy},
+		{.Field = &Props::Modal, .Set = &accesskit_node_set_modal},
+		{
+			.Field = &Props::Multiselectable,
+			.Set = &accesskit_node_set_multiselectable,
+		},
+		{.Field = &Props::LiveAtomic, .Set = &accesskit_node_set_live_atomic},
+	};
+
+	struct NumberField
+	{
+		std::optional<double> Props::* Field;
+		void (*Set)(accesskit_node*, double);
+	};
+
+	constexpr NumberField PropNumbers[] = {
+		{
+			.Field = &Props::NumericValue,
+			.Set = &accesskit_node_set_numeric_value,
+		},
+		{
+			.Field = &Props::MinValue,
+			.Set = &accesskit_node_set_min_numeric_value,
+		},
+		{
+			.Field = &Props::MaxValue,
+			.Set = &accesskit_node_set_max_numeric_value,
+		},
+		{
+			.Field = &Props::ValueStep,
+			.Set = &accesskit_node_set_numeric_value_step,
+		},
+		{
+			.Field = &Props::ValueJump,
+			.Set = &accesskit_node_set_numeric_value_jump,
+		},
+	};
+
+	void applyNodeRelations(accesskit_node* node, const Node& n)
+	{
+		for (const auto& entry : NodeIdLists)
+		{
+			const NodeIdList& ids = n.*entry.Field;
+			if (!ids.empty())
+			{
+				entry.Set(node, ids.size(), ids.data());
+			}
+		}
+
+		if (n.ActiveDescendant != 0)
+		{
+			accesskit_node_set_active_descendant(node, n.ActiveDescendant);
+		}
+	}
+
+	void applyNodeStrings(accesskit_node* node, const Props& p)
+	{
+		for (const auto& entry : PropStrings)
+		{
+			const std::string& text = p.*entry.Field;
+			if (!text.empty())
+			{
+				entry.Set(node, text.c_str());
+			}
+		}
+	}
+
+	void applyNodeFlags(accesskit_node* node, const Props& p)
+	{
+		for (const auto& entry : PropFlags)
+		{
+			if (p.*entry.Field)
+			{
+				entry.Set(node);
+			}
+		}
+	}
+
+	void applyNodeStates(accesskit_node* node, const Props& p)
+	{
+		if (p.Selected.has_value())
+		{
+			accesskit_node_set_selected(node, *p.Selected);
+		}
+
+		if (p.Expanded.has_value())
+		{
+			accesskit_node_set_expanded(node, *p.Expanded);
+		}
+
+		if (p.Toggled != Toggled::None)
+		{
+			accesskit_node_set_toggled(node, toAccessKitToggled(p.Toggled));
+		}
+	}
+
+	void applyNodeDescriptions(accesskit_node* node, const Props& p)
+	{
+		if (p.Live != Live::Off)
+		{
+			accesskit_node_set_live(node, toAccessKitLive(p.Live));
+		}
+
+		if (p.Orientation != Orientation::None)
+		{
+			accesskit_node_set_orientation(
+				node,
+				toAccessKitOrientation(p.Orientation)
+			);
+		}
+
+		if (p.Invalid != Invalid::None)
+		{
+			accesskit_node_set_invalid(node, toAccessKitInvalid(p.Invalid));
+		}
+
+		if (p.Current != Current::None)
+		{
+			accesskit_node_set_aria_current(
+				node,
+				toAccessKitCurrent(p.Current)
+			);
+		}
+
+		if (p.HasPopup != HasPopup::None)
+		{
+			accesskit_node_set_has_popup(node, toAccessKitHasPopup(p.HasPopup));
+		}
+
+		if (p.AutoComplete != AutoComplete::None)
+		{
+			accesskit_node_set_auto_complete(
+				node,
+				toAccessKitAutoComplete(p.AutoComplete)
+			);
+		}
+
+		if (p.SortDirection != SortDirection::None)
+		{
+			accesskit_node_set_sort_direction(
+				node,
+				toAccessKitSortDirection(p.SortDirection)
+			);
+		}
+	}
+
+	void applyNodeNumbers(accesskit_node* node, const Props& p)
+	{
+		for (const auto& entry : PropNumbers)
+		{
+			if (auto value = p.*entry.Field; value.has_value())
+			{
+				entry.Set(node, *value);
+			}
+		}
+
+		if (p.Level.has_value())
+		{
+			accesskit_node_set_level(
+				node,
+				static_cast<size_t>(std::max(0, *p.Level))
+			);
+		}
+
+		if (p.PositionInSet.has_value())
+		{
+			accesskit_node_set_position_in_set(
+				node,
+				static_cast<size_t>(std::max(0, *p.PositionInSet))
+			);
+		}
+
+		if (p.SizeOfSet.has_value())
+		{
+			accesskit_node_set_size_of_set(
+				node,
+				static_cast<size_t>(std::max(0, *p.SizeOfSet))
+			);
+		}
+	}
+
+	void applyNodeActions(accesskit_node* node, const Node& n, const Props& p)
+	{
+		if (isFocusableRole(n.Role))
+		{
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		}
+
+		if (isInteractiveRole(n.Role))
+		{
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
+		}
+
+		if (p.Expanded.has_value())
+		{
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_EXPAND);
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_COLLAPSE);
+		}
+
+		if (p.NumericValue.has_value() || isRangeRole(n.Role))
+		{
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_INCREMENT);
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_DECREMENT);
+		}
+	}
+
 	auto AccessKitBridge::_buildNode(const Node& n, bool isRoot)
 		-> accesskit_node*
 	{
@@ -281,63 +537,13 @@ namespace mocca::aria
 		const auto& label = n.Name.empty() ? n.TextValue : n.Name;
 
 		accesskit_node_set_bounds(node, toAccessKitRect(n.Bounds));
+
 		if (!label.empty())
 		{
 			accesskit_node_set_label(node, label.c_str());
 		}
 
-		if (!n.Children.empty())
-		{
-			accesskit_node_set_children(
-				node,
-				n.Children.size(),
-				n.Children.data()
-			);
-		}
-		if (!n.LabelledBy.empty())
-		{
-			accesskit_node_set_labelled_by(
-				node,
-				n.LabelledBy.size(),
-				n.LabelledBy.data()
-			);
-		}
-		if (!n.DescribedBy.empty())
-		{
-			accesskit_node_set_described_by(
-				node,
-				n.DescribedBy.size(),
-				n.DescribedBy.data()
-			);
-		}
-		if (!n.Controls.empty())
-		{
-			accesskit_node_set_controls(
-				node,
-				n.Controls.size(),
-				n.Controls.data()
-			);
-		}
-		if (!n.Details.empty())
-		{
-			accesskit_node_set_details(
-				node,
-				n.Details.size(),
-				n.Details.data()
-			);
-		}
-		if (!n.Owns.empty())
-		{
-			accesskit_node_set_owns(node, n.Owns.size(), n.Owns.data());
-		}
-		if (!n.FlowTo.empty())
-		{
-			accesskit_node_set_flow_to(node, n.FlowTo.size(), n.FlowTo.data());
-		}
-		if (n.ActiveDescendant != 0)
-		{
-			accesskit_node_set_active_descendant(node, n.ActiveDescendant);
-		}
+		applyNodeRelations(node, n);
 
 		if (isRoot)
 		{
@@ -348,190 +554,16 @@ namespace mocca::aria
 		{
 			const auto& p = *n.Props;
 
-			if (!p.Description.empty())
-			{
-				accesskit_node_set_description(node, p.Description.c_str());
-			}
-			if (!p.Value.empty())
-			{
-				accesskit_node_set_value(node, p.Value.c_str());
-			}
-			if (!p.Placeholder.empty())
-			{
-				accesskit_node_set_placeholder(node, p.Placeholder.c_str());
-			}
-			if (!p.RoleDescription.empty())
-			{
-				accesskit_node_set_role_description(
-					node,
-					p.RoleDescription.c_str()
-				);
-			}
-			if (!p.KeyboardShortcut.empty())
-			{
-				accesskit_node_set_keyboard_shortcut(
-					node,
-					p.KeyboardShortcut.c_str()
-				);
-			}
-			if (!p.Language.empty())
-			{
-				accesskit_node_set_language(node, p.Language.c_str());
-			}
-
-			if (p.Disabled)
-			{
-				accesskit_node_set_disabled(node);
-			}
-			if (p.Hidden)
-			{
-				accesskit_node_set_hidden(node);
-			}
-			if (p.ReadOnly)
-			{
-				accesskit_node_set_read_only(node);
-			}
-			if (p.Required)
-			{
-				accesskit_node_set_required(node);
-			}
-			if (p.Busy)
-			{
-				accesskit_node_set_busy(node);
-			}
-			if (p.Modal)
-			{
-				accesskit_node_set_modal(node);
-			}
-			if (p.Multiselectable)
-			{
-				accesskit_node_set_multiselectable(node);
-			}
-			if (p.LiveAtomic)
-			{
-				accesskit_node_set_live_atomic(node);
-			}
-			if (p.Selected.has_value())
-			{
-				accesskit_node_set_selected(node, *p.Selected);
-			}
-			if (p.Expanded.has_value())
-			{
-				accesskit_node_set_expanded(node, *p.Expanded);
-			}
-			if (p.Toggled != Toggled::None)
-			{
-				accesskit_node_set_toggled(node, toAccessKitToggled(p.Toggled));
-			}
-			if (p.Live != Live::Off)
-			{
-				accesskit_node_set_live(node, toAccessKitLive(p.Live));
-			}
-			if (p.Orientation != Orientation::None)
-			{
-				accesskit_node_set_orientation(
-					node,
-					toAccessKitOrientation(p.Orientation)
-				);
-			}
-			if (p.Invalid != Invalid::None)
-			{
-				accesskit_node_set_invalid(node, toAccessKitInvalid(p.Invalid));
-			}
-			if (p.Current != Current::None)
-			{
-				accesskit_node_set_aria_current(
-					node,
-					toAccessKitCurrent(p.Current)
-				);
-			}
-			if (p.HasPopup != HasPopup::None)
-			{
-				accesskit_node_set_has_popup(
-					node,
-					toAccessKitHasPopup(p.HasPopup)
-				);
-			}
-			if (p.AutoComplete != AutoComplete::None)
-			{
-				accesskit_node_set_auto_complete(
-					node,
-					toAccessKitAutoComplete(p.AutoComplete)
-				);
-			}
-			if (p.SortDirection != SortDirection::None)
-			{
-				accesskit_node_set_sort_direction(
-					node,
-					toAccessKitSortDirection(p.SortDirection)
-				);
-			}
-
-			if (p.NumericValue.has_value())
-			{
-				accesskit_node_set_numeric_value(node, *p.NumericValue);
-			}
-			if (p.MinValue.has_value())
-			{
-				accesskit_node_set_min_numeric_value(node, *p.MinValue);
-			}
-			if (p.MaxValue.has_value())
-			{
-				accesskit_node_set_max_numeric_value(node, *p.MaxValue);
-			}
-			if (p.ValueStep.has_value())
-			{
-				accesskit_node_set_numeric_value_step(node, *p.ValueStep);
-			}
-			if (p.ValueJump.has_value())
-			{
-				accesskit_node_set_numeric_value_jump(node, *p.ValueJump);
-			}
-			if (p.Level.has_value())
-			{
-				accesskit_node_set_level(
-					node,
-					static_cast<size_t>(std::max(0, *p.Level))
-				);
-			}
-			if (p.PositionInSet.has_value())
-			{
-				accesskit_node_set_position_in_set(
-					node,
-					static_cast<size_t>(std::max(0, *p.PositionInSet))
-				);
-			}
-			if (p.SizeOfSet.has_value())
-			{
-				accesskit_node_set_size_of_set(
-					node,
-					static_cast<size_t>(std::max(0, *p.SizeOfSet))
-				);
-			}
-
-			if (isFocusableRole(n.Role))
-			{
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
-			}
-			if (isInteractiveRole(n.Role))
-			{
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
-			}
-			if (p.Expanded.has_value())
-			{
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_EXPAND);
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_COLLAPSE);
-			}
-			if (p.NumericValue.has_value() || isRangeRole(n.Role))
-			{
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_INCREMENT);
-				accesskit_node_add_action(node, ACCESSKIT_ACTION_DECREMENT);
-			}
+			applyNodeStrings(node, p);
+			applyNodeFlags(node, p);
+			applyNodeStates(node, p);
+			applyNodeDescriptions(node, p);
+			applyNodeNumbers(node, p);
+			applyNodeActions(node, n, p);
 		}
 
 		return node;
 	}
-
 	void AccessKitBridge::_handleAction(accesskit_action_request* request)
 	{
 		ActionRequest req;

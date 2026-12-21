@@ -121,42 +121,38 @@ namespace mocca::styles
 #undef mc_groupEqual
 #undef mc_styleProperty
 
-		void ComputedStyle::Blend(
-			StyleProperty prop,
-			const StyleEntry& from,
-			const StyleEntry& goal,
-			float t
-		)
+		template <StyleProperty P>
+		auto blendValue(const StyleEntry& from, const StyleEntry& goal, float t)
+	{
+		using Value = PropTraits<P>::Value;
+
+		auto start = getStyleEntryValue<Value>(from);
+		auto end = getStyleEntryValue<Value>(goal);
+
+		if constexpr (ClampsInterpolation<P>)
+		{
+			return anim::interpolate(start, end, t);
+		}
+		else
+		{
+			return anim::interpolateUnclamped(start, end, t);
+		}
+	}
+
+	void ComputedStyle::Blend(
+		StyleProperty prop,
+		const StyleEntry& from,
+		const StyleEntry& goal,
+		float t
+	)
 	{
 		switch (prop)
 		{
 #undef mc_animatable
 #define mc_animatable(name)                                                    \
 	case StyleProperty::name:                                                  \
-		if constexpr (ClampsInterpolation<StyleProperty::name>)                \
-		{                                                                      \
-			_ref<StyleProperty::name>() = anim::interpolate(                   \
-				getStyleEntryValue<PropTraits<StyleProperty::name>::Value>(    \
-					from                                                       \
-				),                                                             \
-				getStyleEntryValue<PropTraits<StyleProperty::name>::Value>(    \
-					goal                                                       \
-				),                                                             \
-				t                                                              \
-			);                                                                 \
-		}                                                                      \
-		else                                                                   \
-		{                                                                      \
-			_ref<StyleProperty::name>() = anim::interpolateUnclamped(          \
-				getStyleEntryValue<PropTraits<StyleProperty::name>::Value>(    \
-					from                                                       \
-				),                                                             \
-				getStyleEntryValue<PropTraits<StyleProperty::name>::Value>(    \
-					goal                                                       \
-				),                                                             \
-				t                                                              \
-			);                                                                 \
-		}                                                                      \
+		_ref<StyleProperty::name>() =                                          \
+			blendValue<StyleProperty::name>(from, goal, t);                    \
 		break;
 			mc_animatableProperties
 #undef mc_animatable
