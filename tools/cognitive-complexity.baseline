@@ -1,3 +1,4 @@
+# Regenerate with tools/cognitive-complexity.py --update.
 # path<tab>function<tab>score
 mocca/anim/MotionHooks.h	useSpring	27
 mocca/anim/MotionHooks.h	useTransform	26
@@ -16,15 +17,6 @@ src/core/Application.cpp	Application	34
 src/core/Application.cpp	Tick	32
 src/core/Context.cpp	_resolveProvider	39
 src/core/HookStore.cpp	RemoveComponent	29
-src/core/Node.cpp	AdvanceFlips	64
-src/core/Node.cpp	AdvancePartTransitions	36
-src/core/Node.cpp	ComputeStyle	64
-src/core/Node.cpp	DetachChild	26
-src/core/Node.cpp	Reconcile	53
-src/core/Node.cpp	ReconcileChildren	31
-src/core/Node.cpp	StepOne	134
-src/core/Node.cpp	paintNode	35
-src/core/Node.cpp	paintParts	35
 src/core/Part.cpp	Resolve	27
 src/core/Surface.cpp	FocusNextWithin	26
 src/core/Surface.cpp	ProcessInput	34

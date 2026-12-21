@@ -25,7 +25,6 @@
 #include <optional>
 #include <ranges>
 #include <vector>
-#include "core/Application.h"
 #include "core/Context.h"
 #include "core/Surface.h"
 #include "core/Timer.h"
@@ -397,12 +396,103 @@ namespace mocca::detail
 		}
 	}
 
-	void Node::SetZombieDeadline(double atMs)
+	void Node::SetZombieDeadline(double atMs) const
 	{
 		if (Ghosts != nullptr)
 		{
 			Ghosts->Deadline = atMs;
 		}
+	}
+
+	auto wantsZombieExit(Node& child, Surface* surface) -> bool
+	{
+		if (surface == nullptr || surface->GetState() != SurfaceState::Alive ||
+			!surface->ZombieExitsEnabled())
+		{
+			return false;
+		}
+
+		if (child.SubtreeWantsZombie)
+		{
+			return true;
+		}
+
+		if (!surface->HasZombieRules())
+		{
+			return false;
+		}
+
+		child.SetState(ElementState::Zombie);
+		bool matched = surface->ZombieRuleMatches(child);
+
+		if (!matched)
+		{
+			child.SetState(ElementState::Zombie, false);
+		}
+
+		return matched;
+	}
+
+	struct GhostBox
+	{
+		Vector2 Position;
+		Vector2 Size;
+	};
+
+	auto ghostBoxOf(const Node& child) -> GhostBox
+	{
+		if (child.YogaNode != nullptr)
+		{
+			return GhostBox{
+				.Position =
+					{
+						.X = YGNodeLayoutGetLeft(child.YogaNode),
+						.Y = YGNodeLayoutGetTop(child.YogaNode),
+					},
+				.Size = {
+					.X = YGNodeLayoutGetWidth(child.YogaNode),
+					.Y = YGNodeLayoutGetHeight(child.YogaNode),
+				},
+			};
+		}
+
+		return GhostBox{
+			.Position = child.LayoutPos,
+			.Size = {
+				.X = child.SubtreeBounds.Width,
+				.Y = child.SubtreeBounds.Height,
+			},
+		};
+	}
+
+	void scheduleZombieRelease(Node& child, Surface& surface)
+	{
+		double exitMs = surface.ZombieExitTimeoutMs();
+		if (exitMs <= 0.0)
+		{
+			return;
+		}
+
+		child.Ghosts->Deadline = useContext()->TimeMs() + exitMs;
+
+		auto id = child.Id;
+		setTimeout(
+			exitMs,
+			[id]() -> void
+			{
+				auto* nodeCtx = useContext();
+				if (nodeCtx == nullptr)
+				{
+					return;
+				}
+
+				if (auto* node = nodeCtx->FindNodeById(id);
+					node != nullptr && node->IsZombie())
+				{
+					node->ReleaseZombie();
+				}
+			}
+		);
 	}
 
 	void Node::DetachChild(std::unique_ptr<Node> child)
@@ -414,23 +504,8 @@ namespace mocca::detail
 
 		auto* ctx = useContext();
 		auto* surface = child->Surface;
-		bool exits = surface != nullptr &&
-					 surface->GetState() == SurfaceState::Alive &&
-					 surface->ZombieExitsEnabled();
 
-		bool wanted = exits && child->SubtreeWantsZombie;
-
-		if (exits && !wanted && surface->HasZombieRules())
-		{
-			child->SetState(ElementState::Zombie);
-			wanted = surface->ZombieRuleMatches(*child);
-			if (!wanted)
-			{
-				child->SetState(ElementState::Zombie, false);
-			}
-		}
-
-		if (!wanted)
+		if (!wantsZombieExit(*child, surface))
 		{
 			if (ctx != nullptr)
 			{
@@ -444,22 +519,10 @@ namespace mocca::detail
 		child->Life = NodeLife::Zombie;
 		child->Flip = {};
 		child->Ghosts = std::make_unique<ZombieData>();
-		child->Ghosts->Offset = {
-			.X = child->YogaNode != nullptr
-					 ? YGNodeLayoutGetLeft(child->YogaNode)
-					 : child->LayoutPos.X,
-			.Y = child->YogaNode != nullptr
-					 ? YGNodeLayoutGetTop(child->YogaNode)
-					 : child->LayoutPos.Y,
-		};
-		child->Ghosts->Size = {
-			.X = child->YogaNode != nullptr
-					 ? YGNodeLayoutGetWidth(child->YogaNode)
-					 : child->SubtreeBounds.Width,
-			.Y = child->YogaNode != nullptr
-					 ? YGNodeLayoutGetHeight(child->YogaNode)
-					 : child->SubtreeBounds.Height,
-		};
+
+		GhostBox ghost = ghostBoxOf(*child);
+		child->Ghosts->Offset = ghost.Position;
+		child->Ghosts->Size = ghost.Size;
 		child->Ghosts->Index = parent != nullptr ? parent->Children.size() : 0;
 		child->SetState(ElementState::Zombie);
 
@@ -468,29 +531,7 @@ namespace mocca::detail
 			ctx->_store->CancelAsync(child.get());
 		}
 
-		if (double exitMs = surface->ZombieExitTimeoutMs(); exitMs > 0.0)
-		{
-			child->Ghosts->Deadline = useContext()->TimeMs() + exitMs;
-
-			auto id = child->Id;
-			setTimeout(
-				exitMs,
-				[id]() -> void
-				{
-					auto* nodeCtx = useContext();
-					if (nodeCtx == nullptr)
-					{
-						return;
-					}
-
-					if (auto* node = nodeCtx->FindNodeById(id);
-						node != nullptr && node->IsZombie())
-					{
-						node->ReleaseZombie();
-					}
-				}
-			);
-		}
+		scheduleZombieRelease(*child, *surface);
 
 		surface->ReleaseSubtreeInteraction(*child);
 
@@ -844,6 +885,149 @@ namespace mocca::detail
 		return styles::ComputedStyle::Cascade(combined.Entries(), parent);
 	}
 
+	void
+	resolveFlipTiming(const styles::ComputedStyle& style, FlipTiming& nextFlip)
+	{
+		uint32_t transitionRef = style.Get<styles::StyleProperty::Transition>();
+
+		if (transitionRef == 0)
+		{
+			return;
+		}
+
+		const auto& list = styles::detail::resolveTransition(transitionRef);
+
+		if (auto timing = list.FlipTiming(); timing.has_value())
+		{
+			nextFlip = FlipTiming{
+				.Armed = true,
+				.Duration = timing->Duration,
+				.Curve = timing->Curve,
+			};
+		}
+	}
+
+	auto
+	advanceStyleTarget(Node& node, styles::ComputedStyle& target, double dt)
+		-> std::uint8_t
+	{
+		auto& store = styles::detail::styleStore();
+
+		if (!node.Styled)
+		{
+			node.Style = store.Intern(target);
+			node.Styled = true;
+			return styles::AllGroups;
+		}
+
+		const styles::ComputedStyle& current = store.Resolve(node.Style);
+		std::uint8_t changed =
+			styles::ComputedStyle::ChangedGroups(current, target);
+
+		bool hasSpec = target.Get<styles::StyleProperty::Transition>() != 0;
+
+		if (changed == 0 && node.Transitions.empty())
+		{
+			if (store.IsUnique(node.Style))
+			{
+				node.Style = store.Settle(node.Style);
+			}
+
+			return changed;
+		}
+
+		if (node.Transitions.empty() && !hasSpec)
+		{
+			store.Release(node.Style);
+			node.Style = store.Intern(target);
+			return changed;
+		}
+
+		if (!store.IsUnique(node.Style))
+		{
+			node.Style = store.MakeUnique(store.Resolve(node.Style));
+		}
+
+		styles::ComputedStyle& live = store.Mut(node.Style);
+		changed |= node.AdvanceTransitions(live, target, dt);
+
+		if (node.Transitions.empty())
+		{
+			node.Style = store.Settle(node.Style);
+		}
+
+		return changed;
+	}
+
+	void applyStyleChangeFlags(Node& node, std::uint8_t changed)
+	{
+		if ((changed & styles::DecorationGroups) != 0)
+		{
+			node.DecoDirty = true;
+		}
+
+		if ((changed & (styles::LayoutGroups | styles::TransformGroupBit)) != 0)
+		{
+			node.MarkGeometryUp();
+		}
+
+		if ((changed & styles::LayoutGroups) != 0)
+		{
+			node.YogaDirty = true;
+		}
+
+		if (node.IsText() && node.YogaNode != nullptr &&
+			(changed & styles::InheritedGroupBit) != 0)
+		{
+			YGNodeMarkDirty(node.YogaNode);
+		}
+	}
+
+	auto updateChildStyles(
+		Node& node,
+		const styles::ComputedStyle& self,
+		double dt,
+		std::uint8_t changed
+	) -> bool
+	{
+		bool anyChildDirty = false;
+
+		for (auto& child : node.Children)
+		{
+			if (!child)
+			{
+				continue;
+			}
+
+			bool clean = (child->DepGroups & changed) == 0 &&
+						 !child->SubtreeStyleDirty && !child->SubtreeHasParts &&
+						 child->Parts == nullptr &&
+						 child->PartTransitions.empty() &&
+						 child->InheritedFlip == node.FlipCfg;
+
+			if (clean)
+			{
+				child->ChangedGroups = 0;
+				continue;
+			}
+
+			child->ComputeStyle(self, dt, changed, node.FlipCfg);
+			anyChildDirty = anyChildDirty || child->SubtreeStyleDirty;
+		}
+
+		return anyChildDirty;
+	}
+
+	void pruneRuntimeWatchers(Node& node)
+	{
+		for (auto it = node.RuntimeWatchers.begin();
+			 it != node.RuntimeWatchers.end();)
+		{
+			bool keep = (*it) ? (*it)(node.Transitions) : false;
+			it = keep ? std::next(it) : node.RuntimeWatchers.erase(it);
+		}
+	}
+
 	void Node::ComputeStyle(
 		const styles::ComputedStyle& parentComputed,
 		double dt,
@@ -857,9 +1041,9 @@ namespace mocca::detail
 						(DepGroups & parentChangedGroups) != 0;
 		bool animating = !Transitions.empty();
 		bool flipInheritedChanged = !(parentFlip == InheritedFlip);
-
 		bool hasParts = Parts != nullptr || !PartTransitions.empty() ||
 						SubtreeHasParts;
+
 		if (!needGoal && !animating && !SubtreeStyleDirty && !hasParts &&
 			!flipInheritedChanged)
 		{
@@ -871,109 +1055,26 @@ namespace mocca::detail
 		SelfLayoutTransitioning = false;
 		InheritedFlip = parentFlip;
 
-		auto& store = styles::detail::styleStore();
-
 		FlipTiming nextFlip = parentFlip;
-		auto resolveFlip =
-			[&nextFlip](const styles::ComputedStyle& style) -> void
-		{
-			uint32_t transitionRef =
-				style.Get<styles::StyleProperty::Transition>();
-			if (transitionRef == 0)
-			{
-				return;
-			}
-			const auto& list = styles::detail::resolveTransition(transitionRef);
-			if (auto timing = list.FlipTiming(); timing.has_value())
-			{
-				nextFlip = FlipTiming{
-					.Armed = true,
-					.Duration = timing->Duration,
-					.Curve = timing->Curve,
-				};
-			}
-		};
-
 		uint8_t changed = 0;
 
 		if (needGoal || animating)
 		{
 			styles::ComputedStyle target =
 				CascadeNodeTarget(Declared, RuntimeStyle, parentComputed);
-			resolveFlip(target);
-
-			if (!Styled)
-			{
-				Style = store.Intern(target);
-				Styled = true;
-				changed = styles::AllGroups;
-			}
-			else
-			{
-				const styles::ComputedStyle& current = store.Resolve(Style);
-				changed = styles::ComputedStyle::ChangedGroups(current, target);
-
-				bool hasSpec =
-					target.Get<styles::StyleProperty::Transition>() != 0;
-
-				if (changed == 0 && Transitions.empty())
-				{
-					if (store.IsUnique(Style))
-					{
-						Style = store.Settle(Style);
-					}
-				}
-				else if (Transitions.empty() && !hasSpec)
-				{
-					store.Release(Style);
-					Style = store.Intern(target);
-				}
-				else
-				{
-					if (!store.IsUnique(Style))
-					{
-						Style = store.MakeUnique(store.Resolve(Style));
-					}
-
-					styles::ComputedStyle& live = store.Mut(Style);
-					changed |= AdvanceTransitions(live, target, dt);
-
-					if (Transitions.empty())
-					{
-						Style = store.Settle(Style);
-					}
-				}
-			}
+			resolveFlipTiming(target, nextFlip);
+			changed = advanceStyleTarget(*this, target, dt);
 		}
 		else if (flipInheritedChanged || SubtreeStyleDirty || hasParts)
 		{
-			resolveFlip(ResolveStyle());
+			resolveFlipTiming(ResolveStyle(), nextFlip);
 		}
-		FlipCfg = nextFlip;
 
+		FlipCfg = nextFlip;
 		ChangedGroups = changed;
 		StyleDirty = false;
 
-		if ((changed & styles::DecorationGroups) != 0)
-		{
-			DecoDirty = true;
-		}
-
-		if ((changed & (styles::LayoutGroups | styles::TransformGroupBit)) != 0)
-		{
-			MarkGeometryUp();
-		}
-
-		if ((changed & styles::LayoutGroups) != 0)
-		{
-			YogaDirty = true;
-		}
-
-		if (IsText() && YogaNode != nullptr &&
-			(changed & styles::InheritedGroupBit) != 0)
-		{
-			YGNodeMarkDirty(YogaNode);
-		}
+		applyStyleChangeFlags(*this, changed);
 
 		if (Parts != nullptr || !PartTransitions.empty())
 		{
@@ -989,49 +1090,16 @@ namespace mocca::detail
 			}
 		}
 
-		const styles::ComputedStyle& self = ResolveStyle();
-		bool anyChildDirty = false;
-
-		for (auto& child : Children)
-		{
-			if (!child)
-			{
-				continue;
-			}
-
-			if ((child->DepGroups & changed) == 0 &&
-				!child->SubtreeStyleDirty && !child->SubtreeHasParts &&
-				child->Parts == nullptr && child->PartTransitions.empty() &&
-				child->InheritedFlip == FlipCfg)
-			{
-				child->ChangedGroups = 0;
-				continue;
-			}
-
-			child->ComputeStyle(self, dt, changed, FlipCfg);
-			anyChildDirty = anyChildDirty || child->SubtreeStyleDirty;
-		}
+		bool anyChildDirty =
+			updateChildStyles(*this, ResolveStyle(), dt, changed);
 
 		SubtreeStyleDirty = animating || !Transitions.empty() || anyChildDirty;
 
 		if (!RuntimeWatchers.empty())
 		{
-			for (auto it = RuntimeWatchers.begin();
-				 it != RuntimeWatchers.end();)
-			{
-				bool keep = (*it) ? (*it)(Transitions) : false;
-				if (keep)
-				{
-					++it;
-				}
-				else
-				{
-					it = RuntimeWatchers.erase(it);
-				}
-			}
+			pruneRuntimeWatchers(*this);
 		}
 	}
-
 	auto findActiveTransition(
 		std::vector<ActiveTransition>& transitions,
 		styles::StyleProperty prop
@@ -1113,6 +1181,343 @@ namespace mocca::detail
 		return (styles::GroupBitsOf[index] & LayoutGroups) != 0;
 	}
 
+	auto transitionIsBackward(const ActiveTransition& t) -> bool
+	{
+		return t.RepeatType != anim::RepeatType::Loop && (t.Iteration & 1) != 0;
+	}
+
+	auto transitionHasMoreIterations(const ActiveTransition& t) -> bool
+	{
+		return t.Repeat < 0 || t.Iteration < t.Repeat;
+	}
+
+	template <typename Value>
+	auto carriedVelocity(
+		const ActiveTransition& tr,
+		Value present,
+		Value goal,
+		const styles::TransitionType& spec
+	) -> float
+	{
+		bool wasSpring = tr.Curve.Kind == anim::CurveKind::Spring;
+		bool isSpring = spec.Curve.Kind == anim::CurveKind::Spring;
+
+		if (!wasSpring || !isSpring)
+		{
+			return 0.0F;
+		}
+
+		float oldDelta = anim::delta(
+			styles::getStyleEntryValue<Value>(tr.From),
+			styles::getStyleEntryValue<Value>(tr.Goal)
+		);
+		float newDelta = anim::delta(present, goal);
+
+		if (oldDelta == 0.0F || newDelta == 0.0F)
+		{
+			return 0.0F;
+		}
+
+		return tr.Spring.Velocity * (oldDelta / newDelta);
+	}
+
+	template <styles::StyleProperty P, typename Value>
+	auto makeTransition(
+		Value present,
+		Value goal,
+		const styles::TransitionType& spec,
+		float velocity
+	) -> ActiveTransition
+	{
+		ActiveTransition tr;
+		tr.Prop = P;
+		tr.From = styles::detail::encodeStyleEntry(P, present);
+		tr.Goal = styles::detail::encodeStyleEntry(P, goal);
+		tr.Duration = spec.Duration;
+		tr.Curve = spec.Curve;
+		tr.Delay = spec.Delay;
+		tr.Repeat = spec.Repeat;
+		tr.RepeatType = spec.RepeatType;
+		tr.RepeatDelay = 0.0F;
+		tr.Iteration = 0;
+		tr.Spring.Reset(velocity);
+		tr.Seq = nextTransitionSequence();
+		return tr;
+	}
+
+	template <styles::StyleProperty P>
+	void dropTransition(
+		std::vector<ActiveTransition>& transitions,
+		std::vector<TransitionEventRecord>* events,
+		std::uint64_t ownerId
+	)
+	{
+		if (auto* existing = findActiveTransition(transitions, P))
+		{
+			emitTransitionEvent(
+				events,
+				EventType::TransitionCancel,
+				ownerId,
+				P,
+				existing->Seq
+			);
+		}
+
+		removeActiveTransition(transitions, P);
+	}
+
+	void overrideForReducedMotion(ActiveTransition& tr)
+	{
+		tr.Duration = 0.0F;
+		tr.Delay = 0.0F;
+		tr.RepeatDelay = 0.0F;
+		tr.Repeat = 0;
+		tr.Curve = anim::Curve{.Kind = anim::CurveKind::Linear};
+		tr.Spring.Reset(0.0F);
+	}
+
+	struct TransitionStepper
+	{
+		const styles::TransitionType& Spec;
+		ActiveTransition& Tr;
+		float T = 0.0F;
+		float RemainingDt = 0.0F;
+		bool Settled = false;
+
+		TransitionStepper(
+			const styles::TransitionType& spec,
+			ActiveTransition& tr,
+			double dt
+		)
+			: Spec(spec), Tr(tr), T(transitionIsBackward(tr) ? 1.0F : 0.0F),
+			  RemainingDt(std::max(0.0F, static_cast<float>(dt)))
+		{
+		}
+
+		void Run()
+		{
+			for (int guard = 0; guard < 64; ++guard)
+			{
+				if (!_advanceOnce())
+				{
+					return;
+				}
+			}
+		}
+
+	private:
+		auto _advanceOnce() -> bool
+		{
+			if (Tr.Delay > 1e-6F)
+			{
+				return _waitDelay();
+			}
+
+			if (Tr.RepeatDelay > 1e-6F)
+			{
+				return _waitRepeatDelay();
+			}
+
+			if (Tr.Curve.Kind == anim::CurveKind::Spring)
+			{
+				return _stepSpring();
+			}
+
+			return _stepTimeline();
+		}
+
+		auto _waitDelay() -> bool
+		{
+			float wait = std::min(RemainingDt, Tr.Delay);
+			Tr.Delay -= wait;
+			RemainingDt -= wait;
+			T = 0.0F;
+
+			if (Tr.Delay > 1e-6F)
+			{
+				return false;
+			}
+
+			Tr.Delay = 0.0F;
+			Tr.Iteration = 0;
+			Tr.Elapsed = 0.0F;
+			Tr.Progress = 0.0F;
+
+			if (RemainingDt <= 0.0F)
+			{
+				T = transitionIsBackward(Tr) ? 1.0F : 0.0F;
+				return false;
+			}
+
+			return true;
+		}
+
+		auto _waitRepeatDelay() -> bool
+		{
+			float wait = std::min(RemainingDt, Tr.RepeatDelay);
+			Tr.RepeatDelay -= wait;
+			RemainingDt -= wait;
+			T = transitionIsBackward(Tr) ? 0.0F : 1.0F;
+
+			if (Tr.RepeatDelay > 1e-6F)
+			{
+				return false;
+			}
+
+			Tr.RepeatDelay = 0.0F;
+			_restartIteration();
+			T = transitionIsBackward(Tr) ? 1.0F : 0.0F;
+
+			return RemainingDt > 0.0F;
+		}
+
+		auto _stepSpring() -> bool
+		{
+			bool backward = transitionIsBackward(Tr);
+
+			if (RemainingDt > 0.0F)
+			{
+				Tr.Progress = anim::springStep(
+					Tr.Progress,
+					1.0F,
+					Tr.Spring,
+					Tr.Curve,
+					RemainingDt
+				);
+				RemainingDt = 0.0F;
+			}
+
+			T = backward ? 1.0F - Tr.Progress : Tr.Progress;
+
+			if (!anim::springSettled(Tr.Progress, 1.0F, Tr.Spring))
+			{
+				return false;
+			}
+
+			T = backward ? 0.0F : 1.0F;
+
+			if (!transitionHasMoreIterations(Tr))
+			{
+				Settled = true;
+				return false;
+			}
+
+			if (Spec.RepeatDelay > 1e-6F)
+			{
+				return _startRepeatDelay();
+			}
+
+			_restartIteration();
+			T = transitionIsBackward(Tr) ? 1.0F : 0.0F;
+			return false;
+		}
+
+		auto _stepZeroDuration() -> bool
+		{
+			T = transitionIsBackward(Tr) ? 0.0F : 1.0F;
+
+			if (!transitionHasMoreIterations(Tr))
+			{
+				Settled = true;
+				RemainingDt = 0.0F;
+				return false;
+			}
+
+			if (Spec.RepeatDelay > 1e-6F)
+			{
+				return _startRepeatDelay();
+			}
+
+			_restartIteration();
+			T = transitionIsBackward(Tr) ? 1.0F : 0.0F;
+			RemainingDt = 0.0F;
+			return false;
+		}
+
+		auto _stepTimeline() -> bool
+		{
+			float duration = Tr.Duration;
+
+			if (duration <= 0.0F)
+			{
+				return _stepZeroDuration();
+			}
+
+			float left = duration - Tr.Elapsed;
+			float step = std::min(RemainingDt, left);
+			Tr.Elapsed += step;
+			RemainingDt -= step;
+
+			float u = std::clamp(Tr.Elapsed / duration, 0.0F, 1.0F);
+			T = _sampleProgress(u);
+
+			if (Tr.Elapsed < duration - 1e-6F)
+			{
+				return false;
+			}
+
+			Tr.Elapsed = duration;
+			T = transitionIsBackward(Tr) ? 0.0F : 1.0F;
+
+			if (!transitionHasMoreIterations(Tr))
+			{
+				Settled = true;
+				return false;
+			}
+
+			if (Spec.RepeatDelay > 1e-6F)
+			{
+				return _startRepeatDelay();
+			}
+
+			_restartIteration();
+
+			if (RemainingDt <= 0.0F)
+			{
+				T = transitionIsBackward(Tr) ? 1.0F : 0.0F;
+				return false;
+			}
+
+			return true;
+		}
+
+		[[nodiscard]] auto _sampleProgress(float u) const -> float
+		{
+			float eased = anim::sample(Tr.Curve, u);
+
+			if (!transitionIsBackward(Tr))
+			{
+				return eased;
+			}
+
+			if (Tr.RepeatType == anim::RepeatType::Reverse)
+			{
+				return anim::sample(Tr.Curve, 1.0F - u);
+			}
+
+			if (Tr.RepeatType == anim::RepeatType::Mirror)
+			{
+				return 1.0F - eased;
+			}
+
+			return eased;
+		}
+
+		auto _startRepeatDelay() -> bool
+		{
+			Tr.RepeatDelay = Spec.RepeatDelay;
+			return RemainingDt > 0.0F;
+		}
+
+		void _restartIteration()
+		{
+			Tr.Iteration += 1;
+			Tr.Elapsed = 0.0F;
+			Tr.Progress = 0.0F;
+			Tr.Spring.Reset(0.0F);
+		}
+	};
+
 	template <styles::StyleProperty P>
 	void StepOne(
 		styles::ComputedStyle& current,
@@ -1129,17 +1534,7 @@ namespace mocca::detail
 			target.Get<styles::StyleProperty::Transition>();
 		if (transitionRef == 0)
 		{
-			if (auto* existing = findActiveTransition(transitions, P))
-			{
-				emitTransitionEvent(
-					events,
-					EventType::TransitionCancel,
-					ownerId,
-					P,
-					existing->Seq
-				);
-			}
-			removeActiveTransition(transitions, P);
+			dropTransition<P>(transitions, events, ownerId);
 			return;
 		}
 
@@ -1154,17 +1549,7 @@ namespace mocca::detail
 
 		if (spec == nullptr)
 		{
-			if (auto* existing = findActiveTransition(transitions, P))
-			{
-				emitTransitionEvent(
-					events,
-					EventType::TransitionCancel,
-					ownerId,
-					P,
-					existing->Seq
-				);
-			}
-			removeActiveTransition(transitions, P);
+			dropTransition<P>(transitions, events, ownerId);
 			return;
 		}
 
@@ -1176,14 +1561,6 @@ namespace mocca::detail
 		Value beforeValue = current.Get<P>();
 		ActiveTransition* tr = findActiveTransition(transitions, P);
 
-		auto isBackward = [](const ActiveTransition& t) -> bool
-		{
-			return t.RepeatType != anim::RepeatType::Loop &&
-				   (t.Iteration & 1) != 0;
-		};
-		auto hasMoreIterations = [](const ActiveTransition& t) -> bool
-		{ return t.Repeat < 0 || t.Iteration < t.Repeat; };
-
 		if (tr == nullptr)
 		{
 			Value present = current.Get<P>();
@@ -1192,45 +1569,22 @@ namespace mocca::detail
 				return;
 			}
 
-			ActiveTransition fresh;
-			fresh.Prop = P;
-			fresh.From = styles::detail::encodeStyleEntry(P, present);
-			fresh.Goal = styles::detail::encodeStyleEntry(P, goal);
-			fresh.Duration = spec->Duration;
-			fresh.Curve = spec->Curve;
-			fresh.Delay = spec->Delay;
-			fresh.Repeat = spec->Repeat;
-			fresh.RepeatType = spec->RepeatType;
-			fresh.RepeatDelay = 0.0F;
-			fresh.Iteration = 0;
-			fresh.Spring.Reset(spec->InitialVelocity);
-			fresh.Seq = nextTransitionSequence();
+			transitions.push_back(
+				makeTransition<P, Value>(present, goal, *spec, 0.0F)
+			);
+			tr = &transitions.back();
 			emitTransitionEvent(
 				events,
 				EventType::TransitionBegin,
 				ownerId,
 				P,
-				fresh.Seq
+				tr->Seq
 			);
-			transitions.push_back(fresh);
-			tr = &transitions.back();
 		}
 		else if (styles::getStyleEntryValue<Value>(tr->Goal) != goal)
 		{
 			Value present = current.Get<P>();
-			float carried = 0.0F;
-			if (tr->Curve.Kind == anim::CurveKind::Spring &&
-				spec->Curve.Kind == anim::CurveKind::Spring)
-			{
-				auto oldFrom = styles::getStyleEntryValue<Value>(tr->From);
-				auto oldGoal = styles::getStyleEntryValue<Value>(tr->Goal);
-				float oldDelta = anim::delta(oldFrom, oldGoal);
-				float newDelta = anim::delta(present, goal);
-				if (oldDelta != 0.0F && newDelta != 0.0F)
-				{
-					carried = tr->Spring.Velocity * (oldDelta / newDelta);
-				}
-			}
+			float carried = carriedVelocity(*tr, present, goal, *spec);
 
 			emitTransitionEvent(
 				events,
@@ -1239,19 +1593,9 @@ namespace mocca::detail
 				P,
 				tr->Seq
 			);
-			tr->From = styles::detail::encodeStyleEntry(P, present);
-			tr->Goal = styles::detail::encodeStyleEntry(P, goal);
-			tr->Elapsed = 0.0F;
-			tr->Progress = 0.0F;
-			tr->Spring.Reset(carried);
-			tr->Duration = spec->Duration;
-			tr->Curve = spec->Curve;
-			tr->Delay = spec->Delay;
-			tr->RepeatDelay = 0.0F;
-			tr->Repeat = spec->Repeat;
-			tr->RepeatType = spec->RepeatType;
-			tr->Iteration = 0;
-			tr->Seq = nextTransitionSequence();
+
+			*tr = makeTransition<P, Value>(present, goal, *spec, carried);
+
 			emitTransitionEvent(
 				events,
 				EventType::TransitionBegin,
@@ -1263,217 +1607,46 @@ namespace mocca::detail
 
 		if (reducedMotion)
 		{
-			tr->Duration = 0.0F;
-			tr->Delay = 0.0F;
-			tr->RepeatDelay = 0.0F;
-			tr->Repeat = 0;
-			tr->Curve = anim::Curve{.Kind = anim::CurveKind::Linear};
-			tr->Spring.Reset(0.0F);
+			overrideForReducedMotion(*tr);
 		}
 
-		float remainingDt = std::max(0.0F, static_cast<float>(dt));
-		float t = isBackward(*tr) ? 1.0F : 0.0F;
-		bool settled = false;
+		TransitionStepper stepper(*spec, *tr, dt);
+		stepper.Run();
 
-		for (int guard = 0; guard < 64; ++guard)
+		if (!stepper.Settled)
 		{
-			if (tr->Delay > 1e-6F)
-			{
-				float wait = std::min(remainingDt, tr->Delay);
-				tr->Delay -= wait;
-				remainingDt -= wait;
-				t = 0.0F;
-				if (tr->Delay > 1e-6F)
-				{
-					break;
-				}
-				tr->Delay = 0.0F;
-				tr->Iteration = 0;
-				tr->Elapsed = 0.0F;
-				tr->Progress = 0.0F;
-				if (remainingDt <= 0.0F)
-				{
-					t = isBackward(*tr) ? 1.0F : 0.0F;
-					break;
-				}
-				continue;
-			}
+			target.Blend(P, tr->From, tr->Goal, stepper.T);
 
-			if (tr->RepeatDelay > 1e-6F)
-			{
-				float wait = std::min(remainingDt, tr->RepeatDelay);
-				tr->RepeatDelay -= wait;
-				remainingDt -= wait;
-				t = isBackward(*tr) ? 0.0F : 1.0F;
-				if (tr->RepeatDelay > 1e-6F)
-				{
-					break;
-				}
-				tr->RepeatDelay = 0.0F;
-				tr->Iteration += 1;
-				tr->Elapsed = 0.0F;
-				tr->Progress = 0.0F;
-				tr->Spring.Reset(0.0F);
-				t = isBackward(*tr) ? 1.0F : 0.0F;
-				if (remainingDt <= 0.0F)
-				{
-					break;
-				}
-				continue;
-			}
-
-			bool backward = isBackward(*tr);
-			if (tr->Curve.Kind == anim::CurveKind::Spring)
-			{
-				if (remainingDt > 0.0F)
-				{
-					tr->Progress = anim::springStep(
-						tr->Progress,
-						1.0F,
-						tr->Spring,
-						tr->Curve,
-						remainingDt
-					);
-					remainingDt = 0.0F;
-				}
-				t = backward ? 1.0F - tr->Progress : tr->Progress;
-				if (!anim::springSettled(tr->Progress, 1.0F, tr->Spring))
-				{
-					break;
-				}
-				t = backward ? 0.0F : 1.0F;
-				if (hasMoreIterations(*tr))
-				{
-					if (spec->RepeatDelay > 1e-6F)
-					{
-						tr->RepeatDelay = spec->RepeatDelay;
-						if (remainingDt <= 0.0F)
-						{
-							break;
-						}
-						continue;
-					}
-					tr->Iteration += 1;
-					tr->Elapsed = 0.0F;
-					tr->Progress = 0.0F;
-					tr->Spring.Reset(0.0F);
-					t = isBackward(*tr) ? 1.0F : 0.0F;
-					break;
-				}
-				settled = true;
-				break;
-			}
-
-			float duration = tr->Duration;
-			if (duration <= 0.0F)
-			{
-				t = backward ? 0.0F : 1.0F;
-				if (hasMoreIterations(*tr))
-				{
-					if (spec->RepeatDelay > 1e-6F)
-					{
-						tr->RepeatDelay = spec->RepeatDelay;
-						if (remainingDt <= 0.0F)
-						{
-							break;
-						}
-						continue;
-					}
-					tr->Iteration += 1;
-					tr->Elapsed = 0.0F;
-					tr->Progress = 0.0F;
-					tr->Spring.Reset(0.0F);
-					t = isBackward(*tr) ? 1.0F : 0.0F;
-					remainingDt = 0.0F;
-					break;
-				}
-				settled = true;
-				remainingDt = 0.0F;
-				break;
-			}
-
-			float left = duration - tr->Elapsed;
-			float step = std::min(remainingDt, left);
-			tr->Elapsed += step;
-			remainingDt -= step;
-			float u = std::clamp(tr->Elapsed / duration, 0.0F, 1.0F);
-			float eased = anim::sample(tr->Curve, u);
-			if (tr->RepeatType == anim::RepeatType::Reverse && backward)
-			{
-				t = anim::sample(tr->Curve, 1.0F - u);
-			}
-			else if (tr->RepeatType == anim::RepeatType::Mirror && backward)
-			{
-				t = 1.0F - eased;
-			}
-			else
-			{
-				t = eased;
-			}
-
-			if (tr->Elapsed < duration - 1e-6F)
-			{
-				break;
-			}
-
-			tr->Elapsed = duration;
-			t = backward ? 0.0F : 1.0F;
-			if (hasMoreIterations(*tr))
-			{
-				if (spec->RepeatDelay > 1e-6F)
-				{
-					tr->RepeatDelay = spec->RepeatDelay;
-					if (remainingDt <= 0.0F)
-					{
-						break;
-					}
-					continue;
-				}
-				tr->Iteration += 1;
-				tr->Elapsed = 0.0F;
-				tr->Progress = 0.0F;
-				tr->Spring.Reset(0.0F);
-				if (remainingDt <= 0.0F)
-				{
-					t = isBackward(*tr) ? 1.0F : 0.0F;
-					break;
-				}
-				continue;
-			}
-			settled = true;
-			break;
-		}
-
-		if (settled)
-		{
-			auto fromValue = styles::getStyleEntryValue<Value>(tr->From);
-			bool backward = isBackward(*tr);
-			std::uint64_t seq = tr->Seq;
-			Value finalValue = backward ? fromValue : goal;
-			target.Set<P>(finalValue);
-			if (!(beforeValue == finalValue))
+			if (!(beforeValue == target.Get<P>()))
 			{
 				liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
 			}
-			emitTransitionEvent(
-				events,
-				EventType::TransitionComplete,
-				ownerId,
-				P,
-				seq
-			);
-			removeActiveTransition(transitions, P);
-		}
-		else
-		{
-			target.Blend(P, tr->From, tr->Goal, t);
-			const Value& nowValue = target.Get<P>();
-			if (!(beforeValue == nowValue))
-			{
-				liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
-			}
+
 			anyActive = true;
+			return;
 		}
+
+		Value finalValue = transitionIsBackward(*tr)
+							   ? styles::getStyleEntryValue<Value>(tr->From)
+							   : goal;
+		std::uint64_t seq = tr->Seq;
+
+		target.Set<P>(finalValue);
+
+		if (!(beforeValue == finalValue))
+		{
+			liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
+		}
+
+		emitTransitionEvent(
+			events,
+			EventType::TransitionComplete,
+			ownerId,
+			P,
+			seq
+		);
+
+		removeActiveTransition(transitions, P);
 	}
 
 	void advanceAll(
@@ -1632,6 +1805,157 @@ namespace mocca::detail
 		spring.RestSpeed = FlipRestSpeed;
 	}
 
+	auto clearFlipShift(FlipState& flip) -> bool
+	{
+		bool hadShift = flip.Active || flip.Offset.X != 0.0F ||
+						flip.Offset.Y != 0.0F;
+
+		if (!hadShift)
+		{
+			return false;
+		}
+
+		flip.Offset = {};
+		flip.From = {};
+		flip.Active = false;
+		flip.Duration = 0.0F;
+		flip.Elapsed = 0.0F;
+		return true;
+	}
+
+	auto startFlipShift(Node& node, FlipState& flip, Vector2 delta) -> bool
+	{
+		Vector2 oldOffset = flip.Offset;
+
+		flip.Offset.X += delta.X;
+		flip.Offset.Y += delta.Y;
+		flip.From = flip.Offset;
+		flip.Elapsed = 0.0F;
+		flip.Curve = node.FlipCfg.Curve;
+		flip.Duration = node.FlipCfg.Duration;
+
+		if (flip.Active)
+		{
+			configureFlipSpring(flip.SpringX, flip.SpringX.Velocity);
+			configureFlipSpring(flip.SpringY, flip.SpringY.Velocity);
+		}
+		else
+		{
+			flip.Active = true;
+			configureFlipSpring(flip.SpringX, 0.0F);
+			configureFlipSpring(flip.SpringY, 0.0F);
+		}
+
+		return flip.Offset.X != oldOffset.X || flip.Offset.Y != oldOffset.Y;
+	}
+
+	auto applyFlipShift(Node& node, bool reducedMotion, bool suppressStart)
+		-> bool
+	{
+		FlipState& flip = node.Flip;
+
+		if (!flip.HasPrev)
+		{
+			flip.HasPrev = true;
+			flip.PrevRelPos = node.RelPos;
+			return false;
+		}
+
+		Vector2 delta{
+			.X = flip.PrevRelPos.X - node.RelPos.X,
+			.Y = flip.PrevRelPos.Y - node.RelPos.Y,
+		};
+		flip.PrevRelPos = node.RelPos;
+
+		if (reducedMotion)
+		{
+			return clearFlipShift(flip);
+		}
+
+		bool moved = delta.X != 0.0F || delta.Y != 0.0F;
+		bool armed = node.FlipCfg.Armed && !node.SelfLayoutTransitioning &&
+					 !suppressStart;
+
+		if (!moved || !armed)
+		{
+			return false;
+		}
+
+		return startFlipShift(node, flip, delta);
+	}
+
+	auto stepFlipSpring(FlipState& flip, double dt) -> bool
+	{
+		if (dt > 0.0)
+		{
+			auto seconds = static_cast<float>(dt);
+			flip.Offset.X = anim::springStep(
+				flip.Offset.X,
+				0.0F,
+				flip.SpringX,
+				flip.Curve,
+				seconds
+			);
+			flip.Offset.Y = anim::springStep(
+				flip.Offset.Y,
+				0.0F,
+				flip.SpringY,
+				flip.Curve,
+				seconds
+			);
+		}
+
+		return anim::springSettled(flip.Offset.X, 0.0F, flip.SpringX) &&
+			   anim::springSettled(flip.Offset.Y, 0.0F, flip.SpringY);
+	}
+
+	auto stepFlipTimeline(FlipState& flip, double dt) -> bool
+	{
+		flip.Elapsed += static_cast<float>(std::max(0.0, dt));
+
+		float t = flip.Duration > 0.0F
+					  ? std::min(flip.Elapsed / flip.Duration, 1.0F)
+					  : 1.0F;
+		float eased = anim::sample(flip.Curve, t);
+
+		flip.Offset.X = flip.From.X * (1.0F - eased);
+		flip.Offset.Y = flip.From.Y * (1.0F - eased);
+
+		return flip.Elapsed >= flip.Duration || flip.Duration <= 0.0F;
+	}
+
+	auto advanceFlipShift(FlipState& flip, double dt) -> bool
+	{
+		if (!flip.Active)
+		{
+			return false;
+		}
+
+		Vector2 before = flip.Offset;
+		bool settled = flip.Curve.Kind == anim::CurveKind::Spring
+						   ? stepFlipSpring(flip, dt)
+						   : stepFlipTimeline(flip, dt);
+
+		if (settled)
+		{
+			flip.Offset = {};
+			flip.Active = false;
+		}
+
+		return flip.Offset.X != before.X || flip.Offset.Y != before.Y;
+	}
+
+	void collectSubtree(Node& node, std::vector<Node*>& stack)
+	{
+		for (auto& child : node.Children)
+		{
+			if (child != nullptr)
+			{
+				stack.push_back(child.get());
+			}
+		}
+	}
+
 	auto Node::AdvanceFlips(double dt, bool suppressStart, bool& anyActive)
 		-> bool
 	{
@@ -1645,146 +1969,31 @@ namespace mocca::detail
 		{
 			Node* node = stack.back();
 			stack.pop_back();
+
 			if (node == nullptr || node->Life != NodeLife::Alive)
 			{
 				continue;
 			}
-			for (auto& child : node->Children)
-			{
-				if (child != nullptr)
-				{
-					stack.push_back(child.get());
-				}
-			}
+
+			collectSubtree(*node, stack);
+
 			if (node == this || node->IsTransparent() ||
 				node->YogaNode == nullptr)
 			{
 				continue;
 			}
 
-			FlipState& flip = node->Flip;
-			bool nodeChanged = false;
-
-			if (!flip.HasPrev)
-			{
-				flip.HasPrev = true;
-				flip.PrevRelPos = node->RelPos;
-			}
-			else
-			{
-				Vector2 delta{
-					.X = flip.PrevRelPos.X - node->RelPos.X,
-					.Y = flip.PrevRelPos.Y - node->RelPos.Y,
-				};
-				flip.PrevRelPos = node->RelPos;
-
-				if (reducedMotion)
-				{
-					if (flip.Active || flip.Offset.X != 0.0F ||
-						flip.Offset.Y != 0.0F)
-					{
-						flip.Offset = {};
-						flip.From = {};
-						flip.Active = false;
-						flip.Duration = 0.0F;
-						flip.Elapsed = 0.0F;
-						nodeChanged = true;
-					}
-				}
-				else if (
-					(delta.X != 0.0F || delta.Y != 0.0F) &&
-					node->FlipCfg.Armed && !node->SelfLayoutTransitioning &&
-					!suppressStart
-				)
-				{
-					Vector2 oldOffset = flip.Offset;
-					flip.Offset.X += delta.X;
-					flip.Offset.Y += delta.Y;
-					flip.From = flip.Offset;
-					flip.Elapsed = 0.0F;
-					flip.Curve = node->FlipCfg.Curve;
-					flip.Duration = node->FlipCfg.Duration;
-					if (!flip.Active)
-					{
-						flip.Active = true;
-						configureFlipSpring(flip.SpringX, 0.0F);
-						configureFlipSpring(flip.SpringY, 0.0F);
-					}
-					else
-					{
-						float vx = flip.SpringX.Velocity;
-						float vy = flip.SpringY.Velocity;
-						configureFlipSpring(flip.SpringX, vx);
-						configureFlipSpring(flip.SpringY, vy);
-					}
-					if (flip.Offset.X != oldOffset.X ||
-						flip.Offset.Y != oldOffset.Y)
-					{
-						nodeChanged = true;
-					}
-				}
-			}
-
-			if (flip.Active)
-			{
-				Vector2 before = flip.Offset;
-				bool settled = false;
-				if (flip.Curve.Kind == anim::CurveKind::Spring)
-				{
-					if (dt > 0.0)
-					{
-						flip.Offset.X = anim::springStep(
-							flip.Offset.X,
-							0.0F,
-							flip.SpringX,
-							flip.Curve,
-							static_cast<float>(dt)
-						);
-						flip.Offset.Y = anim::springStep(
-							flip.Offset.Y,
-							0.0F,
-							flip.SpringY,
-							flip.Curve,
-							static_cast<float>(dt)
-						);
-					}
-					settled =
-						anim::springSettled(
-							flip.Offset.X,
-							0.0F,
-							flip.SpringX
-						) &&
-						anim::springSettled(flip.Offset.Y, 0.0F, flip.SpringY);
-				}
-				else
-				{
-					flip.Elapsed += static_cast<float>(std::max(0.0, dt));
-					float t = flip.Duration > 0.0F
-								  ? std::min(flip.Elapsed / flip.Duration, 1.0F)
-								  : 1.0F;
-					float eased = anim::sample(flip.Curve, t);
-					flip.Offset.X = flip.From.X * (1.0F - eased);
-					flip.Offset.Y = flip.From.Y * (1.0F - eased);
-					settled = flip.Elapsed >= flip.Duration ||
-							  flip.Duration <= 0.0F;
-				}
-				if (settled)
-				{
-					flip.Offset = {};
-					flip.Active = false;
-				}
-				if (flip.Offset.X != before.X || flip.Offset.Y != before.Y)
-				{
-					nodeChanged = true;
-				}
-			}
+			bool nodeChanged =
+				applyFlipShift(*node, reducedMotion, suppressStart);
+			nodeChanged = advanceFlipShift(node->Flip, dt) || nodeChanged;
 
 			if (nodeChanged)
 			{
 				changed = true;
 				node->MarkGeometryUp();
 			}
-			if (flip.Active)
+
+			if (node->Flip.Active)
 			{
 				anyActive = true;
 			}
@@ -1814,6 +2023,71 @@ namespace mocca::detail
 		}
 
 		return out;
+	}
+
+	void advancePartStyle(
+		PartTransitionState& state,
+		styles::ComputedStyle& target,
+		double dt,
+		bool& anyActive,
+		std::uint64_t ownerId
+	)
+	{
+		auto& store = styles::detail::styleStore();
+
+		if (!state.Initialized)
+		{
+			state.Current = store.Intern(target);
+			state.Transitions.clear();
+			state.Initialized = true;
+			return;
+		}
+
+		const styles::ComputedStyle& current = store.Resolve(state.Current);
+		std::uint8_t changed =
+			styles::ComputedStyle::ChangedGroups(current, target);
+		bool hasSpec = target.Get<styles::StyleProperty::Transition>() != 0;
+
+		if (changed == 0 && state.Transitions.empty())
+		{
+			if (store.IsUnique(state.Current))
+			{
+				state.Current = store.Settle(state.Current);
+			}
+
+			return;
+		}
+
+		if (state.Transitions.empty() && !hasSpec)
+		{
+			store.Release(state.Current);
+			state.Current = store.Intern(target);
+			return;
+		}
+
+		if (!store.IsUnique(state.Current))
+		{
+			state.Current = store.MakeUnique(store.Resolve(state.Current));
+		}
+
+		styles::ComputedStyle& live = store.Mut(state.Current);
+		std::uint8_t liveChanged = 0;
+		advanceAll(
+			live,
+			state.Transitions,
+			target,
+			dt,
+			anyActive,
+			liveChanged,
+			ownerId,
+			nullptr
+		);
+		live = target;
+
+		if (state.Transitions.empty())
+		{
+			state.Current = store.Settle(state.Current);
+		}
 	}
 
 	void Node::AdvancePartTransitions(double dt, bool& anyActive)
@@ -1848,65 +2122,13 @@ namespace mocca::detail
 					parentStyle
 				);
 
-				PartTransitionState& state = PartTransitions[key];
-
-				if (!state.Initialized)
-				{
-					state.Current = store.Intern(target);
-					state.Transitions.clear();
-					state.Initialized = true;
-				}
-				else
-				{
-					const styles::ComputedStyle& current = store.Resolve(
-						state.Current
-					);
-					std::uint8_t changed =
-						styles::ComputedStyle::ChangedGroups(current, target);
-					bool hasSpec =
-						target.Get<styles::StyleProperty::Transition>() != 0;
-
-					if (changed == 0 && state.Transitions.empty())
-					{
-						if (store.IsUnique(state.Current))
-						{
-							state.Current = store.Settle(state.Current);
-						}
-					}
-					else if (state.Transitions.empty() && !hasSpec)
-					{
-						store.Release(state.Current);
-						state.Current = store.Intern(target);
-					}
-					else
-					{
-						if (!store.IsUnique(state.Current))
-						{
-							state.Current = store.MakeUnique(
-								store.Resolve(state.Current)
-							);
-						}
-
-						styles::ComputedStyle& live = store.Mut(state.Current);
-						std::uint8_t liveChanged = 0;
-						advanceAll(
-							live,
-							state.Transitions,
-							target,
-							dt,
-							anyActive,
-							liveChanged,
-							Id,
-							nullptr
-						);
-						live = target;
-
-						if (state.Transitions.empty())
-						{
-							state.Current = store.Settle(state.Current);
-						}
-					}
-				}
+				advancePartStyle(
+					PartTransitions[key],
+					target,
+					dt,
+					anyActive,
+					Id
+				);
 
 				self(self, part.Parts, target, key);
 			}
@@ -1935,7 +2157,6 @@ namespace mocca::detail
 			}
 		}
 	}
-
 	auto Node::FindTransition(styles::StyleProperty prop) -> ActiveTransition*
 	{
 		for (auto& transition : Transitions)
@@ -2693,6 +2914,93 @@ namespace mocca::detail
 		}
 	}
 
+	struct PartPaintContext
+	{
+		gfx::Canvas& Canvas;
+		const Node& Host;
+		const Part& AnchorPart;
+		std::size_t SiblingIndex;
+		std::uint64_t HostKey;
+		const PartTransitionMap* States;
+		const styles::ComputedStyle& ParentStyle;
+		const PartRefs& Refs;
+		float Opacity;
+
+		void Paint(const Rectangle& reference) const
+		{
+			paintPart(
+				Canvas,
+				Host,
+				AnchorPart,
+				SiblingIndex,
+				HostKey,
+				States,
+				ParentStyle,
+				reference,
+				Refs.HostBox,
+				Opacity
+			);
+		}
+	};
+
+	void paintBoxAnchoredPart(const PartPaintContext& ctx, PartSpace space)
+	{
+		ctx.Paint(
+			space == PartSpace::Content ? ctx.Refs.ContentBox : ctx.Refs.HostBox
+		);
+	}
+
+	void paintRangeAnchoredPart(const PartPaintContext& ctx)
+	{
+		mc_assert(ctx.Refs.Layout != nullptr, "a Range part needs a text host");
+		if (ctx.Refs.Layout == nullptr)
+		{
+			return;
+		}
+
+		for (const auto& span : mtext::TextGeometry::SpanBoxes(
+				 *ctx.Refs.Layout,
+				 ctx.AnchorPart.Anchor.Range.Start,
+				 ctx.AnchorPart.Anchor.Range.End,
+				 ctx.Refs.TextOrigin.Width,
+				 ctx.Refs.Align
+			 ))
+		{
+			ctx.Paint({
+				.X = ctx.Refs.TextOrigin.X + span.X,
+				.Y = ctx.Refs.TextOrigin.Y + span.Top,
+				.Width = span.Width,
+				.Height = span.Height,
+			});
+		}
+	}
+
+	void paintCaretAnchoredPart(const PartPaintContext& ctx)
+	{
+		mc_assert(ctx.Refs.Layout != nullptr, "a Caret part needs a text host");
+		if (ctx.Refs.Layout == nullptr)
+		{
+			return;
+		}
+
+		auto caret = mtext::TextGeometry::CaretAt(
+			*ctx.Refs.Layout,
+			{
+				.Offset = ctx.AnchorPart.Anchor.Range.Start,
+				.Affinity = ctx.AnchorPart.Anchor.Affinity,
+			},
+			ctx.Refs.TextOrigin.Width,
+			ctx.Refs.Align
+		);
+
+		ctx.Paint({
+			.X = std::round(ctx.Refs.TextOrigin.X + caret.X),
+			.Y = std::round(ctx.Refs.TextOrigin.Y + caret.Y),
+			.Width = 0.0F,
+			.Height = std::round(caret.Height),
+		});
+	}
+
 	void paintParts(
 		gfx::Canvas& canvas,
 		const Node& host,
@@ -2723,102 +3031,29 @@ namespace mocca::detail
 				continue;
 			}
 
+			PartPaintContext ctx{
+				.Canvas = canvas,
+				.Host = host,
+				.AnchorPart = part,
+				.SiblingIndex = i,
+				.HostKey = hostKey,
+				.States = states,
+				.ParentStyle = parentStyle,
+				.Refs = refs,
+				.Opacity = opacity,
+			};
+
 			switch (part.Anchor.Tag)
 			{
 			case PartAnchor::Kind::Box:
-				paintPart(
-					canvas,
-					host,
-					part,
-					i,
-					hostKey,
-					states,
-					parentStyle,
-					space == PartSpace::Content ? refs.ContentBox
-												: refs.HostBox,
-					refs.HostBox,
-					opacity
-				);
+				paintBoxAnchoredPart(ctx, space);
 				break;
 			case PartAnchor::Kind::Range:
-			{
-				mc_assert(
-					refs.Layout != nullptr,
-					"a Range part needs a text host"
-				);
-				if (refs.Layout == nullptr)
-				{
-					break;
-				}
-
-				for (const auto& span : mtext::TextGeometry::SpanBoxes(
-						 *refs.Layout,
-						 part.Anchor.Range.Start,
-						 part.Anchor.Range.End,
-						 refs.TextOrigin.Width,
-						 refs.Align
-					 ))
-				{
-					paintPart(
-						canvas,
-						host,
-						part,
-						i,
-						hostKey,
-						states,
-						parentStyle,
-						{
-							.X = refs.TextOrigin.X + span.X,
-							.Y = refs.TextOrigin.Y + span.Top,
-							.Width = span.Width,
-							.Height = span.Height,
-						},
-						refs.HostBox,
-						opacity
-					);
-				}
+				paintRangeAnchoredPart(ctx);
 				break;
-			}
 			case PartAnchor::Kind::Caret:
-			{
-				mc_assert(
-					refs.Layout != nullptr,
-					"a Caret part needs a text host"
-				);
-				if (refs.Layout == nullptr)
-				{
-					break;
-				}
-
-				auto caret = mtext::TextGeometry::CaretAt(
-					*refs.Layout,
-					{
-						.Offset = part.Anchor.Range.Start,
-						.Affinity = part.Anchor.Affinity,
-					},
-					refs.TextOrigin.Width,
-					refs.Align
-				);
-
-				paintPart(
-					canvas,
-					host,
-					part,
-					i,
-					hostKey,
-					states,
-					parentStyle,
-					{
-						.X = std::round(refs.TextOrigin.X + caret.X),
-						.Y = std::round(refs.TextOrigin.Y + caret.Y),
-						.Width = 0.0F,
-						.Height = std::round(caret.Height),
-					},
-					refs.HostBox,
-					opacity
-				);
+				paintCaretAnchoredPart(ctx);
 				break;
-			}
 			}
 		}
 	}
@@ -3049,6 +3284,80 @@ namespace mocca::detail
 		}
 	}
 
+	void paintPartLayer(
+		gfx::Canvas& canvas,
+		Node& node,
+		PartLayer layer,
+		PartSpace space,
+		const styles::ComputedStyle& style,
+		const PartRefs& refs,
+		float opacity
+	)
+	{
+		if (node.Parts == nullptr)
+		{
+			return;
+		}
+
+		paintParts(
+			canvas,
+			node,
+			*node.Parts,
+			layer,
+			space,
+			style,
+			refs,
+			&node.PartTransitions,
+			static_cast<std::uint64_t>(node.Id),
+			opacity
+		);
+	}
+
+	auto resolveTextRefs(
+		Node& node,
+		const styles::ComputedStyle& style,
+		const Rectangle& box,
+		PartRefs& refs
+	) -> std::shared_ptr<const mtext::TextLayout>
+	{
+		refs.TextOrigin = contentRect(node, box);
+		refs.Align = style.Get<styles::StyleProperty::TextAlign>();
+
+		auto layout = mtext::detail::TextLayoutBuilder::ResolveTextLayout(
+			style,
+			std::get<TextElement>(node.Kind).Content,
+			refs.TextOrigin.Width,
+			true
+		);
+		refs.Layout = layout.get();
+
+		return layout;
+	}
+
+	void paintGhosts(
+		Node& node,
+		gfx::Canvas& canvas,
+		const Rectangle& cull,
+		float opacity
+	)
+	{
+		if (node.Ghosts == nullptr)
+		{
+			return;
+		}
+
+		for (auto& ghost : node.Ghosts->Children)
+		{
+			if (ghost == nullptr)
+			{
+				continue;
+			}
+
+			ghost->ResyncZombieGeometry();
+			ghost->Paint(canvas, cull, opacity);
+		}
+	}
+
 	void paintNode(
 		Node& node,
 		gfx::Canvas& canvas,
@@ -3106,29 +3415,18 @@ namespace mocca::detail
 		std::shared_ptr<const mtext::TextLayout> textLayout;
 		if (!hidden && node.IsText())
 		{
-			refs.TextOrigin = contentRect(node, box);
-			refs.Align = nodeStyle.Get<styles::StyleProperty::TextAlign>();
-			textLayout = mtext::detail::TextLayoutBuilder::ResolveTextLayout(
-				nodeStyle,
-				std::get<TextElement>(node.Kind).Content,
-				refs.TextOrigin.Width,
-				true
-			);
-			refs.Layout = textLayout.get();
+			textLayout = resolveTextRefs(node, nodeStyle, box, refs);
 		}
 
-		if (!hidden && node.Parts != nullptr)
+		if (!hidden)
 		{
-			paintParts(
+			paintPartLayer(
 				canvas,
 				node,
-				*node.Parts,
 				PartLayer::Behind,
 				PartSpace::Host,
 				nodeStyle,
 				refs,
-				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id),
 				effective
 			);
 		}
@@ -3147,18 +3445,15 @@ namespace mocca::detail
 			}
 		}
 
-		if (!hidden && node.Parts != nullptr)
+		if (!hidden)
 		{
-			paintParts(
+			paintPartLayer(
 				canvas,
 				node,
-				*node.Parts,
 				PartLayer::Behind,
 				PartSpace::Content,
 				nodeStyle,
 				refs,
-				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id),
 				effective
 			);
 		}
@@ -3185,32 +3480,17 @@ namespace mocca::detail
 			child->Paint(canvas, childCull, effective);
 		}
 
-		if (node.Ghosts != nullptr)
-		{
-			for (auto& ghost : node.Ghosts->Children)
-			{
-				if (ghost == nullptr)
-				{
-					continue;
-				}
+		paintGhosts(node, canvas, childCull, effective);
 
-				ghost->ResyncZombieGeometry();
-				ghost->Paint(canvas, childCull, effective);
-			}
-		}
-
-		if (!hidden && node.Parts != nullptr)
+		if (!hidden)
 		{
-			paintParts(
+			paintPartLayer(
 				canvas,
 				node,
-				*node.Parts,
 				PartLayer::Above,
 				PartSpace::Content,
 				nodeStyle,
 				refs,
-				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id),
 				effective
 			);
 		}
@@ -3220,18 +3500,15 @@ namespace mocca::detail
 			canvas.Restore();
 		}
 
-		if (!hidden && node.Parts != nullptr)
+		if (!hidden)
 		{
-			paintParts(
+			paintPartLayer(
 				canvas,
 				node,
-				*node.Parts,
 				PartLayer::Above,
 				PartSpace::Host,
 				nodeStyle,
 				refs,
-				&node.PartTransitions,
-				static_cast<std::uint64_t>(node.Id),
 				effective
 			);
 		}
@@ -3241,7 +3518,6 @@ namespace mocca::detail
 			canvas.Restore();
 		}
 	}
-
 	void
 	Node::Paint(gfx::Canvas& canvas, const Rectangle& cull, float parentOpacity)
 	{
@@ -3418,6 +3694,40 @@ namespace mocca::detail
 		return newChildren;
 	}
 
+	auto childrenAligned(
+		const std::vector<std::unique_ptr<Node>>& old,
+		std::span<const Element> kids
+	) -> bool
+	{
+		std::size_t common = std::min(old.size(), kids.size());
+
+		for (std::size_t i = 0; i < common; ++i)
+		{
+			if (!old[i] || old[i]->Key != kids[i].Key)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	void adoptReconciledChild(Node& child, Node* parent, std::size_t order)
+	{
+		child.Parent = parent;
+		child.SiblingOrder = order;
+
+		if (child.SubtreeStyleDirty)
+		{
+			child.MarkStyleUp();
+		}
+
+		if (child.SubtreeGeometryDirty)
+		{
+			child.MarkGeometryUp();
+		}
+	}
+
 	auto Node::ReconcileChildren(
 		std::vector<std::unique_ptr<Node>> old,
 		std::span<const Element> kids,
@@ -3428,65 +3738,54 @@ namespace mocca::detail
 
 		ContextReconcileScope reconcileScope(*useContext(), parent->Id);
 
-		size_t common = std::min(old.size(), kids.size());
-		bool aligned = true;
-		for (size_t i = 0; i < common; ++i)
+		if (!childrenAligned(old, kids))
 		{
-			if (!old[i] || old[i]->Key != kids[i].Key)
+			return ReconcileChildrenSlow(std::move(old), kids, parent);
+		}
+
+		bool childrenChanged = old.size() != kids.size();
+		std::vector<std::unique_ptr<Node>> out;
+		out.reserve(kids.size());
+
+		for (std::size_t i = 0; i < kids.size(); ++i)
+		{
+			std::unique_ptr<Node> prev;
+
+			if (i < old.size())
 			{
-				aligned = false;
-				break;
+				prev = std::move(old[i]);
+			}
+			else if (kids[i].Key != mc_keyNone)
+			{
+				prev = ReviveChild(parent, kids[i]);
+			}
+
+			auto* prevRaw = prev.get();
+
+			if (auto n = Reconcile(std::move(prev), &kids[i]))
+			{
+				adoptReconciledChild(*n, parent, i);
+
+				if (n.get() != prevRaw)
+				{
+					childrenChanged = true;
+				}
+
+				out.push_back(std::move(n));
 			}
 		}
 
-		if (aligned)
+		for (std::size_t i = kids.size(); i < old.size(); ++i)
 		{
-			bool childrenChanged = old.size() != kids.size();
-			std::vector<std::unique_ptr<Node>> out;
-			out.reserve(kids.size());
-			for (size_t i = 0; i < kids.size(); ++i)
-			{
-				std::unique_ptr<Node> prev;
-				if (i < old.size())
-				{
-					prev = std::move(old[i]);
-				}
-				else if (kids[i].Key != mc_keyNone)
-				{
-					prev = ReviveChild(parent, kids[i]);
-				}
-				auto* prevRaw = prev.get();
-				if (auto n = Reconcile(std::move(prev), &kids[i]))
-				{
-					n->Parent = parent;
-					n->SiblingOrder = i;
-					if (n.get() != prevRaw)
-					{
-						childrenChanged = true;
-					}
-					if (n->SubtreeStyleDirty)
-					{
-						n->MarkStyleUp();
-					}
-					if (n->SubtreeGeometryDirty)
-					{
-						n->MarkGeometryUp();
-					}
-					out.push_back(std::move(n));
-				}
-			}
-			for (size_t i = kids.size(); i < old.size(); ++i)
-			{
-				DetachChild(std::move(old[i]));
-			}
-			if (childrenChanged && parent != nullptr)
-			{
-				parent->MarkChildrenDirty();
-			}
-			return out;
+			DetachChild(std::move(old[i]));
 		}
 
-		return ReconcileChildrenSlow(std::move(old), kids, parent);
+		if (childrenChanged && parent != nullptr)
+		{
+			parent->MarkChildrenDirty();
+		}
+
+		return out;
 	}
 
 	auto sameComponentType(const Node& node, const Element& element) -> bool
@@ -3512,17 +3811,203 @@ namespace mocca::detail
 		return current->Fn.target_type() == incoming->Fn.target_type();
 	}
 
+	void reconcileKind(Node& node, const Element& element)
+	{
+		if (node.IsText())
+		{
+			const auto& incoming = std::get<TextElement>(element.Node);
+			const auto& current = std::get<TextElement>(node.Kind);
+
+			if (current.Content != incoming.Content)
+			{
+				node.Kind = incoming;
+				YGNodeMarkDirty(node.YogaNode);
+				node.MarkGeometryUp();
+			}
+
+			YGNodeSetMeasureFunc(
+				node.YogaNode,
+				&mocca::mtext::detail::measureFunc
+			);
+		}
+
+		if (!node.IsPath())
+		{
+			return;
+		}
+
+		const auto& incoming = std::get<PathElement>(element.Node);
+		const auto& current = std::get<PathElement>(node.Kind);
+
+		bool changed = !samePathSource(current, incoming) ||
+							 current.ViewBox != incoming.ViewBox ||
+							 current.Fit != incoming.Fit;
+
+		if (changed)
+		{
+			node.Kind = incoming;
+			node.Shape = resolvePathGeometry(incoming);
+			YGNodeMarkDirty(node.YogaNode);
+			node.MarkGeometryUp();
+		}
+
+		YGNodeSetMeasureFunc(node.YogaNode, &measurePath);
+	}
+
+	void reconcileInView(Node& node, const Element& element, Surface* surface)
+	{
+		if (node.InView == element.InView)
+		{
+			return;
+		}
+
+		node.InView = element.InView;
+
+		if (!node.InView)
+		{
+			if (node.InViewVisible)
+			{
+				node.InViewVisible = false;
+				node.SetState(ElementState::InView, false);
+			}
+
+			node.InViewTracked = false;
+			return;
+		}
+
+		if (surface != nullptr)
+		{
+			surface->TrackInView(&node);
+			surface->MarkInViewDirty();
+		}
+	}
+
+	void
+	clearOverriddenRuntimeStyle(Node& node, const styles::StyleList& incoming)
+	{
+		if (node.RuntimeStyle.Empty())
+		{
+			return;
+		}
+
+		for (const auto& entry : incoming.Entries())
+		{
+			node.RuntimeStyle.Remove(entry.Prop);
+		}
+
+		bool hasValues = false;
+		for (const auto& entry : node.RuntimeStyle.Entries())
+		{
+			if (entry.Prop != styles::StyleProperty::Transition)
+			{
+				hasValues = true;
+				break;
+			}
+		}
+
+		if (!hasValues)
+		{
+			node.RuntimeStyle.Clear();
+		}
+	}
+
+	auto reconcileDeclared(Node& node, const Element& element, Surface* surface)
+		-> bool
+	{
+		bool sheetsDirty = false;
+
+		if (node.ElementId != element.Id)
+		{
+			node.ElementId = element.Id;
+			sheetsDirty = true;
+		}
+
+		if (node.Classes != element.Class)
+		{
+			node.Classes = element.Class;
+			sheetsDirty = true;
+		}
+
+		if (!sameA11y(node.A11y, element.A11y))
+		{
+			node.A11y = element.A11y;
+
+			if (surface != nullptr)
+			{
+				surface->MarkA11yDirty();
+			}
+		}
+
+		if (node.InlineStyle == element.Style)
+		{
+			return sheetsDirty;
+		}
+
+		clearOverriddenRuntimeStyle(node, element.Style);
+
+		node.InlineStyle = element.Style;
+		node.Declared.Assign(node.InlineStyle);
+		node.StyleDirty = true;
+		node.MarkStyleUp();
+		node.DepGroups = node.Declared.DependentGroups();
+
+		return true;
+	}
+
+	void reconcileComponent(Node& node, const Element& element)
+	{
+		if (!node.IsComponent())
+		{
+			return;
+		}
+
+		const auto* comp = std::get_if<ComponentElement>(&element.Node);
+		if (comp == nullptr)
+		{
+			return;
+		}
+
+		node.Kind = ComponentElement{
+			.Fn = comp->Fn,
+			.Props = comp->Props,
+			.Name = comp->Name,
+			.Type = comp->Type,
+		};
+	}
+
+	auto elementChildren(
+		const Element& element,
+		NodeId id,
+		std::optional<Element>& produced
+	) -> std::span<const Element>
+	{
+		if (const auto* box = std::get_if<BoxElement>(&element.Node))
+		{
+			return box->Children;
+		}
+
+		if (const auto* frag = std::get_if<FragmentElement>(&element.Node))
+		{
+			return frag->Children;
+		}
+
+		if (const auto* comp = std::get_if<ComponentElement>(&element.Node))
+		{
+			produced.emplace(Element::Render(comp->Fn, comp->Props, id));
+			return {&*produced, 1};
+		}
+
+		return {};
+	}
+
 	auto Node::Reconcile(
 		std::unique_ptr<Node> oldNode,
 		const Element* newElement
 	) -> std::unique_ptr<Node>
 	{
 		mc_profileFunction();
-		if (newElement == nullptr && oldNode == nullptr)
-		{
-			return nullptr;
-		}
-		if (newElement == nullptr) // oldNode != nullptr implied
+
+		if (newElement == nullptr)
 		{
 			DetachChild(std::move(oldNode));
 			return nullptr;
@@ -3538,177 +4023,44 @@ namespace mocca::detail
 			!sameComponentType(*oldNode, *newElement)
 		)
 		{
-			// the old node may outlive this reconcile as a ghost
 			DetachChild(std::move(oldNode));
 			oldNode = BuildNodeTree(*newElement);
 		}
 
-		if (oldNode->IsText())
-		{
-			const auto& incoming = std::get<TextElement>(newElement->Node);
-			const auto& current = std::get<TextElement>(oldNode->Kind);
+		auto* surface = useContext()->_currentSurface;
 
-			if (current.Content != incoming.Content)
-			{
-				oldNode->Kind = incoming;
-				YGNodeMarkDirty(oldNode->YogaNode);
-				oldNode->MarkGeometryUp();
-			}
-
-			YGNodeSetMeasureFunc(
-				oldNode->YogaNode,
-				&mocca::mtext::detail::measureFunc
-			);
-		}
-
-		if (oldNode->IsPath())
-		{
-			const auto& incoming = std::get<PathElement>(newElement->Node);
-			const auto& current = std::get<PathElement>(oldNode->Kind);
-
-			bool changed = !samePathSource(current, incoming) ||
-						   current.ViewBox != incoming.ViewBox ||
-						   current.Fit != incoming.Fit;
-
-			if (changed)
-			{
-				oldNode->Kind = incoming;
-				oldNode->Shape = resolvePathGeometry(incoming);
-				YGNodeMarkDirty(oldNode->YogaNode);
-				oldNode->MarkGeometryUp();
-			}
-
-			YGNodeSetMeasureFunc(oldNode->YogaNode, &measurePath);
-		}
+		reconcileKind(*oldNode, *newElement);
 
 		oldNode->Events = newElement->Events;
 		oldNode->Focus = newElement->Focus;
 		oldNode->Parts = newElement->Parts;
-		if (oldNode->InView != newElement->InView)
-		{
-			oldNode->InView = newElement->InView;
-			auto* surface = useContext()->_currentSurface;
-			if (!oldNode->InView)
-			{
-				if (oldNode->InViewVisible)
-				{
-					oldNode->InViewVisible = false;
-					oldNode->SetState(ElementState::InView, false);
-				}
-				oldNode->InViewTracked = false;
-			}
-			else if (surface != nullptr)
-			{
-				surface->TrackInView(oldNode.get());
-				surface->MarkInViewDirty();
-			}
-		}
+
+		reconcileInView(*oldNode, *newElement, surface);
+
 		if (oldNode->Parts != nullptr || !oldNode->PartTransitions.empty())
 		{
 			oldNode->MarkHasPartsUp();
 		}
-		bool sheetsDirty = false;
-		if (oldNode->ElementId != newElement->Id)
-		{
-			oldNode->ElementId = newElement->Id;
-			sheetsDirty = true;
-		}
-		if (oldNode->Classes != newElement->Class)
-		{
-			oldNode->Classes = newElement->Class;
-			sheetsDirty = true;
-		}
-		if (!sameA11y(oldNode->A11y, newElement->A11y))
-		{
-			oldNode->A11y = newElement->A11y;
-			if (auto* surface = useContext()->_currentSurface;
-				surface != nullptr)
-			{
-				surface->MarkA11yDirty();
-			}
-		}
-		if (!(oldNode->InlineStyle == newElement->Style))
-		{
-			if (!oldNode->RuntimeStyle.Empty())
-			{
-				for (const auto& entry : newElement->Style.Entries())
-				{
-					oldNode->RuntimeStyle.Remove(entry.Prop);
-				}
-				bool hasValues = false;
-				for (const auto& entry : oldNode->RuntimeStyle.Entries())
-				{
-					if (entry.Prop != styles::StyleProperty::Transition)
-					{
-						hasValues = true;
-						break;
-					}
-				}
-				if (!hasValues)
-				{
-					oldNode->RuntimeStyle.Clear();
-				}
-			}
-			oldNode->InlineStyle = newElement->Style;
-			oldNode->Declared.Assign(oldNode->InlineStyle);
-			oldNode->StyleDirty = true;
-			oldNode->MarkStyleUp();
-			oldNode->DepGroups = oldNode->Declared.DependentGroups();
-			sheetsDirty = true;
-		}
 
-		if (sheetsDirty)
+		if (reconcileDeclared(*oldNode, *newElement, surface))
 		{
-			if (auto* surface = useContext()->_currentSurface;
-				surface != nullptr)
+			if (surface != nullptr)
 			{
 				surface->MarkStyleSheetsStale(oldNode->Id);
 			}
 		}
 
-		if (oldNode->IsComponent())
-		{
-			if (const auto* comp =
-					std::get_if<ComponentElement>(&newElement->Node))
-			{
-				oldNode->Kind = ComponentElement{
-					.Fn = comp->Fn,
-					.Props = comp->Props,
-					.Name = comp->Name,
-					.Type = comp->Type,
-				};
-			}
-		}
+		reconcileComponent(*oldNode, *newElement);
 
 		if (newElement->Ref != nullptr)
 		{
 			newElement->Ref->_id = oldNode->Id;
-			newElement->Ref->_surface = useContext()->_currentSurface;
+			newElement->Ref->_surface = surface;
 			newElement->Ref->_node = oldNode.get();
 		}
 
 		std::optional<Element> produced;
-		std::span<const Element> kids;
-
-		if (const auto* box = std::get_if<BoxElement>(&newElement->Node))
-		{
-			kids = box->Children;
-		}
-		else if (
-			const auto* frag = std::get_if<FragmentElement>(&newElement->Node)
-		)
-		{
-			kids = frag->Children;
-		}
-		else if (
-			const auto* comp = std::get_if<ComponentElement>(&newElement->Node)
-		)
-		{
-			produced.emplace(
-				Element::Render(comp->Fn, comp->Props, oldNode->Id)
-			);
-			kids = std::span<const Element>(&*produced, 1);
-		}
+		auto kids = elementChildren(*newElement, oldNode->Id, produced);
 
 		oldNode->Children = ReconcileChildren(
 			std::move(oldNode->Children),
@@ -3718,7 +4070,6 @@ namespace mocca::detail
 
 		return oldNode;
 	}
-
 	auto layoutRect(const Node& n) -> Rectangle
 	{
 		return {

@@ -11,7 +11,6 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -111,7 +110,7 @@ namespace mocca::detail
 		ElementKey Key = mc_keyNone;
 		std::string ElementId;
 		std::string Classes;
-		InViewSpec InView{};
+		InViewSpec InView;
 		bool InViewVisible = false;
 		bool InViewTracked = false;
 
@@ -303,7 +302,7 @@ namespace mocca::detail
 		void ReleaseZombie();
 		void Revive();
 		[[nodiscard]] auto ZombieHolds() const -> int;
-		void SetZombieDeadline(double atMs);
+		void SetZombieDeadline(double atMs) const;
 
 		static void DetachChild(std::unique_ptr<Node> child);
 
