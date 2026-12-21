@@ -497,12 +497,15 @@ namespace mocca
 		void ClearFocusAnywhere(FocusReason reason = FocusReason::Programmatic);
 		void DispatchA11yAction(const aria::ActionRequest& request);
 
-		void CapturePointer(detail::NodeId id);
-		void ReleasePointer();
-		[[nodiscard]] auto GetCapturedNode() const -> detail::NodeId
-		{
-			return _capturedNode;
-		}
+		void CapturePointer(detail::NodeId id, std::uint32_t pointerId = 0);
+		void ReleasePointer(std::uint32_t pointerId = 0);
+		[[nodiscard]] auto GetCapturedNode(std::uint32_t pointerId = 0) const
+			-> detail::NodeId;
+
+		auto ClaimGesture(std::uint32_t pointerId, std::uint64_t owner) -> bool;
+		void ReleaseGesture(std::uint32_t pointerId, std::uint64_t owner);
+		[[nodiscard]] auto GestureOwner(std::uint32_t pointerId) const
+			-> std::uint64_t;
 
 		static auto GetClipboardText() -> std::string;
 		static void SetClipboardText(std::string_view text);
@@ -510,7 +513,7 @@ namespace mocca
 
 		[[nodiscard]] auto IsCapturing() const -> bool
 		{
-			return _capturedNode != 0 || _captureSurface != nullptr;
+			return !_pointerCaptures.empty() || _captureSurface != nullptr;
 		}
 
 		void OnOutsidePress(
@@ -613,7 +616,8 @@ namespace mocca
 		FocusReason _lastFocusReason = FocusReason::Programmatic;
 		InputSource _lastInputSource = InputSource::Programmatic;
 		detail::NodeId _spaceActivateNode = 0;
-		detail::NodeId _capturedNode = 0;
+		std::unordered_map<std::uint32_t, detail::NodeId> _pointerCaptures;
+		std::unordered_map<std::uint32_t, std::uint64_t> _gestureClaims;
 		detail::NodeId _hoveredNode = 0;
 		std::vector<detail::NodeId> _statefulNodes;
 

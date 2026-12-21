@@ -65,6 +65,7 @@ mocca_sources = files(
 	'behaviors/State.cpp',
 	'behaviors/Primitive.cpp',
 	'behaviors/PointerCapture.cpp',
+	'behaviors/Gesture.cpp',
 	'behaviors/Focus.cpp',
 	'behaviors/Collection.cpp',
 	'behaviors/Slot.cpp',

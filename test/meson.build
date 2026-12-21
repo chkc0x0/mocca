@@ -27,6 +27,7 @@ test_exe = executable(
 		'FontTest.cpp',
 		'FragmentTest.cpp',
 		'FramePipelineTest.cpp',
+		'GestureTest.cpp',
 		'GfxApiTest.cpp',
 		'HarnessTest.cpp',
 		'HookTest.cpp',

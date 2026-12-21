@@ -174,6 +174,10 @@ namespace mocca::backends
 		switch (event.type)
 		{
 		case SDL_EVENT_MOUSE_MOTION:
+			if (event.motion.which == SDL_TOUCH_MOUSEID)
+			{
+				break;
+			}
 			_pending.Pointer.push_back({
 				.EventType = mocca::PointerEvent::Type::Move,
 				.X = event.motion.x,
@@ -183,6 +187,10 @@ namespace mocca::backends
 			break;
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
+			if (event.button.which == SDL_TOUCH_MOUSEID)
+			{
+				break;
+			}
 			_pending.Pointer.push_back({
 				.EventType = event.button.down ? mocca::PointerEvent::Type::Down
 											   : mocca::PointerEvent::Type::Up,
@@ -192,6 +200,68 @@ namespace mocca::backends
 				.Mods = ToModifiers(SDL_GetModState()),
 			});
 			break;
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_MOTION:
+		case SDL_EVENT_FINGER_UP:
+		case SDL_EVENT_FINGER_CANCELED:
+		{
+			int width = 0;
+			int height = 0;
+			if (_window != nullptr)
+			{
+				SDL_GetWindowSize(_window, &width, &height);
+			}
+			const auto& finger = event.tfinger;
+			std::uint64_t fingerId = finger.fingerID;
+			bool isDown = event.type == SDL_EVENT_FINGER_DOWN;
+			bool isEnd = event.type == SDL_EVENT_FINGER_UP ||
+						 event.type == SDL_EVENT_FINGER_CANCELED;
+			if (isDown && _activeTouches == 0)
+			{
+				_primaryFinger = fingerId;
+				_activeTouches = 1;
+			}
+			else if (isDown)
+			{
+				++_activeTouches;
+			}
+			bool primary = fingerId == _primaryFinger;
+
+			auto type = mocca::PointerEvent::Type::Move;
+			if (isDown)
+			{
+				type = mocca::PointerEvent::Type::Down;
+			}
+			else if (event.type == SDL_EVENT_FINGER_UP)
+			{
+				type = mocca::PointerEvent::Type::Up;
+			}
+			else if (event.type == SDL_EVENT_FINGER_CANCELED)
+			{
+				type = mocca::PointerEvent::Type::Cancel;
+			}
+
+			_pending.Pointer.push_back({
+				.EventType = type,
+				.X = finger.x * static_cast<float>(width),
+				.Y = finger.y * static_cast<float>(height),
+				.Mods = ToModifiers(SDL_GetModState()),
+				.PointerId = static_cast<std::uint32_t>(fingerId + 1),
+				.Device = mocca::PointerDevice::Touch,
+				.IsPrimary = primary,
+				.Pressure = finger.pressure,
+			});
+
+			if (isEnd && _activeTouches > 0)
+			{
+				--_activeTouches;
+				if (_activeTouches == 0)
+				{
+					_primaryFinger = 0;
+				}
+			}
+			break;
+		}
 		case SDL_EVENT_MOUSE_WHEEL:
 		{
 			float x = event.wheel.x;

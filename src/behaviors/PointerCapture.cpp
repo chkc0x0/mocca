@@ -24,13 +24,14 @@ namespace mocca::behaviors
 		_state = {
 			.Active = true,
 			.Dragging = false,
+			.PointerId = down.PointerId,
 			.Origin = {.X = down.X, .Y = down.Y},
 			.Current = {.X = down.X, .Y = down.Y},
 			.Threshold = std::max(options.Threshold, 0.0F),
 		};
 		_options = options;
 
-		surface->CapturePointer(node);
+		surface->CapturePointer(node, down.PointerId);
 		_started = false;
 
 		return true;
@@ -44,6 +45,11 @@ namespace mocca::behaviors
 	) -> bool
 	{
 		if (!_state.Active)
+		{
+			return false;
+		}
+
+		if (event.PointerId != _state.PointerId)
 		{
 			return false;
 		}
@@ -101,6 +107,13 @@ namespace mocca::behaviors
 			return true;
 		}
 
+		if (event.EventType == PointerEvent::Type::Cancel)
+		{
+			_state.Current = {.X = event.X, .Y = event.Y};
+			_end(surface, node, true, event, handlers);
+			return true;
+		}
+
 		return false;
 	}
 
@@ -124,9 +137,10 @@ namespace mocca::behaviors
 
 	void PointerCapture::Release(Surface* surface, detail::NodeId node)
 	{
+		std::uint32_t pointerId = _state.PointerId;
 		if (surface != nullptr)
 		{
-			surface->ReleasePointer();
+			surface->ReleasePointer(pointerId);
 		}
 		_state = {};
 		_started = false;
@@ -144,7 +158,7 @@ namespace mocca::behaviors
 
 		if (surface != nullptr)
 		{
-			surface->ReleasePointer();
+			surface->ReleasePointer(state.PointerId);
 		}
 		_state = {};
 		_started = false;

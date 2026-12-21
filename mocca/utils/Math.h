@@ -7,6 +7,7 @@ namespace mocca
 		float X;
 		float Y;
 
+		[[nodiscard]] auto Length() const -> float;
 		constexpr auto operator==(const Vector2&) const -> bool = default;
 
 		[[nodiscard]] auto Distance(Vector2 b) const -> float;

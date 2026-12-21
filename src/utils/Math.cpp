@@ -10,7 +10,7 @@ namespace mocca
 		float limit = std::min(rect.Width, rect.Height) * 0.5F;
 		return std::max(0.0F, std::min(radius, limit));
 	}
-	
+
 	auto RRect::Inset(const EdgeSizes& border) const -> RRect
 	{
 		RRect inner{};
@@ -56,7 +56,7 @@ namespace mocca
 		}
 		return std::clamp(value, min, max);
 	}
-	
+
 	auto Rectangle::FromPoints(Vector2 a, Vector2 b) -> Rectangle
 	{
 		return {
@@ -66,7 +66,7 @@ namespace mocca
 			.Height = std::abs(b.Y - a.Y),
 		};
 	}
-	
+
 	auto Rectangle::Inset(const EdgeSizes& by) const -> Rectangle
 	{
 		return {
@@ -84,7 +84,7 @@ namespace mocca
 			.Y = Y + (Height * 0.5F),
 		};
 	}
-	
+
 	auto Rectangle::Outset(const EdgeSizes& by) const -> Rectangle
 	{
 		return {
@@ -105,7 +105,8 @@ namespace mocca
 		}
 		else
 		{
-			out.X = clamp(rect.X, bounds.X, bounds.X + bounds.Width - rect.Width);
+			out.X =
+				clamp(rect.X, bounds.X, bounds.X + bounds.Width - rect.Width);
 		}
 
 		if (rect.Height >= bounds.Height)
@@ -136,14 +137,14 @@ namespace mocca
 
 		return {.X = x1, .Y = y1, .Width = x2 - x1, .Height = y2 - y1};
 	}
-	
+
 	[[nodiscard]] auto Rectangle::Intersects(const Rectangle& other) const
 		-> bool
 	{
 		return X < other.X + other.Width && other.X < X + Width &&
 			   Y < other.Y + other.Height && other.Y < Y + Height;
 	}
-	
+
 	[[nodiscard]] auto Rectangle::Union(const Rectangle& other) const
 		-> Rectangle
 	{
@@ -163,16 +164,22 @@ namespace mocca
 
 		return {.X = x1, .Y = y1, .Width = x2 - x1, .Height = y2 - y1};
 	}
-	
+
 	[[nodiscard]] auto Rectangle::Contains(Vector2 p) const -> bool
 	{
 		return p.X >= X && p.X < X + Width && p.Y >= Y && p.Y < Y + Height;
 	}
-	
+
 	[[nodiscard]] auto Rectangle::IsEmpty() const -> bool
 	{
 		return Width <= 0 || Height <= 0;
 	}
+
+	auto Vector2::Length() const -> float
+	{
+		return std::sqrt((X * X) + (Y * Y));
+	}
+
 	auto Vector2::Distance(Vector2 b) const -> float
 	{
 		float dx = b.X - X;

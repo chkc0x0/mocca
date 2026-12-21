@@ -51,6 +51,7 @@ namespace mocca::behaviors
 	{
 		bool Active = false;
 		bool Dragging = false;
+		std::uint32_t PointerId = 0;
 		Vector2 Origin{};
 		Vector2 Current{};
 		float Threshold = 0.0F;

@@ -209,6 +209,13 @@ namespace mocca
 		RSuper = 232,
 	};
 
+	enum class PointerDevice : std::uint8_t
+	{
+		Mouse,
+		Touch,
+		Pen,
+	};
+
 	struct PointerEvent
 	{
 	public:
@@ -220,6 +227,7 @@ namespace mocca
 			Enter,
 			Leave,
 			Scroll,
+			Cancel,
 		};
 
 		Type EventType = Type::Down;
@@ -231,6 +239,10 @@ namespace mocca
 		Modifiers Mods{};
 		bool StopPropagation = false;
 		bool PreventDefault = false;
+		std::uint32_t PointerId = 0;
+		PointerDevice Device = PointerDevice::Mouse;
+		bool IsPrimary = true;
+		float Pressure = 0.0F;
 	};
 
 	struct KeyEvent

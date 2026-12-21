@@ -1,4 +1,5 @@
 #include "gfx/Path.h"
+#include "gtest/gtest.h"
 #include <string_view>
 
 namespace mtest

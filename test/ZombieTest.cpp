@@ -1,6 +1,6 @@
 #include "TestSupport.h"
 #include "behaviors/Motion.h"
-#include "core/AsyncHooks.h"
+#include "core/async/AsyncHooks.h"
 #include "core/Context.h"
 #include "core/Hooks.h"
 #include "core/Node.h"

@@ -76,6 +76,8 @@ namespace mocca::backends
 		bool _software = false;
 		std::uint32_t _windowId = 0;
 		bool _shouldClose = false;
+		int _activeTouches = 0;
+		std::uint64_t _primaryFinger = 0;
 
 		std::array<SDL_Cursor*, CursorCount> _cursors{};
 		mocca::CursorShapeType _cursor = mocca::CursorShapeType::Default;

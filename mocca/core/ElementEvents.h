@@ -35,6 +35,7 @@ namespace mocca
 		A11yAction,
 		Scroll,
 		TransitionComplete,
+		PointerCancel,
 	};
 
 	struct TransitionComplete
@@ -108,6 +109,9 @@ namespace mocca
 		};
 		inline constexpr EventKey<TransitionComplete> TransitionComplete{
 			static_cast<uint32_t>(EventType::TransitionComplete),
+		};
+		inline constexpr EventKey<PointerEvent> PointerCancel{
+			static_cast<uint32_t>(EventType::PointerCancel),
 		};
 	}
 

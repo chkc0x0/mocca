@@ -540,10 +540,17 @@ namespace mocca
 				ClearFocus();
 			}
 		}
-		if (_capturedNode != 0 &&
-			detail::Node::FindNodeById(_root.get(), _capturedNode) == nullptr)
+		for (auto it = _pointerCaptures.begin(); it != _pointerCaptures.end();)
 		{
-			_capturedNode = 0;
+			if (it->second == 0 ||
+				detail::Node::FindNodeById(_root.get(), it->second) == nullptr)
+			{
+				it = _pointerCaptures.erase(it);
+			}
+			else
+			{
+				++it;
+			}
 		}
 		if (_spaceActivateNode != 0 &&
 			detail::Node::FindNodeById(_root.get(), _spaceActivateNode) ==
@@ -835,11 +842,11 @@ namespace mocca
 			_root->YogaDirty = true;
 		}
 
-		const bool surfaceResized = _hasLayoutSize &&
+		bool surfaceResized = _hasLayoutSize &&
 									(_desc.Width != _lastLayoutWidth ||
 									 _desc.Height != _lastLayoutHeight);
-		const float layoutWidthBefore = _desc.Width;
-		const float layoutHeightBefore = _desc.Height;
+		float layoutWidthBefore = _desc.Width;
+		float layoutHeightBefore = _desc.Height;
 
 		bool geometryDirty = _root->SubtreeGeometryDirty;
 
@@ -889,7 +896,7 @@ namespace mocca
 			detail::reclampScrollOffsets(_root.get());
 		}
 
-		const bool autoResized = _desc.Width != layoutWidthBefore ||
+		bool autoResized = _desc.Width != layoutWidthBefore ||
 								 _desc.Height != layoutHeightBefore;
 		_lastLayoutWidth = _desc.Width;
 		_lastLayoutHeight = _desc.Height;
@@ -899,7 +906,7 @@ namespace mocca
 		if (geometryDirty || _flipsActive)
 		{
 			bool anyActive = false;
-			const bool flipChanged = _root->AdvanceFlips(
+			bool flipChanged = _root->AdvanceFlips(
 				dt,
 				_layoutAnimating || _resizedThisPass,
 				anyActive
@@ -1114,7 +1121,7 @@ namespace mocca
 		Surface* previous = ctx->_currentSurface;
 		ctx->_currentSurface = this;
 
-		const Rectangle viewport{
+		Rectangle viewport{
 			.X = 0.0F,
 			.Y = 0.0F,
 			.Width = _desc.Width,
@@ -1375,13 +1382,22 @@ namespace mocca
 			if (ev.EventType == PointerEvent::Type::Move)
 			{
 				if (i + 1 < batch.Pointer.size() &&
-					batch.Pointer[i + 1].EventType == PointerEvent::Type::Move)
+					batch.Pointer[i + 1].EventType ==
+						PointerEvent::Type::Move &&
+					batch.Pointer[i + 1].PointerId == ev.PointerId)
 				{
 					continue;
 				}
 			}
 
 			RoutePointer(ev);
+
+			if (ev.EventType == PointerEvent::Type::Up ||
+				ev.EventType == PointerEvent::Type::Cancel)
+			{
+				ReleasePointer(ev.PointerId);
+				_gestureClaims.erase(ev.PointerId);
+			}
 		}
 
 		for (auto ev : batch.Keyboard)
@@ -1478,13 +1494,19 @@ namespace mocca
 			}
 		}
 
-		for (detail::NodeId id : {_capturedNode, _spaceActivateNode})
+		for (auto& [PointerId, captured] : _pointerCaptures)
 		{
-			if (auto* node = find(id); node != nullptr)
+			(void)PointerId;
+			if (auto* node = find(captured); node != nullptr)
 			{
 				node->SetState(ElementState::Active);
 				touch(node);
 			}
+		}
+		if (auto* node = find(_spaceActivateNode); node != nullptr)
+		{
+			node->SetState(ElementState::Active);
+			touch(node);
 		}
 	}
 
@@ -1567,6 +1589,8 @@ namespace mocca
 			return EventType::PointerMove;
 		case PointerEvent::Type::Scroll:
 			return std::nullopt;
+		case PointerEvent::Type::Cancel:
+			return EventType::PointerCancel;
 		}
 		return std::nullopt;
 	}
@@ -1753,7 +1777,7 @@ namespace mocca
 	{
 		return detail::dispatchPointerEvent(
 			_root.get(),
-			_capturedNode,
+			GetCapturedNode(ev.PointerId),
 			ev,
 			[](detail::Node* n, PointerEvent& e) -> void
 			{
@@ -1798,7 +1822,10 @@ namespace mocca
 			return;
 		}
 
-		UpdateHover(_capturedNode == 0 ? target : nullptr, ev);
+		bool touch = ev.Device == PointerDevice::Touch;
+		bool captured = GetCapturedNode(ev.PointerId) != 0 ||
+						!_pointerCaptures.empty();
+		UpdateHover(touch || captured ? nullptr : target, ev);
 	}
 
 	void Surface::RouteKey(KeyEvent& ev)
@@ -2517,14 +2544,53 @@ namespace mocca
 		return true;
 	}
 
-	void Surface::CapturePointer(detail::NodeId id)
+	void Surface::CapturePointer(detail::NodeId id, std::uint32_t pointerId)
 	{
-		_capturedNode = id;
+		if (id == 0)
+		{
+			_pointerCaptures.erase(pointerId);
+			return;
+		}
+		_pointerCaptures[pointerId] = id;
 	}
 
-	void Surface::ReleasePointer()
+	void Surface::ReleasePointer(std::uint32_t pointerId)
 	{
-		_capturedNode = 0;
+		_pointerCaptures.erase(pointerId);
+	}
+
+	auto Surface::GetCapturedNode(std::uint32_t pointerId) const
+		-> detail::NodeId
+	{
+		auto it = _pointerCaptures.find(pointerId);
+		return it != _pointerCaptures.end() ? it->second : 0;
+	}
+
+	auto Surface::ClaimGesture(std::uint32_t pointerId, std::uint64_t owner)
+		-> bool
+	{
+		auto it = _gestureClaims.find(pointerId);
+		if (it == _gestureClaims.end())
+		{
+			_gestureClaims[pointerId] = owner;
+			return true;
+		}
+		return it->second == owner;
+	}
+
+	void Surface::ReleaseGesture(std::uint32_t pointerId, std::uint64_t owner)
+	{
+		auto it = _gestureClaims.find(pointerId);
+		if (it != _gestureClaims.end() && (owner == 0 || it->second == owner))
+		{
+			_gestureClaims.erase(it);
+		}
+	}
+
+	auto Surface::GestureOwner(std::uint32_t pointerId) const -> std::uint64_t
+	{
+		auto it = _gestureClaims.find(pointerId);
+		return it != _gestureClaims.end() ? it->second : 0;
 	}
 
 	auto Surface::GetClipboardText() -> std::string
@@ -2877,9 +2943,16 @@ namespace mocca
 			MarkA11yDirty();
 		}
 
-		if (findIn(subtree, _capturedNode) != nullptr)
+		for (auto it = _pointerCaptures.begin(); it != _pointerCaptures.end();)
 		{
-			_capturedNode = 0;
+			if (findIn(subtree, it->second) != nullptr)
+			{
+				it = _pointerCaptures.erase(it);
+			}
+			else
+			{
+				++it;
+			}
 		}
 
 		if (findIn(subtree, _hoveredNode) != nullptr)
