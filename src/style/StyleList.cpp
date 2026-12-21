@@ -82,6 +82,14 @@ namespace mocca::styles
 		return true;
 	}
 
+	void StyleList::Remove(StyleProperty p)
+	{
+		std::erase_if(
+			_entries,
+			[p](const StyleEntry& e) -> bool { return e.Prop == p; }
+		);
+	}
+
 	auto StyleList::Find(StyleProperty p) const -> const StyleEntry*
 	{
 		auto it = std::lower_bound(

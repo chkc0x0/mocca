@@ -813,6 +813,26 @@ namespace mocca::detail
 #undef mc_styleProperty
 	}
 
+	static auto CascadeNodeTarget(
+		const styles::StyleSet& declared,
+		const styles::StyleList& runtime,
+		const styles::ComputedStyle& parent
+	) -> styles::ComputedStyle
+	{
+		if (runtime.Empty())
+		{
+			return styles::ComputedStyle::Cascade(declared, parent);
+		}
+
+		styles::StyleList combined;
+		for (const auto& entry : declared.Entries())
+		{
+			combined.Add(entry);
+		}
+		combined.Add(runtime);
+		return styles::ComputedStyle::Cascade(combined.Entries(), parent);
+	}
+
 	void Node::ComputeStyle(
 		const styles::ComputedStyle& parentComputed,
 		double dt,
@@ -868,7 +888,7 @@ namespace mocca::detail
 		if (needGoal || animating)
 		{
 			styles::ComputedStyle target =
-				styles::ComputedStyle::Cascade(Declared, parentComputed);
+				CascadeNodeTarget(Declared, RuntimeStyle, parentComputed);
 			resolveFlip(target);
 
 			if (!Styled)
@@ -905,7 +925,7 @@ namespace mocca::detail
 					}
 
 					styles::ComputedStyle& live = store.Mut(Style);
-					AdvanceTransitions(live, target, dt);
+					changed |= AdvanceTransitions(live, target, dt);
 
 					if (Transitions.empty())
 					{
@@ -982,6 +1002,23 @@ namespace mocca::detail
 		}
 
 		SubtreeStyleDirty = animating || !Transitions.empty() || anyChildDirty;
+
+		if (!RuntimeWatchers.empty())
+		{
+			for (auto it = RuntimeWatchers.begin();
+				 it != RuntimeWatchers.end();)
+			{
+				bool keep = (*it) ? (*it)(Transitions) : false;
+				if (keep)
+				{
+					++it;
+				}
+				else
+				{
+					it = RuntimeWatchers.erase(it);
+				}
+			}
+		}
 	}
 
 	auto findActiveTransition(
@@ -1042,6 +1079,7 @@ namespace mocca::detail
 		styles::ComputedStyle& target,
 		double dt,
 		bool& anyActive,
+		std::uint8_t& liveChanged,
 		std::uint64_t ownerId,
 		std::vector<TransitionComplete>* completed
 	)
@@ -1070,6 +1108,7 @@ namespace mocca::detail
 		}
 
 		Value goal = target.Get<P>();
+		Value beforeValue = current.Get<P>();
 		ActiveTransition* tr = findActiveTransition(transitions, P);
 
 		auto isBackward = [](const ActiveTransition& t) -> bool
@@ -1313,7 +1352,12 @@ namespace mocca::detail
 			auto fromValue = styles::getStyleEntryValue<Value>(tr->From);
 			bool backward = isBackward(*tr);
 			std::uint64_t seq = tr->Seq;
-			target.Set<P>(backward ? fromValue : goal);
+			Value finalValue = backward ? fromValue : goal;
+			target.Set<P>(finalValue);
+			if (!(beforeValue == finalValue))
+			{
+				liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
+			}
 			if (completed != nullptr)
 			{
 				completed->push_back(
@@ -1329,6 +1373,11 @@ namespace mocca::detail
 		else
 		{
 			target.Blend(P, tr->From, tr->Goal, t);
+			const Value& nowValue = target.Get<P>();
+			if (!(beforeValue == nowValue))
+			{
+				liveChanged |= styles::GroupBitsOf[static_cast<std::size_t>(P)];
+			}
 			anyActive = true;
 		}
 	}
@@ -1339,6 +1388,7 @@ namespace mocca::detail
 		styles::ComputedStyle& target,
 		double dt,
 		bool& anyActive,
+		std::uint8_t& liveChanged,
 		std::uint64_t ownerId,
 		std::vector<TransitionComplete>* completed
 	)
@@ -1350,6 +1400,7 @@ namespace mocca::detail
 		target,                                                                \
 		dt,                                                                    \
 		anyActive,                                                             \
+		liveChanged,                                                           \
 		ownerId,                                                               \
 		completed                                                              \
 	);
@@ -1357,17 +1408,17 @@ namespace mocca::detail
 #undef mc_animatable
 	}
 
-	void Node::AdvanceTransitions(
+	auto Node::AdvanceTransitions(
 		styles::ComputedStyle& current,
 		styles::ComputedStyle& goal,
 		double dt
-	)
+	) -> std::uint8_t
 	{
 		if (Transitions.empty() &&
 			goal.Get<styles::StyleProperty::Transition>() == 0)
 		{
 			current = goal;
-			return;
+			return 0;
 		}
 
 		bool anyActive = false;
@@ -1383,7 +1434,17 @@ namespace mocca::detail
 			}
 		}
 
-		advanceAll(current, Transitions, goal, dt, anyActive, Id, &completed);
+		std::uint8_t liveChanged = 0;
+		advanceAll(
+			current,
+			Transitions,
+			goal,
+			dt,
+			anyActive,
+			liveChanged,
+			Id,
+			&completed
+		);
 
 		current = goal;
 
@@ -1423,6 +1484,8 @@ namespace mocca::detail
 				ctx->_currentSurface->MarkLayoutAnimating();
 			}
 		}
+
+		return liveChanged;
 	}
 
 	constexpr float FlipRestDelta = 0.05F;
@@ -1545,10 +1608,9 @@ namespace mocca::detail
 				else
 				{
 					flip.Elapsed += static_cast<float>(std::max(0.0, dt));
-					float t =
-						flip.Duration > 0.0F
-							? std::min(flip.Elapsed / flip.Duration, 1.0F)
-							: 1.0F;
+					float t = flip.Duration > 0.0F
+								  ? std::min(flip.Elapsed / flip.Duration, 1.0F)
+								  : 1.0F;
 					float eased = anim::sample(flip.Curve, t);
 					flip.Offset.X = flip.From.X * (1.0F - eased);
 					flip.Offset.Y = flip.From.Y * (1.0F - eased);
@@ -1675,12 +1737,14 @@ namespace mocca::detail
 						}
 
 						styles::ComputedStyle& live = store.Mut(state.Current);
+						std::uint8_t liveChanged = 0;
 						advanceAll(
 							live,
 							state.Transitions,
 							target,
 							dt,
 							anyActive,
+							liveChanged,
 							Id,
 							nullptr
 						);
@@ -3384,6 +3448,26 @@ namespace mocca::detail
 		}
 		if (!(oldNode->InlineStyle == newElement->Style))
 		{
+			if (!oldNode->RuntimeStyle.Empty())
+			{
+				for (const auto& entry : newElement->Style.Entries())
+				{
+					oldNode->RuntimeStyle.Remove(entry.Prop);
+				}
+				bool hasValues = false;
+				for (const auto& entry : oldNode->RuntimeStyle.Entries())
+				{
+					if (entry.Prop != styles::StyleProperty::Transition)
+					{
+						hasValues = true;
+						break;
+					}
+				}
+				if (!hasValues)
+				{
+					oldNode->RuntimeStyle.Clear();
+				}
+			}
 			oldNode->InlineStyle = newElement->Style;
 			oldNode->Declared.Assign(oldNode->InlineStyle);
 			oldNode->StyleDirty = true;

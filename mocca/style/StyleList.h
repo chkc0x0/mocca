@@ -78,6 +78,8 @@ namespace mocca::styles
 			return !(*this == other);
 		}
 
+		void Remove(StyleProperty p);
+
 		void Clear()
 		{
 			_entries.clear();

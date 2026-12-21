@@ -1,5 +1,5 @@
 #pragma once
-#include "Hooks.h"
+#include "core/Hooks.h"
 #include "core/HookStore.h"
 #include "core/Timer.h"
 #include "core/async/Promise.h"

@@ -120,6 +120,9 @@ namespace mocca::detail
 
 		styles::StyleList InlineStyle;
 		styles::StyleSet Declared;
+		styles::StyleList RuntimeStyle;
+		std::vector<std::function<bool(const std::vector<ActiveTransition>&)>>
+			RuntimeWatchers;
 		styles::StyleId Style = styles::DefaultStyleId;
 		std::vector<ActiveTransition> Transitions;
 
@@ -320,11 +323,11 @@ namespace mocca::detail
 			uint8_t parentChangedGroups,
 			FlipTiming parentFlip = {}
 		);
-		void AdvanceTransitions(
+		auto AdvanceTransitions(
 			styles::ComputedStyle& current,
 			styles::ComputedStyle& goal,
 			double dt
-		);
+		) -> std::uint8_t;
 		void AdvancePartTransitions(double dt, bool& anyActive);
 
 		[[nodiscard]] auto ResolvePartStyle(const Part& part) const

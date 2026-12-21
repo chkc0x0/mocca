@@ -46,6 +46,7 @@ test_exe = executable(
 		'ThreadGuardTest.cpp',
 		'ThreadSafetyTest.cpp',
 		'TimerTest.cpp',
+		'ValueTest.cpp',
 		'ZombieTest.cpp',
 	),
 	include_directories: include_directories('.'),
