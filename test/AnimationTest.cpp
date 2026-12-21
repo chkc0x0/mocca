@@ -1894,4 +1894,88 @@ namespace mtest
 
 		mocca::Application::main->SetReducedMotion(false);
 	}
+
+	TEST_F(AnimationTest, TimeScaleScalesStyleAndHookAnimations)
+	{
+		std::optional<mocca::StateSetter<bool>> setOnOuter;
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "time-scale"},
+			[&]() -> mocca::Element
+			{
+				using namespace mocca::styles;
+				auto [on, setOn] = mocca::useState(false);
+				if (!setOnOuter)
+				{
+					setOnOuter.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style = {
+						Width(px(40)),
+						Height(px(40)),
+						Translate({
+							.X = px(on ? 50.0F : 0.0F),
+							.Y = px(0),
+						}),
+						Transition(
+							StyleProperty::Translate,
+							0.2F,
+							mocca::anim::presets::cubic::Linear
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		mocca::Application::main->SetTimeScale(0.5F);
+		EXPECT_FLOAT_EQ(mocca::Application::main->TimeScale(), 0.5F);
+
+		(*setOnOuter)(true);
+		Tick(0.1F, 1);
+		{
+			const auto* mid = firstConcat(commandsOf(*s));
+			ASSERT_NE(mid, nullptr);
+			EXPECT_NEAR(mid->Matrix.M[2], 12.5F, 1.0F);
+		}
+
+		Tick(0.1F, 1);
+		{
+			const auto* mid = firstConcat(commandsOf(*s));
+			ASSERT_NE(mid, nullptr);
+			EXPECT_NEAR(mid->Matrix.M[2], 25.0F, 1.0F);
+		}
+
+		mocca::Application::main->SetTimeScale(0.0F);
+		Tick(0.2F, 1);
+		{
+			const auto* frozen = firstConcat(commandsOf(*s));
+			ASSERT_NE(frozen, nullptr);
+			EXPECT_NEAR(frozen->Matrix.M[2], 25.0F, 1.0F);
+		}
+
+		mocca::Application::main->SetTimeScale(-2.0F);
+		EXPECT_FLOAT_EQ(mocca::Application::main->TimeScale(), 0.0F);
+		mocca::Application::main->SetTimeScale(1.0F);
+		Tick(0.2F, 1);
+		{
+			const auto* end = firstConcat(commandsOf(*s));
+			ASSERT_NE(end, nullptr);
+			EXPECT_FLOAT_EQ(end->Matrix.M[2], 50.0F);
+		}
+
+		reducedHookProbe = {};
+		auto* hookSurface = AddSurface(
+			{.Width = 50, .Height = 50, .Title = "time-scale-hook"},
+			[]() -> mocca::Element { return reducedHookComponent(); }
+		);
+		(void)hookSurface;
+		Tick();
+		mocca::Application::main->SetTimeScale(0.5F);
+		(*reducedHookProbe.SetTarget)(1.0F);
+		Tick(0.0F, 1);
+		Tick(0.1F, 1);
+		EXPECT_NEAR(reducedHookProbe.Value, 0.25F, 0.02F);
+		mocca::Application::main->SetTimeScale(1.0F);
+	}
 }

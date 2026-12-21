@@ -153,6 +153,16 @@ namespace mocca
 			return _reducedMotion;
 		}
 
+		void SetTimeScale(float scale)
+		{
+			_timeScale = scale < 0.0F ? 0.0F : scale;
+		}
+
+		[[nodiscard]] auto TimeScale() const -> float
+		{
+			return _timeScale;
+		}
+
 		static void PostToMain(std::function<void()> fn)
 		{
 			async::postToMain(std::move(fn));
@@ -209,6 +219,7 @@ namespace mocca
 		std::uint64_t _componentGeneration = 0;
 		bool _stateOnEffectWarned = false;
 		bool _reducedMotion = false;
+		float _timeScale = 1.0F;
 		bool _hasLast = false;
 		uint32_t _stateOnEffectStreak = 0;
 		uint32_t _a11yPruneCounter = 0;

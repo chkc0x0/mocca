@@ -11,6 +11,8 @@
 #include "utils/StartupTrace.h"
 #include "utils/TypeInterners.h"
 #include <algorithm>
+#include <cmath>
+#include <optional>
 #include <cstdlib>
 #include <string_view>
 #include <utility>
@@ -120,6 +122,30 @@ namespace mocca
 		};
 		_reducedMotion = envFlag("MOCCA_REDUCED_MOTION") ||
 						 envFlag("MC_REDUCED_MOTION");
+
+		auto envScale = [](const char* name) -> std::optional<float>
+		{
+			const char* value = getenv(name);
+			if (value == nullptr || value[0] == '\0')
+			{
+				return std::nullopt;
+			}
+			char* end = nullptr;
+			float scale = strtof(value, &end);
+			if (end == value || !std::isfinite(scale))
+			{
+				return std::nullopt;
+			}
+			return std::max(0.0F, scale);
+		};
+		if (auto scale = envScale("MOCCA_TIME_SCALE"))
+		{
+			_timeScale = *scale;
+		}
+		else if (auto scale = envScale("MC_TIME_SCALE"))
+		{
+			_timeScale = *scale;
+		}
 
 		_interners = std::make_unique<detail::TypeInterners>();
 		_timers = std::make_unique<TimerQueue>();
@@ -311,6 +337,7 @@ namespace mocca
 		}
 
 		_inTick = true;
+		double animationDt = dt * static_cast<double>(_timeScale);
 		_context._timeMs += dt * 1000.0;
 
 		std::erase_if(
@@ -339,7 +366,7 @@ namespace mocca
 			_drainMailbox();
 		}
 
-		_animationsActive = _context._store->FlushAnimations(dt);
+		_animationsActive = _context._store->FlushAnimations(animationDt);
 
 		if (auto generation = widgets::ComponentRegistry::Generation();
 			generation != _componentGeneration)
@@ -373,7 +400,7 @@ namespace mocca
 			auto surfaceSpan = SpanIf(firstTick, "first.tick.surfaces");
 			for (auto& surface : _surfaces)
 			{
-				surface->Tick(dt);
+				surface->Tick(animationDt);
 			}
 		}
 
