@@ -54,27 +54,6 @@ namespace mocca::detail
 		return nullptr;
 	}
 
-	auto contentExtent(const Node* n, float& maxX, float& maxY) -> void
-	{
-		if (n == nullptr)
-		{
-			return;
-		}
-
-		if (!n->IsComponent() && n->YogaNode != nullptr)
-		{
-			maxX =
-				std::max(maxX, n->GetX() + YGNodeLayoutGetWidth(n->YogaNode));
-			maxY =
-				std::max(maxY, n->GetY() + YGNodeLayoutGetHeight(n->YogaNode));
-		}
-
-		for (auto& c : n->Children)
-		{
-			contentExtent(c.get(), maxX, maxY);
-		}
-	}
-
 	auto scrollMetrics(const Node* n) -> ScrollEvent
 	{
 		mc_profileFunction();
@@ -90,9 +69,9 @@ namespace mocca::detail
 		ev.ViewportWidth = YGNodeLayoutGetWidth(n->YogaNode);
 		ev.ViewportHeight = YGNodeLayoutGetHeight(n->YogaNode);
 
-		const Rectangle& subtree = n->SubtreeBounds;
-		float contentMaxX = subtree.X + subtree.Width;
-		float contentMaxY = subtree.Y + subtree.Height;
+		const Rectangle& content = n->ContentBounds;
+		float contentMaxX = content.X + content.Width;
+		float contentMaxY = content.Y + content.Height;
 
 		ev.MaxX =
 			std::max<float>(0.0F, contentMaxX - (n->GetX() + ev.ViewportWidth));

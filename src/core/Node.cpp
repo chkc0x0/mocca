@@ -292,12 +292,37 @@ namespace mocca::detail
 		return result;
 	}
 
+	struct SubtreeMetrics
+	{
+		Rectangle Bounds{};
+		Rectangle Content{};
+	};
+
+	auto clipsOverflow(const Node& n) -> bool
+	{
+		if (!n.IsBox())
+		{
+			return false;
+		}
+
+		auto overflow = n.ResolveStyle().Get<styles::StyleProperty::Overflow>();
+		return overflow == styles::OverflowType::Scroll ||
+			   overflow == styles::OverflowType::Hidden;
+	}
+
+	auto hiddenBox(const Node& n) -> bool
+	{
+		return n.IsBox() &&
+			   n.ResolveStyle().Get<styles::StyleProperty::Display>() ==
+				   styles::DisplayType::None;
+	}
+
 	static auto AccumulateSubtreeBounds(
 		Node& n,
 		float parentX,
 		float parentY,
 		bool inherited = false
-	) -> Rectangle
+	) -> SubtreeMetrics
 	{
 		float relX = 0.0F;
 		float relY = 0.0F;
@@ -323,7 +348,7 @@ namespace mocca::detail
 
 		if (!moved && !refresh)
 		{
-			return n.SubtreeBounds;
+			return {.Bounds = n.SubtreeBounds, .Content = n.ContentBounds};
 		}
 
 		n.LayoutPos = {.X = x, .Y = y};
@@ -333,6 +358,7 @@ namespace mocca::detail
 
 		gfx::Matrix transform = ComputeNodeTransform(n, rect);
 		Rectangle bounds = transform.MapRect(rect);
+		Rectangle content = rect;
 
 		for (auto& child : n.Children)
 		{
@@ -341,16 +367,36 @@ namespace mocca::detail
 				continue;
 			}
 
-			Rectangle childBounds =
+			SubtreeMetrics childMetrics =
 				(moved || refresh)
 					? AccumulateSubtreeBounds(*child, x, y, refresh)
-					: child->SubtreeBounds;
-			bounds = bounds.Union(transform.MapRect(childBounds));
+					: SubtreeMetrics{
+						  .Bounds = child->SubtreeBounds,
+						  .Content = child->ContentBounds,
+					  };
+
+			bounds = bounds.Union(transform.MapRect(childMetrics.Bounds));
+
+			if (hiddenBox(*child))
+			{
+				continue;
+			}
+
+			Rectangle reach = clipsOverflow(*child)
+				? Rectangle{
+					  .X = child->LayoutPos.X,
+					  .Y = child->LayoutPos.Y,
+					  .Width = child->LayoutSize.X,
+					  .Height = child->LayoutSize.Y,
+				  }
+				: childMetrics.Content;
+			content = content.Union(transform.MapRect(reach));
 		}
 
 		n.SubtreeBounds = bounds;
+		n.ContentBounds = content;
 		n.SubtreeGeometryDirty = false;
-		return bounds;
+		return {.Bounds = bounds, .Content = content};
 	}
 
 	void Node::UpdateSubtreeBounds()
@@ -2655,15 +2701,17 @@ namespace mocca::detail
 			return box;
 		}
 
-		float maxX = 0.0F;
-		float maxY = 0.0F;
-		contentExtent(&node, maxX, maxY);
+		const Rectangle& content = node.ContentBounds;
 
 		return {
 			.X = box.X,
 			.Y = box.Y,
-			.Width = std::max(box.Width, maxX - node.GetX()),
-			.Height = std::max(box.Height, maxY - node.GetY()),
+			.Width =
+				std::max(box.Width, (content.X + content.Width) - node.GetX()),
+			.Height = std::max(
+				box.Height,
+				(content.Y + content.Height) - node.GetY()
+			),
 		};
 	}
 
@@ -3840,8 +3888,8 @@ namespace mocca::detail
 		const auto& current = std::get<PathElement>(node.Kind);
 
 		bool changed = !samePathSource(current, incoming) ||
-							 current.ViewBox != incoming.ViewBox ||
-							 current.Fit != incoming.Fit;
+					   current.ViewBox != incoming.ViewBox ||
+					   current.Fit != incoming.Fit;
 
 		if (changed)
 		{
@@ -4080,7 +4128,8 @@ namespace mocca::detail
 		};
 	}
 
-	auto hitTestImpl(Node* node, float x, float y) -> Node*
+	auto hitTestImpl(Node* node, float x, float y, HitTestFilter filter)
+		-> Node*
 	{
 		if (node == nullptr)
 		{
@@ -4097,9 +4146,12 @@ namespace mocca::detail
 		const auto& style = node->ResolveStyle();
 		bool hidden = style.Get<styles::StyleProperty::Visibility>() ==
 					  styles::VisibilityType::Hidden;
-		bool ignoresPointer =
-			style.Get<styles::StyleProperty::PointerEvents>() ==
-			styles::PointerEventsType::None;
+		auto pointerEvents = style.Get<styles::StyleProperty::PointerEvents>();
+		bool ignoresPointer = pointerEvents ==
+								  styles::PointerEventsType::None ||
+							  (filter == HitTestFilter::Wheel &&
+							   pointerEvents ==
+								   styles::PointerEventsType::WheelPass);
 
 		Rectangle box{};
 		if (!node->IsTransparent())
@@ -4126,8 +4178,12 @@ namespace mocca::detail
 
 		for (auto& child : std::views::reverse(node->Children))
 		{
-			if (Node* hit =
-					hitTestImpl(child.get(), childPoint->X, childPoint->Y))
+			if (Node* hit = hitTestImpl(
+					child.get(),
+					childPoint->X,
+					childPoint->Y,
+					filter
+				))
 			{
 				return hit;
 			}
@@ -4136,10 +4192,11 @@ namespace mocca::detail
 		return inside ? node : nullptr;
 	}
 
-	auto Node::HitTest(Node* root, float x, float y) -> Node*
+	auto Node::HitTest(Node* root, float x, float y, HitTestFilter filter)
+		-> Node*
 	{
 		mc_profileFunction();
-		return hitTestImpl(root, x, y);
+		return hitTestImpl(root, x, y, filter);
 	}
 
 	auto Node::FindNodeById(Node* root, NodeId id) -> Node*

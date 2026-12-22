@@ -15,7 +15,6 @@ namespace mocca::detail
 
 	auto findScrollableAncestor(Node* node) -> Node*;
 
-	auto contentExtent(const Node* n, float& maxX, float& maxY) -> void;
 	auto reclampScrollOffsets(Node* n) -> void;
 
 	[[nodiscard]] auto scrollMetrics(const Node* n) -> ScrollEvent;

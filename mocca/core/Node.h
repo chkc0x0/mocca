@@ -28,6 +28,12 @@ namespace mocca::detail
 {
 	extern mc_api std::atomic<NodeId> nextNodeId;
 
+	enum class HitTestFilter : std::uint8_t
+	{
+		Pointer,
+		Wheel,
+	};
+
 	struct ActiveTransition
 	{
 	public:
@@ -111,8 +117,15 @@ namespace mocca::detail
 		std::string ElementId;
 		std::string Classes;
 		InViewSpec InView;
-		bool InViewVisible = false;
-		bool InViewTracked = false;
+
+		std::vector<std::unique_ptr<Node>> Children;
+		std::variant<
+			std::monostate,
+			TextElement,
+			ComponentElement,
+			FragmentElement,
+			PathElement>
+			Kind;
 
 		std::vector<std::uint64_t> CustomStates;
 
@@ -148,6 +161,38 @@ namespace mocca::detail
 		bool SubtreeGeometryDirty = true;
 		bool ChildrenDirty = true;
 		bool SubtreeHasParts = false;
+		bool InViewVisible = false;
+		bool InViewTracked = false;
+
+		NodeLife Life = NodeLife::Alive;
+		bool SubtreeWantsZombie = false;
+		FocusMode Focus = FocusMode::None;
+		bool SelfLayoutTransitioning = false;
+
+		float DecoWidth = -1.0F;
+		float DecoHeight = -1.0F;
+		std::uint32_t States = 0;
+		int Holds = 0;
+		FlipState Flip;
+		FlipTiming InheritedFlip;
+
+		std::unique_ptr<styles::BoxVisual> Deco;
+		std::unique_ptr<ZombieData> Ghosts;
+
+		Vector2 ScrollOffset{.X = 0, .Y = 0};
+		Vector2 LayoutPos{.X = 0, .Y = 0};
+		Vector2 LayoutSize{.X = -1.0F, .Y = -1.0F};
+		Vector2 RelPos{.X = 0, .Y = 0};
+		FlipTiming FlipCfg;
+		Rectangle SubtreeBounds{};
+		Rectangle ContentBounds{};
+		
+		std::shared_ptr<const gfx::Path> Shape;
+
+		std::shared_ptr<EventView> Events;
+		aria::A11y A11y = nullptr;
+		PartList Parts;
+		std::unordered_map<std::uint64_t, PartTransitionState> PartTransitions;
 
 		void MarkStyleUp()
 		{
@@ -197,42 +242,6 @@ namespace mocca::detail
 
 			MarkGeometryUp();
 		}
-		NodeLife Life = NodeLife::Alive;
-		bool SubtreeWantsZombie = false;
-		FocusMode Focus = FocusMode::None;
-
-		float DecoWidth = -1.0F;
-		float DecoHeight = -1.0F;
-		std::uint32_t States = 0;
-		int Holds = 0;
-
-		std::unique_ptr<styles::BoxVisual> Deco;
-		std::unique_ptr<ZombieData> Ghosts;
-
-		Vector2 ScrollOffset{.X = 0, .Y = 0};
-		Vector2 LayoutPos{.X = 0, .Y = 0};
-		Vector2 LayoutSize{.X = -1.0F, .Y = -1.0F};
-		Vector2 RelPos{.X = 0, .Y = 0};
-		FlipTiming FlipCfg;
-		FlipTiming InheritedFlip;
-		FlipState Flip;
-		bool SelfLayoutTransitioning = false;
-		Rectangle SubtreeBounds{};
-		std::vector<std::unique_ptr<Node>> Children;
-		std::variant<
-			std::monostate,
-			TextElement,
-			ComponentElement,
-			FragmentElement,
-			PathElement>
-			Kind;
-
-		std::shared_ptr<const gfx::Path> Shape;
-
-		std::shared_ptr<EventView> Events;
-		aria::A11y A11y = nullptr;
-		PartList Parts;
-		std::unordered_map<std::uint64_t, PartTransitionState> PartTransitions;
 
 		[[nodiscard]] auto IsBox() const -> bool
 		{
@@ -374,7 +383,12 @@ namespace mocca::detail
 		);
 		auto ResolveDecoration(float w, float h) -> const styles::BoxVisual*;
 
-		static auto HitTest(Node* root, float x, float y) -> Node*;
+		static auto HitTest(
+			Node* root,
+			float x,
+			float y,
+			HitTestFilter filter = HitTestFilter::Pointer
+		) -> Node*;
 		static auto FindNodeById(Node* root, NodeId id) -> Node*;
 		static auto FindById(Node* root, std::string_view elementId) -> Node*;
 

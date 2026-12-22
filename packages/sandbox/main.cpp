@@ -26,7 +26,7 @@ auto buttonShowcase() -> Element
 	using namespace mocca::styles;
 
 	auto press = [](auto& ev) -> auto {};
-	
+
 	return box({
 		.Style =
 			{
@@ -107,7 +107,7 @@ auto Sandbox() -> Element
 									.Children = mapElements(
 										100,
 										[](auto& i) -> auto
-										{ return sandbox::h3("hello"); }
+										{ return sandbox::h3("hello " + std::to_string(i)); }
 									),
 								}),
 							},
@@ -118,6 +118,34 @@ auto Sandbox() -> Element
 						},
 					}),
 				},
+			}),
+		},
+	});
+}
+
+auto App() -> Element
+{
+	using namespace mocca::styles;
+
+	return ScrollArea({
+		.Style =
+			{
+				Width(percent(100)),
+				Height(percent(100)),
+				BackgroundColor(Color(0x191919)),
+			},
+		.Type = ScrollAreaType::Hover,
+		.Children = {
+			ScrollArea.Viewport({
+				.Children =
+					{
+						ScrollArea.Content({
+							.Children = {Sandbox()},
+						}),
+					},
+			}),
+			ScrollArea.Scrollbar({
+				.Children = {ScrollArea.Thumb()},
 			}),
 		},
 	});
@@ -149,7 +177,7 @@ auto main(int argc, const char** argv) -> int
 		.Height = 720,
 		.Title = "Sandbox",
 		.Flags = SurfaceFlags::External | SurfaceFlags::NoResize,
-		.Root = Sandbox,
+		.Root = App,
 	});
 
 	app.Fonts().RegisterMemory(

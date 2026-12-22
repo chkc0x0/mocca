@@ -194,6 +194,7 @@ namespace mocca::styles
 	{
 		Auto,
 		None,
+		WheelPass,
 	};
 
 	enum class StrokeCapType : char

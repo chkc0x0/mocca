@@ -32,7 +32,8 @@ namespace mocca::widgets
 		bool Scrolling = false;
 		bool Dragging = false;
 
-		ScrollbarOrientation Orientation = ScrollbarOrientation::Vertical;
+		std::uint64_t Revision = 0;
+
 		NodeRef* Viewport = nullptr;
 
 		TimerId HideTimer = 0;
@@ -47,6 +48,17 @@ namespace mocca::widgets
 	auto stateKey() -> const behaviors::PrimitiveKey<ScrollAreaState>&
 	{
 		static behaviors::PrimitiveKey<ScrollAreaState> key{"scroll-area"};
+		return key;
+	}
+
+	struct ScrollbarContext : behaviors::Primitive
+	{
+		ScrollbarOrientation Orientation = ScrollbarOrientation::Vertical;
+	};
+
+	auto barKey() -> const behaviors::PrimitiveKey<ScrollbarContext>&
+	{
+		static behaviors::PrimitiveKey<ScrollbarContext> key{"scroll-bar"};
 		return key;
 	}
 
@@ -212,8 +224,7 @@ namespace mocca::widgets
 	) -> std::optional<float>
 	{
 		float local = vertical ? (ev.Y - barRect.Y) : (ev.X - barRect.X);
-		float view = vertical ? metrics.ViewportHeight
-									: metrics.ViewportWidth;
+		float view = vertical ? metrics.ViewportHeight : metrics.ViewportWidth;
 		float travel = g.Track - g.Length;
 
 		if (travel <= 0.0F || view <= 0.0F)
@@ -297,7 +308,7 @@ namespace mocca::widgets
 		float pixelDelta = vertical ? delta.Y : delta.X;
 		Vector2 current = st->Viewport->ScrollOffset();
 		float offset = (vertical ? current.Y : current.X) +
-							 (pixelDelta * perPixel);
+					   (pixelDelta * perPixel);
 
 		st->Viewport->ScrollTo(
 			vertical ? Vector2{
@@ -395,6 +406,7 @@ namespace mocca::widgets
 			}
 
 			st->Hovering = on;
+			st->Revision++;
 			st->Notify();
 		};
 
@@ -427,6 +439,7 @@ namespace mocca::widgets
 
 			if (changed)
 			{
+				st->Revision++;
 				st->Notify();
 			}
 		};
@@ -434,6 +447,7 @@ namespace mocca::widgets
 		st->SetDragging = [st](bool on) -> void
 		{
 			st->Dragging = on;
+			st->Revision++;
 
 			if (on && st->SetScrolling)
 			{
@@ -544,6 +558,7 @@ namespace mocca::widgets
 					   return;
 				   }
 
+				   st->Revision++;
 				   st->Notify();
 
 				   if (isUserScrollSource(ev.Source))
@@ -617,16 +632,25 @@ namespace mocca::widgets
 		using namespace styles;
 
 		auto* st = behaviors::usePrimitive(stateKey());
+
+		auto barHandle = behaviors::useProvidePrimitive(
+			barKey(),
+			[]() -> std::shared_ptr<ScrollbarContext>
+			{ return std::make_shared<ScrollbarContext>(); }
+		);
+
 		auto* hookNode = useNode();
 		auto* node = props.Ref != nullptr ? props.Ref : hookNode;
 
 		ScrollbarOrientation orientation = props.Orientation;
 		bool vertical = orientation == ScrollbarOrientation::Vertical;
 
-		if (st != nullptr)
+		if (auto* barState = barHandle.Instance(); barState != nullptr)
 		{
-			st->Orientation = orientation;
+			barState->Orientation = orientation;
 		}
+
+		std::uint64_t revision = st != nullptr ? st->Revision : 0U;
 
 		auto [bar, setBar] = useState<BarSnapshot>({});
 		BarSnapshot live = measureBar(st, orientation);
@@ -639,7 +663,8 @@ namespace mocca::widgets
 				{
 					setBar(fresh);
 				}
-			}
+			},
+			deps(revision, orientation)
 		);
 
 		bool visible = live.Visible;
@@ -648,7 +673,7 @@ namespace mocca::widgets
 			Position(PositionType::Absolute),
 			Opacity(visible ? 1.0F : 0.0F),
 			PointerEvents(
-				visible ? PointerEventsType::Auto : PointerEventsType::None
+				visible ? PointerEventsType::WheelPass : PointerEventsType::None
 			),
 			BackgroundColor(trackColor()),
 			BorderRadius(px(ScrollbarThickness * 0.5F)),
@@ -691,28 +716,32 @@ namespace mocca::widgets
 		using namespace styles;
 
 		auto* st = behaviors::usePrimitive(stateKey());
+		auto* barState = behaviors::usePrimitive(barKey());
 		auto* hookNode = useNode();
 		auto* node = props.Ref != nullptr ? props.Ref : hookNode;
 
-		ScrollbarOrientation orientation = st != nullptr
-											   ? st->Orientation
+		ScrollbarOrientation orientation = barState != nullptr
+											   ? barState->Orientation
 											   : ScrollbarOrientation::Vertical;
 		bool vertical = orientation == ScrollbarOrientation::Vertical;
 
+		std::uint64_t revision = st != nullptr ? st->Revision : 0U;
+
 		ThumbGeometry geo = geometryFor(measure(st), orientation);
 
-		auto [sync, setSync] = useState<std::uint32_t>(0);
+		auto [rendered, setRendered] = useState<ThumbGeometry>(geo);
 		auto [dragging, setDragging] = useState(false);
 
 		useLayoutEffect(
-			[setSync, sync, st, orientation, geo]() -> void
+			[setRendered, st, orientation, rendered]() -> void
 			{
 				ThumbGeometry fresh = geometryFor(measure(st), orientation);
-				if (geometryDiffers(fresh, geo))
+				if (geometryDiffers(fresh, rendered))
 				{
-					setSync(sync + 1U);
+					setRendered(fresh);
 				}
-			}
+			},
+			deps(revision, orientation)
 		);
 
 		behaviors::PanOptions panOptions;

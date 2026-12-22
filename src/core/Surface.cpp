@@ -1909,7 +1909,12 @@ namespace mocca
 
 	void Surface::_handleScroll(const PointerEvent& ev)
 	{
-		auto* scrollTarget = detail::Node::HitTest(_root.get(), ev.X, ev.Y);
+		auto* scrollTarget = detail::Node::HitTest(
+			_root.get(),
+			ev.X,
+			ev.Y,
+			detail::HitTestFilter::Wheel
+		);
 		if (scrollTarget == nullptr)
 		{
 			return;
