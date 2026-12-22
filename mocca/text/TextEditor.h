@@ -116,7 +116,7 @@ namespace mocca::mtext
 
 		bool Multiline = false;
 		bool ReadOnly = false;
-		bool WordRightStopsAtWordEnd = true;
+		bool WordRightStopsAtWordEnd = false;
 		int MaxGraphemes = -1;
 		uint32_t PageLines = 10;
 

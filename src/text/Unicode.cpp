@@ -33,24 +33,6 @@ namespace mocca::mtext
 		};
 	}
 
-	constexpr uint32_t ZeroWidthJoiner = 0x200D;
-	constexpr uint32_t Vs16 = 0xFE0F;
-	constexpr uint32_t SkinToneFirst = 0x1F3FB;
-	constexpr uint32_t SkinToneLast = 0x1F3FF;
-	constexpr uint32_t RegionalFirst = 0x1F1E6;
-	constexpr uint32_t RegionalLast = 0x1F1FF;
-
-	auto isRegionalIndicator(uint32_t cp) -> bool
-	{
-		return cp >= RegionalFirst && cp <= RegionalLast;
-	}
-
-	auto keepsClusterWhole(uint32_t cp) -> bool
-	{
-		return cp == ZeroWidthJoiner || cp == Vs16 ||
-			   (cp >= SkinToneFirst && cp <= SkinToneLast);
-	}
-
 	auto Unicode::Encode(char32_t cp) -> std::string
 	{
 		std::string result;
@@ -164,48 +146,8 @@ namespace mocca::mtext
 	auto Unicode::PrevBackspaceBoundary(std::string_view text, uint32_t byte)
 		-> uint32_t
 	{
-		if (byte == 0)
-		{
-			return 0;
-		}
 
-		uint32_t start = PrevGraphemeBoundary(text, byte);
-		uint32_t end = NextGraphemeBoundary(text, start);
-
-		if (end - start == 2 && text[start] == '\r' && text[start + 1] == '\n')
-		{
-			return start;
-		}
-
-		bool whole = false;
-		uint32_t count = 0;
-		uint32_t regional = 0;
-		uint32_t lastCodepoint = start;
-
-		uint32_t cursor = start;
-		while (cursor < end)
-		{
-			Decoded decoded = decodeAt(text, cursor);
-			lastCodepoint = cursor;
-			count++;
-			whole = whole || keepsClusterWhole(decoded.Codepoint);
-			if (isRegionalIndicator(decoded.Codepoint))
-			{
-				regional++;
-			}
-			cursor += decoded.Length;
-		}
-
-		if (whole || regional >= 2)
-		{
-			return start;
-		}
-		if (count > 1)
-		{
-			return lastCodepoint;
-		}
-
-		return start;
+		return PrevGraphemeBoundary(text, byte);
 	}
 
 	auto wordBreaks(std::string_view text) -> std::vector<char>

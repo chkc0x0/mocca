@@ -608,6 +608,13 @@ namespace mocca::mtext
 				.Active = collapse,
 				.ActiveAffinity = CaretAffinity::Downstream,
 			};
+
+			if (kind == CaretMove::GraphemeLeft ||
+				kind == CaretMove::GraphemeRight)
+			{
+				BreakUndoCoalescing();
+				return;
+			}
 		}
 
 		TextPosition caret = Caret();
