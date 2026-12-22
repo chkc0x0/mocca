@@ -404,7 +404,7 @@ namespace mtest
 		EXPECT_EQ(editor.Caret().Offset, 0U);
 
 		Move(editor, CaretMove::WordRight, false, *layout);
-		EXPECT_EQ(editor.Caret().Offset, 4U);
+		EXPECT_EQ(editor.Caret().Offset, 3U);
 	}
 
 	TEST_F(TextEditorTest, DocStartEnd)
@@ -815,7 +815,7 @@ namespace mtest
 
 		editor.DeleteForward(true);
 
-		EXPECT_EQ(editor.Text(), "foobaz");
+		EXPECT_EQ(editor.Text(), "foo baz");
 	}
 
 }

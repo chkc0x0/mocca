@@ -1,0 +1,189 @@
+# HeadlessChrome/148.0.7778.97
+# auto generated - do not edit
+# columns: case  step  action  payload  value  sel(graphemes)  dir  focus  events
+type.basic	0	focus		""	0,0	forward	1	-
+type.basic	1	text	"hello"	"hello"	5,5	forward	1	beforeinput:insertText,input:insertText
+type.basic	2	key	Backspace	"hell"	4,4	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+type.basic	3	key	Delete	"hell"	4,4	forward	1	beforeinput:deleteContentForward
+type.basic	4	select	1,1	"hell"	1,1	forward	1	-
+type.basic	5	text	"X"	"hXell"	2,2	forward	1	beforeinput:insertText,input:insertText
+type.overSelection	0	focus		"hello world"	11,11	forward	1	-
+type.overSelection	1	select	6,11	"hello world"	6,11	forward	1	-
+type.overSelection	2	text	"there"	"hello there"	11,11	forward	1	beforeinput:insertText,input:insertText
+type.overSelection	3	key	Backspace	"hello ther"	10,10	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+type.perChar	0	focus		""	0,0	forward	1	-
+type.perChar	1	text	"a"	"a"	1,1	forward	1	beforeinput:insertText,input:insertText
+type.perChar	2	text	"b"	"ab"	2,2	forward	1	beforeinput:insertText,input:insertText
+type.perChar	3	text	"c"	"abc"	3,3	forward	1	beforeinput:insertText,input:insertText
+type.perChar	4	key	ArrowLeft	"abc"	2,2	forward	1	-
+type.perChar	5	text	"Z"	"abZc"	3,3	forward	1	beforeinput:insertText,input:insertText
+type.surrogateAndZwj	0	focus		"A"	1,1	forward	1	-
+type.surrogateAndZwj	1	select	1,1	"A"	1,1	forward	1	-
+type.surrogateAndZwj	2	text	"🏳️‍🌈"	"A🏳️‍🌈"	2,2	forward	1	beforeinput:insertText,input:insertText
+type.surrogateAndZwj	3	key	Backspace	"A"	1,1	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+caret.arrows	0	focus		"hello"	5,5	forward	1	-
+caret.arrows	1	select	5,5	"hello"	5,5	forward	1	-
+caret.arrows	2	key	ArrowRight	"hello"	5,5	forward	1	-
+caret.arrows	3	key	ArrowLeft	"hello"	4,4	forward	1	-
+caret.arrows	4	key	ArrowLeft	"hello"	3,3	forward	1	-
+caret.arrows	5	key	ArrowUp	"hello"	0,0	forward	1	-
+caret.arrows	6	key	ArrowDown	"hello"	5,5	forward	1	-
+caret.word	0	focus		"foo bar.baz"	11,11	forward	1	-
+caret.word	1	select	11,11	"foo bar.baz"	11,11	forward	1	-
+caret.word	2	key	ArrowLeft@ctrl	"foo bar.baz"	8,8	forward	1	-
+caret.word	3	key	ArrowLeft@ctrl	"foo bar.baz"	7,7	forward	1	-
+caret.word	4	key	ArrowLeft@ctrl	"foo bar.baz"	4,4	forward	1	-
+caret.word	5	key	ArrowRight@ctrl	"foo bar.baz"	7,7	forward	1	-
+caret.word	6	key	ArrowRight@ctrl	"foo bar.baz"	8,8	forward	1	-
+caret.wordSpaces	0	focus		"foo   bar"	9,9	forward	1	-
+caret.wordSpaces	1	select	3,3	"foo   bar"	3,3	forward	1	-
+caret.wordSpaces	2	key	ArrowRight@ctrl	"foo   bar"	9,9	forward	1	-
+caret.wordSpaces	3	key	ArrowRight@ctrl	"foo   bar"	9,9	forward	1	-
+caret.wordSpaces	4	select	1,1	"foo   bar"	1,1	forward	1	-
+caret.wordSpaces	5	key	ArrowRight@ctrl	"foo   bar"	3,3	forward	1	-
+caret.homeEnd	0	focus		"hello world"	11,11	forward	1	-
+caret.homeEnd	1	select	5,5	"hello world"	5,5	forward	1	-
+caret.homeEnd	2	key	End	"hello world"	11,11	forward	1	-
+caret.homeEnd	3	key	Home	"hello world"	0,0	forward	1	-
+caret.homeEnd	4	key	End@ctrl	"hello world"	11,11	forward	1	-
+caret.homeEnd	5	key	Home@ctrl	"hello world"	0,0	forward	1	-
+caret.shiftArrows	0	focus		"hello"	5,5	forward	1	-
+caret.shiftArrows	1	select	1,1	"hello"	1,1	forward	1	-
+caret.shiftArrows	2	key	ArrowRight@shift	"hello"	1,2	forward	1	-
+caret.shiftArrows	3	key	ArrowRight@shift	"hello"	1,3	forward	1	-
+caret.shiftArrows	4	key	ArrowLeft@shift	"hello"	1,2	forward	1	-
+caret.shiftArrows	5	key	ArrowLeft@shift	"hello"	1,1	forward	1	-
+caret.shiftArrows	6	key	ArrowLeft@shift	"hello"	0,1	backward	1	-
+caret.collapseOnArrow	0	focus		"hello"	5,5	forward	1	-
+caret.collapseOnArrow	1	select	1,4	"hello"	1,4	forward	1	-
+caret.collapseOnArrow	2	key	ArrowRight	"hello"	4,4	forward	1	-
+caret.collapseOnArrow	3	select	1,4	"hello"	1,4	forward	1	-
+caret.collapseOnArrow	4	key	ArrowLeft	"hello"	1,1	forward	1	-
+caret.verticalKeepsLine	0	focus		"one\ntwo\nthree"	13,13	forward	1	-
+caret.verticalKeepsLine	1	select	1,1	"one\ntwo\nthree"	1,1	forward	1	-
+caret.verticalKeepsLine	2	key	ArrowDown	"one\ntwo\nthree"	5,5	forward	1	-
+caret.verticalKeepsLine	3	key	ArrowDown	"one\ntwo\nthree"	9,9	forward	1	-
+caret.verticalKeepsLine	4	key	ArrowDown	"one\ntwo\nthree"	13,13	forward	1	-
+caret.verticalKeepsLine	5	key	ArrowUp	"one\ntwo\nthree"	5,5	forward	1	-
+delete.ctrlBackspace	0	focus		"foo bar  "	9,9	forward	1	-
+delete.ctrlBackspace	1	select	9,9	"foo bar  "	9,9	forward	1	-
+delete.ctrlBackspace	2	key	Backspace@ctrl	"foo "	4,4	forward	1	beforeinput:deleteWordBackward,input:deleteWordBackward
+delete.ctrlBackspace	3	key	Backspace@ctrl	""	0,0	forward	1	beforeinput:deleteWordBackward,input:deleteWordBackward
+delete.ctrlDelete	0	focus		"foo   bar baz"	13,13	forward	1	-
+delete.ctrlDelete	1	select	3,3	"foo   bar baz"	3,3	forward	1	-
+delete.ctrlDelete	2	key	Delete@ctrl	"foo baz"	3,3	forward	1	beforeinput:deleteWordForward,input:deleteWordForward
+delete.ctrlDelete	3	key	Delete@ctrl	"foo"	3,3	forward	1	beforeinput:deleteWordForward,input:deleteWordForward
+delete.wordInside	0	focus		"foo.bar"	7,7	forward	1	-
+delete.wordInside	1	select	7,7	"foo.bar"	7,7	forward	1	-
+delete.wordInside	2	key	Backspace@ctrl	"foo."	4,4	forward	1	beforeinput:deleteWordBackward,input:deleteWordBackward
+delete.combiningMark	0	focus		"aé"	2,2	forward	1	-
+delete.combiningMark	1	select	2,2	"aé"	2,2	forward	1	-
+delete.combiningMark	2	key	Backspace	"ae"	2,2	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+undo.typedBurst	0	focus		""	0,0	forward	1	-
+undo.typedBurst	1	type	"abc"	"abc"	3,3	forward	1	beforeinput:insertText,input:insertText,beforeinput:insertText,input:insertText,beforeinput:insertText,input:insertText
+undo.typedBurst	2	type	"de"	"abcde"	5,5	forward	1	beforeinput:insertText,input:insertText,beforeinput:insertText,input:insertText
+undo.typedBurst	3	key	z@ctrl	""	0,0	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.typedBurst	4	key	z@ctrl	""	0,0	forward	1	-
+undo.coalescing	0	focus		""	0,0	forward	1	-
+undo.coalescing	1	text	"a"	"a"	1,1	forward	1	beforeinput:insertText,input:insertText
+undo.coalescing	2	text	"b"	"ab"	2,2	forward	1	beforeinput:insertText,input:insertText
+undo.coalescing	3	key	Backspace	"a"	1,1	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+undo.coalescing	4	key	z@ctrl	"ab"	2,2	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.coalescing	5	key	z@ctrl	"a"	1,1	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.coalescing	6	key	y@ctrl	"ab"	2,2	forward	1	beforeinput:historyRedo,input:historyRedo
+undo.arrowBreaksGroup	0	focus		""	0,0	forward	1	-
+undo.arrowBreaksGroup	1	text	"ab"	"ab"	2,2	forward	1	beforeinput:insertText,input:insertText
+undo.arrowBreaksGroup	2	key	ArrowLeft	"ab"	1,1	forward	1	-
+undo.arrowBreaksGroup	3	text	"cd"	"acdb"	3,3	forward	1	beforeinput:insertText,input:insertText
+undo.arrowBreaksGroup	4	key	z@ctrl	"ab"	1,1	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.arrowBreaksGroup	5	key	z@ctrl	""	0,0	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.arrowBreaksGroup	6	key	z@ctrl	""	0,0	forward	1	-
+undo.afterPaste	0	focus		""	0,0	forward	1	-
+undo.afterPaste	1	text	"ab"	"ab"	2,2	forward	1	beforeinput:insertText,input:insertText
+undo.afterPaste	2	setClipboard	"XY"	"ab"	2,2	forward	1	-
+undo.afterPaste	3	key	v@ctrl	"abXY"	4,4	forward	1	beforeinput:insertFromPaste,input:insertFromPaste
+undo.afterPaste	4	key	z@ctrl	"ab"	2,2	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.newEditDropsRedo	0	focus		""	0,0	forward	1	-
+undo.newEditDropsRedo	1	text	"ab"	"ab"	2,2	forward	1	beforeinput:insertText,input:insertText
+undo.newEditDropsRedo	2	key	z@ctrl	""	0,0	forward	1	beforeinput:historyUndo,input:historyUndo
+undo.newEditDropsRedo	3	key	z@ctrl+shift	"ab"	2,2	forward	1	beforeinput:historyRedo,input:historyRedo
+undo.newEditDropsRedo	4	text	"Q"	"abQ"	3,3	forward	1	beforeinput:insertText,input:insertText
+undo.newEditDropsRedo	5	key	y@ctrl	"abQ"	3,3	forward	1	-
+click.middle	0	focus		"hello"	5,5	forward	1	-
+click.middle	1	click	3	"hello"	3,3	forward	1	-
+click.middle	2	click	0	"hello"	0,0	forward	1	-
+click.trailing	0	focus		"abc"	3,3	forward	1	-
+click.trailing	1	click	3	"abc"	3,3	forward	1	-
+click.trailing	2	clickFar		"abc"	3,3	forward	1	-
+click.double	0	focus		"foo bar baz"	11,11	forward	1	-
+click.double	1	click	5x2	"foo bar baz"	4,7	forward	1	-
+click.double	2	click	9x2	"foo bar baz"	8,11	forward	1	-
+click.triple	0	focus		"foo bar"	7,7	forward	1	-
+click.triple	1	click	2x3	"foo bar"	0,7	forward	1	-
+click.shiftExtend	0	focus		"hello"	5,5	forward	1	-
+click.shiftExtend	1	select	1,1	"hello"	1,1	forward	1	-
+click.shiftExtend	2	click	4@shift	"hello"	1,4	forward	1	-
+drag.select	0	focus		"hello world"	11,11	forward	1	-
+drag.select	1	drag	2->8	"hello world"	2,8	forward	1	-
+click.wordThenShift	0	focus		"foo bar baz"	11,11	forward	1	-
+click.wordThenShift	1	click	5x2	"foo bar baz"	4,7	forward	1	-
+click.wordThenShift	2	click	9@shift	"foo bar baz"	4,11	forward	1	-
+focus.tabIntoFilled	0	focusBody		"hello"	5,5	forward	0	-
+focus.tabIntoFilled	1	key	Tab	"hello"	0,5	forward	1	-
+focus.programmatic	0	focus		"hello"	5,5	forward	1	-
+focus.programmatic	1	blur		"hello"	5,5	forward	0	-
+focus.programmatic	2	focus		"hello"	5,5	forward	1	-
+focus.selectAll	0	focus		"hello world"	11,11	forward	1	-
+focus.selectAll	1	select	5,5	"hello world"	5,5	forward	1	-
+focus.selectAll	2	key	a@ctrl	"hello world"	0,11	forward	1	-
+focus.selectAll	3	key	a@ctrl	"hello world"	0,11	forward	1	-
+focus.selectAll	4	text	"X"	"X"	1,1	forward	1	beforeinput:insertText,input:insertText
+limit.paste	0	focus		""	0,0	forward	1	-
+limit.paste	1	text	"abcdefgh"	"abcd"	4,4	forward	1	beforeinput:insertText,input:insertText
+limit.paste	2	text	"z"	"abcd"	4,4	forward	1	beforeinput:insertText
+readonly.field	0	focus		"hello"	5,5	forward	1	-
+readonly.field	1	key	Backspace	"hello"	5,5	forward	1	-
+readonly.field	2	text	"X"	"hello"	5,5	forward	1	beforeinput:insertText
+readonly.field	3	key	a@ctrl	"hello"	0,5	forward	1	-
+readonly.field	4	key	c@ctrl	"hello"	0,5	forward	1	-
+disabled.field	0	focus		"hello"	5,5	forward	0	-
+disabled.field	1	click	2	"hello"	2,2	forward	0	-
+disabled.field	2	key	Backspace	"hello"	2,2	forward	0	-
+clipboard.copyCutPaste	0	focus		"hello"	5,5	forward	1	-
+clipboard.copyCutPaste	1	select	0,3	"hello"	0,3	forward	1	-
+clipboard.copyCutPaste	2	key	c@ctrl	"hello"	0,3	forward	1	-
+clipboard.copyCutPaste	3	select	5,5	"hello"	5,5	forward	1	-
+clipboard.copyCutPaste	4	key	v@ctrl	"hellohel"	8,8	forward	1	beforeinput:insertFromPaste,input:insertFromPaste
+clipboard.copyCutPaste	5	select	1,4	"hellohel"	1,4	forward	1	-
+clipboard.copyCutPaste	6	key	x@ctrl	"hohel"	1,1	forward	1	beforeinput:deleteByCut,input:deleteByCut
+clipboard.copyCutPaste	7	key	v@ctrl	"hellohel"	4,4	forward	1	beforeinput:insertFromPaste,input:insertFromPaste
+clipboard.passwordCopy	0	focus		"secret"	6,6	forward	1	-
+clipboard.passwordCopy	1	key	a@ctrl	"secret"	0,6	forward	1	-
+clipboard.passwordCopy	2	key	c@ctrl	"secret"	0,6	forward	1	-
+clipboard.passwordCopy	3	key	x@ctrl	"secret"	0,6	forward	1	-
+ime.compose	0	focus		"ab"	2,2	forward	1	-
+ime.compose	1	select	1,1	"ab"	1,1	forward	1	-
+ime.compose	2	compose	"にほん"	"aにほんb"	4,4	forward	1	beforeinput:insertCompositionText~,input:insertCompositionText
+ime.compose	3	compose	"日本語"	"a日本語b"	4,4	forward	1	beforeinput:insertCompositionText~,input:insertCompositionText
+ime.cancel	0	focus		"ab"	2,2	forward	1	-
+ime.cancel	1	select	1,1	"ab"	1,1	forward	1	-
+ime.cancel	2	compose	"に"	"aにb"	2,2	forward	1	beforeinput:insertCompositionText~,input:insertCompositionText
+ime.cancel	3	key	Escape	"aにb"	2,2	forward	1	-
+veto.insert	0	focus		"ab"	2,2	forward	1	-
+veto.insert	1	veto	insertText	"ab"	2,2	forward	1	-
+veto.insert	2	text	"X"	"ab"	2,2	forward	1	beforeinput:insertText
+veto.insert	3	veto	none	"ab"	2,2	forward	1	-
+veto.insert	4	text	"X"	"abX"	3,3	forward	1	beforeinput:insertText,input:insertText
+veto.delete	0	focus		"abc"	3,3	forward	1	-
+veto.delete	1	select	2,2	"abc"	2,2	forward	1	-
+veto.delete	2	veto	deleteContentBackward	"abc"	2,2	forward	1	-
+veto.delete	3	key	Backspace	"abc"	2,2	forward	1	beforeinput:deleteContentBackward
+veto.delete	4	veto	none	"abc"	2,2	forward	1	-
+veto.delete	5	key	Backspace	"ac"	1,1	forward	1	beforeinput:deleteContentBackward,input:deleteContentBackward
+veto.paste	0	focus		"ab"	2,2	forward	1	-
+veto.paste	1	setClipboard	"XY"	"ab"	2,2	forward	1	-
+veto.paste	2	veto	insertFromPaste	"ab"	2,2	forward	1	-
+veto.paste	3	select	2,2	"ab"	2,2	forward	1	-
+veto.paste	4	key	v@ctrl	"ab"	2,2	forward	1	beforeinput:insertFromPaste
+veto.paste	5	veto	none	"ab"	2,2	forward	1	-
+veto.paste	6	key	v@ctrl	"abXY"	4,4	forward	1	beforeinput:insertFromPaste,input:insertFromPaste

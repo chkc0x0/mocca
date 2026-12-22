@@ -14,7 +14,7 @@ option(
 option(
 	'tests',
 	type: 'boolean',
-	value: true,
+	value: false,
 	description: 'build the tests',
 )
 

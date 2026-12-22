@@ -389,19 +389,6 @@ namespace mocca::mtext
 		if (word)
 		{
 			end = _nextWordEnd(caret);
-			auto size = static_cast<uint32_t>(_text.size());
-			while (end < size)
-			{
-				uint32_t next = Unicode::NextWordBoundary(_text, end);
-				uint32_t segmentBegin = end;
-				uint32_t segmentEnd = next;
-				if (next <= end ||
-					segmentIsWord(_text, segmentBegin, segmentEnd))
-				{
-					break;
-				}
-				end = next;
-			}
 		}
 
 		_deleteRange(caret, end, EditKind::DeleteForward);

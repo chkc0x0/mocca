@@ -44,6 +44,7 @@ test_exe = executable(
 		'StyleSheetTest.cpp',
 		'StyleStoreTest.cpp',
 		'SurfaceLifecycleTest.cpp',
+		'EditableParityTest.cpp',
 		'TextEditorTest.cpp',
 		'TextLayoutTest.cpp',
 		'ThreadGuardTest.cpp',
@@ -53,6 +54,11 @@ test_exe = executable(
 		'ZombieTest.cpp',
 	),
 	include_directories: include_directories('.'),
+	cpp_args: [
+		'-Dmc_editableGolden="'
+		+ (meson.project_source_root() / 'test' / 'data' / 'input-golden.tsv')
+		+ '"',
+	],
 	override_options: ['unity=on', 'unity_size=8'],
 )
 

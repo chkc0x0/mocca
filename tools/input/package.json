@@ -1,0 +1,13 @@
+{
+	"name": "mocca-input",
+	"private": true,
+	"type": "module",
+	"description": "to match input against chrome",
+	"scripts": {
+		"generate": "node run.mjs --update",
+		"verify": "node run.mjs"
+	},
+	"dependencies": {
+		"puppeteer": "^24.10.0"
+	}
+}
