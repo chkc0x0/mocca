@@ -2270,6 +2270,7 @@ namespace mocca
 		_focusedNode = id;
 		_lastFocusReason = reason;
 		_spaceActivateNode = 0;
+		_syncTextInput(target);
 
 		FireFocusEvent(oldEvents, EventType::Blur, reason);
 		FireFocusEvent(target->Events, EventType::Focus, reason);
@@ -2291,6 +2292,7 @@ namespace mocca
 
 		_focusedNode = 0;
 		_spaceActivateNode = 0;
+		_syncTextInput(nullptr);
 
 		if (reason == FocusReason::Pointer || reason == FocusReason::Keyboard ||
 			reason == FocusReason::AssistiveTechnology)
@@ -2836,6 +2838,25 @@ namespace mocca
 		if (_platform != nullptr)
 		{
 			_platform->SetImeCursorRect(rect);
+		}
+	}
+
+	void Surface::_syncTextInput(detail::Node* node)
+	{
+		bool want = node != nullptr &&
+					((node->A11y != nullptr &&
+					  aria::isTextInputRole(node->A11y->Role)) ||
+					 (node->Events != nullptr &&
+					  node->Events->Has(EventType::TextInput)));
+		if (want == _textInputFocused)
+		{
+			return;
+		}
+
+		_textInputFocused = want;
+		if (_platform != nullptr)
+		{
+			_platform->SetTextInputEnabled(want);
 		}
 	}
 

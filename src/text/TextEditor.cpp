@@ -903,11 +903,51 @@ namespace mocca::mtext
 		return _composing && !_preedit.empty();
 	}
 
+	auto TextEditor::_mask(std::string_view text) const -> std::string
+	{
+		auto bytes = _maskBytes();
+		if (bytes == 0)
+		{
+			return std::string(text);
+		}
+
+		auto clusters = Unicode::CountGraphemes(text);
+		std::string masked;
+		masked.reserve(static_cast<std::size_t>(clusters) * bytes);
+		for (uint32_t i = 0; i < clusters; ++i)
+		{
+			masked.append(ObscureMask);
+		}
+		return masked;
+	}
+
+	auto TextEditor::_displayOffset(
+		std::string_view text,
+		uint32_t offset
+	) const -> uint32_t
+	{
+		auto bytes = _maskBytes();
+		if (bytes == 0 || offset == 0)
+		{
+			return offset;
+		}
+
+		uint32_t clusters = 0;
+		uint32_t cursor = 0;
+		while (cursor < offset && cursor < text.size())
+		{
+			cursor = Unicode::NextGraphemeBoundary(text, cursor);
+			clusters++;
+		}
+
+		return clusters * bytes;
+	}
+
 	auto TextEditor::DisplayText() const -> std::string
 	{
 		if (!HasComposition())
 		{
-			return _text;
+			return _mask(_text);
 		}
 
 		uint32_t start = _selection.Start();
@@ -915,9 +955,9 @@ namespace mocca::mtext
 
 		std::string result;
 		result.reserve(_text.size() - (end - start) + _preedit.size());
-		result.append(_text, 0, start);
-		result.append(_preedit);
-		result.append(_text, end);
+		result.append(_mask(std::string_view(_text).substr(0, start)));
+		result.append(_mask(_preedit));
+		result.append(_mask(std::string_view(_text).substr(end)));
 		return result;
 	}
 
@@ -925,11 +965,17 @@ namespace mocca::mtext
 	{
 		if (!HasComposition())
 		{
-			return Caret();
+			TextPosition caret = Caret();
+			return TextPosition{
+				.Offset = _displayOffset(_text, caret.Offset),
+				.Affinity = caret.Affinity,
+			};
 		}
 
+		auto inPreedit = _clampPreeditCaret(_preeditCaretEnd);
 		return TextPosition{
-			.Offset = _selection.Start() + _clampPreeditCaret(_preeditCaretEnd),
+			.Offset = _displayOffset(_text, _selection.Start()) +
+					  _displayOffset(_preedit, inPreedit),
 			.Affinity = CaretAffinity::Downstream,
 		};
 	}
@@ -938,10 +984,13 @@ namespace mocca::mtext
 	{
 		if (HasComposition())
 		{
-			uint32_t start = _selection.Start();
+			auto start = _displayOffset(_text, _selection.Start());
 			return {start, start};
 		}
-		return {_selection.Start(), _selection.End()};
+		return {
+			_displayOffset(_text, _selection.Start()),
+			_displayOffset(_text, _selection.End()),
+		};
 	}
 
 	auto TextEditor::CompositionRange() const -> std::pair<uint32_t, uint32_t>
@@ -951,8 +1000,12 @@ namespace mocca::mtext
 			return {0, 0};
 		}
 
-		uint32_t start = _selection.Start();
-		return {start, start + static_cast<uint32_t>(_preedit.size())};
+		auto start = _displayOffset(_text, _selection.Start());
+		return {
+			start,
+			start +
+				_displayOffset(_preedit, static_cast<uint32_t>(_preedit.size()))
+		};
 	}
 
 	void TextEditor::Undo()

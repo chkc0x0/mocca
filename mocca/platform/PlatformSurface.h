@@ -48,6 +48,16 @@ namespace mocca
 		{
 		}
 
+		virtual void SetTextInputEnabled(bool enabled)
+		{
+			(void)enabled;
+		}
+
+		[[nodiscard]] virtual auto PrimaryModifier() -> PrimaryModifier
+		{
+			return PrimaryModifier::Ctrl;
+		}
+
 		virtual auto CreateA11yBridge(Surface& owner)
 			-> std::unique_ptr<aria::Bridge>
 		{

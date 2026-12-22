@@ -286,7 +286,7 @@ namespace mtest
 
 	TEST_F(EditableParityTest, ReplaysAgainstWidget)
 	{
-		const auto& golden = Load();
+		Load();
 		if (!Ready())
 		{
 			GTEST_SKIP() << SkipReason();

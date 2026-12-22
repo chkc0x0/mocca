@@ -45,6 +45,8 @@ test_exe = executable(
 		'StyleStoreTest.cpp',
 		'SurfaceLifecycleTest.cpp',
 		'EditableParityTest.cpp',
+		'TextInputPolicyTest.cpp',
+		'TextKeymapTest.cpp',
 		'TextEditorTest.cpp',
 		'TextLayoutTest.cpp',
 		'ThreadGuardTest.cpp',

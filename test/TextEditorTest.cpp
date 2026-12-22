@@ -818,4 +818,69 @@ namespace mtest
 		EXPECT_EQ(editor.Text(), "foo baz");
 	}
 
+	TEST_F(TextEditorTest, ObscureMasksOneGlyphPerCluster)
+	{
+		TextEditor editor;
+		editor.Obscure = mocca::mtext::ObscureMode::Password;
+		editor.SetText("hello");
+
+		EXPECT_EQ(editor.Text(), "hello");
+		EXPECT_EQ(editor.SelectedText(), "");
+		EXPECT_EQ(
+			editor.DisplayText(),
+			"\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2"
+		);
+
+		editor.SetText("a\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9");
+		EXPECT_EQ(editor.DisplayText(), "\xE2\x80\xA2\xE2\x80\xA2");
+	}
+
+	TEST_F(TextEditorTest, ObscureDisplayOffsetsFollowMask)
+	{
+		TextEditor editor;
+		editor.Obscure = mocca::mtext::ObscureMode::Password;
+		editor.SetText("hello");
+		editor.SetCaret({.Offset = 2});
+
+		EXPECT_EQ(editor.CaretInDisplay().Offset, 6U);
+
+		editor.SetSelection(Selection(1, 4));
+		auto [start, end] = editor.SelectionInDisplay();
+		EXPECT_EQ(start, 3U);
+		EXPECT_EQ(end, 12U);
+		EXPECT_EQ(editor.SelectedText(), "ell");
+	}
+
+	TEST_F(TextEditorTest, ObscureMasksComposition)
+	{
+		TextEditor editor;
+		editor.Obscure = mocca::mtext::ObscureMode::Password;
+		editor.SetCaret({.Offset = 0});
+
+		editor.SetPreedit("ab", 2, 2);
+
+		EXPECT_EQ(editor.DisplayText(), "\xE2\x80\xA2\xE2\x80\xA2");
+		auto [begin, end] = editor.CompositionRange();
+		EXPECT_EQ(begin, 0U);
+		EXPECT_EQ(end, 6U);
+		EXPECT_EQ(editor.CaretInDisplay().Offset, 6U);
+	}
+
+	TEST_F(TextEditorTest, ObscureKeepsEditingModelOffsets)
+	{
+		TextEditor editor;
+		editor.Obscure = mocca::mtext::ObscureMode::Password;
+		editor.SetText("abcd");
+		editor.SetCaret({.Offset = 4});
+
+		editor.DeleteBackward();
+		editor.InsertText("Z");
+
+		EXPECT_EQ(editor.Text(), "abcZ");
+		EXPECT_EQ(
+			editor.DisplayText(),
+			"\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2"
+		);
+	}
+
 }

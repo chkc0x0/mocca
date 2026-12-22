@@ -143,16 +143,20 @@ namespace mocca::mtext
 			return std::nullopt;
 		}
 	}
-	
-	auto EditAction::ResolveEditKey(const KeyEvent& event, bool multiline)
-		-> EditAction
+
+	auto EditAction::ResolveEditKey(
+		const KeyEvent& event,
+		bool multiline,
+		PrimaryModifier primary
+	) -> EditAction
 	{
 		if (event.EventType == KeyEvent::Type::Up)
 		{
 			return EditAction{};
 		}
 
-		bool command = event.Mods.Ctrl;
+		bool command = primary == PrimaryModifier::Meta ? event.Mods.Meta
+														: event.Mods.Ctrl;
 		bool shift = event.Mods.Shift;
 
 		if (auto action =

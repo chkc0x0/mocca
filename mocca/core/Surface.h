@@ -516,6 +516,17 @@ namespace mocca
 		static void SetClipboardText(std::string_view text);
 		void SetImeCursorRect(Rectangle rect);
 
+		[[nodiscard]] auto GetPrimaryModifier() const -> PrimaryModifier
+		{
+			return _platform != nullptr ? _platform->PrimaryModifier()
+										: PrimaryModifier::Ctrl;
+		}
+
+		[[nodiscard]] auto IsTextInputFocused() const -> bool
+		{
+			return _textInputFocused;
+		}
+
 		[[nodiscard]] auto IsCapturing() const -> bool
 		{
 			return !_pointerCaptures.empty() || !_captureSurfaces.empty();
@@ -582,6 +593,7 @@ namespace mocca
 		void _handleDownFocus(detail::Node* target, const PointerEvent& ev);
 		void _updateHoverForEvent(detail::Node* target, const PointerEvent& ev);
 
+		void _syncTextInput(detail::Node* node);
 		static void AnnounceSubtreeDestroyed(Surface* s);
 
 		SurfaceDesc _desc;
@@ -596,6 +608,7 @@ namespace mocca
 		std::uint64_t _zombieRulesVersion = ~0ULL;
 		std::uint64_t _zombieRulesAppVersion = ~0ULL;
 		std::uint64_t _paints = 0;
+		bool _textInputFocused = false;
 		SurfaceState _state = SurfaceState::Alive;
 		uint64_t _zOrder = 0;
 		std::vector<detail::NodeId> _dirtyComponents;

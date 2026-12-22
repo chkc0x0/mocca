@@ -53,6 +53,8 @@ namespace mocca::backends
 
 		void SetCursor(mocca::CursorShapeType shape) override;
 		void SetImeCursorRect(mocca::Rectangle rect) override;
+		void SetTextInputEnabled(bool enabled) override;
+		auto PrimaryModifier() -> mocca::PrimaryModifier override;
 
 		auto CreateA11yBridge(mocca::Surface& owner)
 			-> std::unique_ptr<mocca::aria::Bridge> override;

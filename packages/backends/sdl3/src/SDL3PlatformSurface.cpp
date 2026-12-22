@@ -100,7 +100,6 @@ namespace mocca::backends
 			SDL_GL_SetSwapInterval(1);
 			glewInit();
 		}
-		SDL_StartTextInput(_window);
 
 		_windowId = SDL_GetWindowID(_window);
 		_owner.RegisterSurface(_windowId, this);
@@ -340,6 +339,23 @@ namespace mocca::backends
 				.Text = event.text.text != nullptr ? event.text.text : "",
 			});
 			break;
+		case SDL_EVENT_TEXT_EDITING:
+		{
+			auto begin = static_cast<std::size_t>(
+				std::max(0, static_cast<int>(event.edit.start))
+			);
+			auto length = static_cast<std::size_t>(
+				std::max(0, static_cast<int>(event.edit.length))
+			);
+
+			_pending.Text.push_back({
+				.EventType = mocca::TextEvent::Type::Preedit,
+				.Text = event.edit.text != nullptr ? event.edit.text : "",
+				.PreeditCursorBegin = begin,
+				.PreeditCursorEnd = begin + length,
+			});
+			break;
+		}
 		case SDL_EVENT_WINDOW_RESIZED:
 			_pending.Surface.push_back({
 				.EventType = mocca::SurfaceEvent::Type::Resize,
@@ -812,6 +828,32 @@ namespace mocca::backends
 		}
 
 		_cursor = shape;
+	}
+
+	void SDL3PlatformSurface::SetTextInputEnabled(bool enabled)
+	{
+		if (_window == nullptr)
+		{
+			return;
+		}
+
+		if (enabled)
+		{
+			SDL_StartTextInput(_window);
+		}
+		else
+		{
+			SDL_StopTextInput(_window);
+		}
+	}
+
+	auto SDL3PlatformSurface::PrimaryModifier() -> mocca::PrimaryModifier
+	{
+#ifdef __APPLE__
+		return mocca::PrimaryModifier::Meta;
+#else
+		return mocca::PrimaryModifier::Ctrl;
+#endif
 	}
 
 	void SDL3PlatformSurface::SetImeCursorRect(mocca::Rectangle rect)

@@ -101,6 +101,12 @@ namespace mocca
 		bool Meta = false;
 	};
 
+	enum class PrimaryModifier : uint8_t
+	{
+		Ctrl,
+		Meta,
+	};
+
 	enum class CursorShapeType : uint8_t
 	{
 		None,

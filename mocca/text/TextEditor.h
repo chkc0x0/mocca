@@ -34,6 +34,12 @@ namespace mocca::mtext
 		}
 	};
 
+	enum class ObscureMode : uint8_t
+	{
+		None,
+		Password,
+	};
+
 	enum class CaretMove : uint8_t
 	{
 		GraphemeLeft,
@@ -116,6 +122,8 @@ namespace mocca::mtext
 
 		bool Multiline = false;
 		bool ReadOnly = false;
+		ObscureMode Obscure = ObscureMode::None;
+		std::string ObscureMask = "\xE2\x80\xA2";
 		bool WordRightStopsAtWordEnd = true;
 		int MaxGraphemes = -1;
 		uint32_t PageLines = 10;
@@ -158,6 +166,18 @@ namespace mocca::mtext
 		[[nodiscard]] auto _sanitize(std::string_view text) const
 			-> std::string;
 		[[nodiscard]] auto _snapOffset(uint32_t offset) const -> uint32_t;
+
+		[[nodiscard]] auto _maskBytes() const -> uint32_t
+		{
+			return Obscure == ObscureMode::None
+					   ? 0U
+					   : static_cast<uint32_t>(ObscureMask.size());
+		}
+		[[nodiscard]] auto _mask(std::string_view text) const -> std::string;
+		[[nodiscard]] auto _displayOffset(
+			std::string_view text,
+			uint32_t offset
+		) const -> uint32_t;
 		void _clampSelection();
 
 		[[nodiscard]] auto _makeSnapshot() const -> Snapshot;

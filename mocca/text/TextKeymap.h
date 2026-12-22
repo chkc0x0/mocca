@@ -30,7 +30,10 @@ namespace mocca::mtext
 		CaretMove Move{};
 		bool Extend = false;
 
-		[[nodiscard]] static auto ResolveEditKey(const KeyEvent& event, bool multiline)
-			-> EditAction;
+		[[nodiscard]] static auto ResolveEditKey(
+			const KeyEvent& event,
+			bool multiline,
+			PrimaryModifier primary = PrimaryModifier::Ctrl
+		) -> EditAction;
 	};
 }
