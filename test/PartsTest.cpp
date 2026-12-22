@@ -967,4 +967,87 @@ namespace mtest
 		EXPECT_GT(yogaDirtyCount, 0)
 			<< "content change still marks Yoga node dirty";
 	}
+
+	TEST_F(PartsTest, RangePartTransitionAnimatesOpacity)
+	{
+		std::function<void()> flip;
+
+		auto opacityOf = [](Commands cmds) -> std::optional<float>
+		{
+			for (const auto& c : cmds)
+			{
+				const auto* paint = paintOf(c);
+				if (paint != nullptr && paint->Color == colors::Blue)
+				{
+					return paint->Opacity;
+				}
+			}
+			return std::nullopt;
+		};
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "part-transition"},
+			[&]() -> Element
+			{
+				return component(
+					[&]() -> Element
+					{
+						auto [shown, setShown] = useState(true);
+						flip = [setShown]() -> void
+						{
+							setShown(
+								std::function<bool(const bool&)>{
+									[](bool value) -> bool { return !value; }
+								}
+							);
+						};
+
+						return text({
+							.Style =
+								{
+									Width(px(200)),
+									FontSize(px(16)),
+								},
+							.Content = "hello world",
+							.Parts = {
+								partRange(
+									"selection",
+									{.Start = 0, .End = 5},
+									{
+										BackgroundColor(colors::Blue),
+										Opacity(shown ? 1.0F : 0.0F),
+										Transition(
+											StyleProperty::Opacity,
+											0.2F
+										),
+									},
+									PartLayer::Behind
+								),
+							},
+						});
+					}
+				);
+			}
+		);
+
+		ASSERT_NE(s, nullptr);
+		Tick(2);
+
+		auto start = opacityOf(commandsOf(*s));
+		ASSERT_TRUE(start.has_value());
+		EXPECT_FLOAT_EQ(*start, 1.0F);
+
+		ASSERT_TRUE(flip != nullptr);
+		flip();
+		Tick(3);
+
+		auto mid = opacityOf(commandsOf(*s));
+		ASSERT_TRUE(mid.has_value());
+		EXPECT_GT(*mid, 0.0F);
+		EXPECT_LT(*mid, 1.0F);
+
+		Tick(20);
+		auto done = opacityOf(commandsOf(*s));
+		EXPECT_TRUE(!done.has_value() || *done <= 0.001F);
+	}
 }

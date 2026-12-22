@@ -38,6 +38,7 @@ test_exe = executable(
 		'PathRenderTest.cpp',
 		'PathStyleTest.cpp',
 		'RenderTest.cpp',
+		'ScrollExtentTest.cpp',
 		'SelectorTest.cpp',
 		'StyleCacheTest.cpp',
 		'StyleSheetTest.cpp',
