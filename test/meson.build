@@ -2,6 +2,7 @@ test_exe = executable(
 	'mocca_tests',
 	dependencies: [mocca_dep, dependency('gtest'), dependency('gtest_main')],
 	sources: files(
+		'behaviors/CaretBlinkTest.cpp',
 		'behaviors/CollectionTest.cpp',
 		'behaviors/ControllableStateTest.cpp',
 		'behaviors/FocusBehaviorTest.cpp',
@@ -13,6 +14,7 @@ test_exe = executable(
 		'behaviors/SelectionTest.cpp',
 		'behaviors/SlotTest.cpp',
 		'behaviors/TypeaheadTest.cpp',
+		'widgets/InputBaseTest.cpp',
 		'widgets/ScrollAreaTest.cpp',
 		'A11yTest.cpp',
 		'AnimationTest.cpp',

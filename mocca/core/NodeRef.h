@@ -70,15 +70,15 @@ namespace mocca
 
 		void OnTransitionBegin(
 			styles::StyleProperty prop,
-			std::function<void(const TransitionComplete&)> cb
+			std::function<void(const TransitionEvent&)> cb
 		) const;
 		void OnTransitionEnd(
 			styles::StyleProperty prop,
-			std::function<void(const TransitionComplete&)> cb
+			std::function<void(const TransitionEvent&)> cb
 		) const;
 		void OnTransitionCancel(
 			styles::StyleProperty prop,
-			std::function<void(const TransitionComplete&)> cb
+			std::function<void(const TransitionEvent&)> cb
 		) const;
 
 		void Focus(FocusReason reason = FocusReason::Programmatic);

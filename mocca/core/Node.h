@@ -143,7 +143,7 @@ namespace mocca::detail
 		{
 			EventType Type = EventType::TransitionComplete;
 			styles::StyleProperty Property = styles::StyleProperty::None;
-			std::function<void(const TransitionComplete&)> Callback;
+			std::function<void(const TransitionEvent&)> Callback;
 		};
 		std::vector<TransitionListener> TransitionListeners;
 		styles::StyleId Style = styles::DefaultStyleId;
@@ -350,7 +350,7 @@ namespace mocca::detail
 
 		void DispatchTransitionEvent(
 			EventType type,
-			const TransitionComplete& event
+			const TransitionEvent& event
 		);
 		void AdvancePartTransitions(double dt, bool& anyActive);
 

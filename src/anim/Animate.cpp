@@ -197,7 +197,7 @@ namespace mocca::anim
 					{
 						node->DispatchTransitionEvent(
 							EventType::TransitionCancel,
-							TransitionComplete{
+							TransitionEvent{
 								.Node = node->Id,
 								.Property = prop,
 								.Sequence = tr.Seq,

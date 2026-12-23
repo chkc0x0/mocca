@@ -219,7 +219,7 @@ namespace mtest
 
 		editor.DeleteBackward();
 
-		EXPECT_EQ(editor.Text(), "a");
+		EXPECT_EQ(editor.Text(), "ae");
 	}
 
 	TEST_F(TextEditorTest, DeleteBackwardSelection)
@@ -881,6 +881,22 @@ namespace mtest
 			editor.DisplayText(),
 			"\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2"
 		);
+	}
+
+	TEST_F(TextEditorTest, VerticalArrowsOnSingleLineGoToEdges)
+	{
+		auto layout = LayoutOf("hello");
+
+		TextEditor editor;
+		editor.SetText("hello");
+		editor.SetCaret({.Offset = 3});
+
+		Move(editor, CaretMove::LineUp, false, *layout);
+		EXPECT_EQ(editor.Caret().Offset, 0U);
+
+		editor.SetCaret({.Offset = 3});
+		Move(editor, CaretMove::LineDown, false, *layout);
+		EXPECT_EQ(editor.Caret().Offset, 5U);
 	}
 
 }

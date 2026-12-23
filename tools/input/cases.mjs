@@ -85,6 +85,48 @@ export const cases = [
 		],
 	},
 	{
+		name: "caret.punct",
+		field: { value: "foo.bar" },
+		steps: [
+			{ focus: true },
+			CARET(7),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowRight", "ctrl"),
+			K("ArrowRight", "ctrl"),
+			K("ArrowRight", "ctrl"),
+		],
+	},
+	{
+		name: "caret.apostrophe",
+		field: { value: "don't stop" },
+		steps: [
+			{ focus: true },
+			CARET(10),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowRight", "ctrl"),
+			K("ArrowRight", "ctrl"),
+		],
+	},
+	{
+		name: "caret.hyphen",
+		field: { value: "a-b-c" },
+		steps: [
+			{ focus: true },
+			CARET(5),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowLeft", "ctrl"),
+			K("ArrowLeft", "ctrl"),
+		],
+	},
+	{
+		name: "click.wordPunct",
+		field: { value: "foo.bar" },
+		steps: [{ focus: true }, CLICK(5, 2), CLICK(1, 2)],
+	},
+	{
 		name: "caret.homeEnd",
 		field: { value: "hello world" },
 		steps: [

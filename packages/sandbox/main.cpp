@@ -12,6 +12,7 @@
 #include "widgets/ScrollArea.h"
 #include "widgets/Separator.h"
 #include "widgets/Switch.h"
+#include "widgets/InputBase.h"
 
 using namespace mocca::widgets;
 using namespace mocca;
@@ -119,6 +120,7 @@ auto Sandbox() -> Element
 					}),
 				},
 			}),
+			widgets::InputBase(),
 		},
 	});
 }

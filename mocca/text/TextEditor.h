@@ -67,6 +67,8 @@ namespace mocca::mtext
 		void SetCaret(TextPosition position, bool extend = false);
 		void SetSelection(TextSelection selection);
 		void SelectAll();
+
+		void CaretToEnd();
 		[[nodiscard]] auto SelectedText() const -> std::string;
 
 		void InsertText(std::string_view utf8);
@@ -81,6 +83,14 @@ namespace mocca::mtext
 			float boxWidth,
 			styles::TextAlignment align
 		);
+
+		void PressAt(
+			TextPosition position,
+			const Modifiers& mods,
+			int clickCount,
+			const TextLayout& layout
+		);
+		void DragTo(TextPosition position, const TextLayout& layout);
 
 		void PointerDown(
 			Vector2 localPoint,
@@ -113,6 +123,9 @@ namespace mocca::mtext
 			-> std::pair<uint32_t, uint32_t>;
 		[[nodiscard]] auto CompositionRange() const
 			-> std::pair<uint32_t, uint32_t>;
+
+		[[nodiscard]] auto DisplayOffset(uint32_t modelOffset) const
+			-> uint32_t;
 
 		void Undo();
 		void Redo();

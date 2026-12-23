@@ -809,10 +809,8 @@ namespace mtest
 		int settled = animRenders;
 		Tick(0.016, 30);
 
-		EXPECT_EQ(animRenders, settled)
-			<< "a settled animation must not keep the surface dirty";
-		EXPECT_FALSE(Saw("effects have set state"))
-			<< "a settled animation must not trigger the effect guard";
+		EXPECT_EQ(animRenders, settled);
+		EXPECT_FALSE(Saw("effects have set state"));
 	}
 
 	TEST_F(AnimationTest, SpringNotWarning)
@@ -832,8 +830,7 @@ namespace mtest
 		Tick(0.016, 60);
 
 		EXPECT_NEAR(animLast, 1.0F, 1e-2F);
-		EXPECT_FALSE(Saw("effects have set state"))
-			<< "running animation should not warn";
+		EXPECT_FALSE(Saw("effects have set state"));
 	}
 
 	namespace
@@ -1269,7 +1266,7 @@ namespace mtest
 						.Events = {
 							mocca::on(
 								mocca::events::TransitionComplete,
-								[&rec](mocca::TransitionComplete& ev) -> void
+								[&rec](mocca::TransitionEvent& ev) -> void
 								{
 									rec.Count++;
 									rec.Prop = ev.Property;
@@ -1690,7 +1687,7 @@ namespace mtest
 
 		target.OnTransitionEnd(
 			mocca::styles::StyleProperty::Translate,
-			[&](const mocca::TransitionComplete& ev) -> void
+			[&](const mocca::TransitionEvent& ev) -> void
 			{
 				translateEnds++;
 				endProp = ev.Property;
@@ -1699,7 +1696,7 @@ namespace mtest
 		);
 		target.OnTransitionEnd(
 			mocca::styles::StyleProperty::Scale,
-			[&](const mocca::TransitionComplete&) -> void { scaleEnds++; }
+			[&](const mocca::TransitionEvent&) -> void { scaleEnds++; }
 		);
 
 		(*setOnOuter)(true);

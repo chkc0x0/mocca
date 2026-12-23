@@ -120,9 +120,21 @@ async function main() {
 	}
 
 	for (const testCase of selected) {
+		const field = testCase.field ?? {};
+		rows.push([
+			'#field',
+			testCase.name,
+			`tag=${field.tag === 'textarea' ? 'textarea' : 'input'}`,
+			`type=${field.type ?? 'text'}`,
+			`maxlength=${field.maxlength ?? -1}`,
+			`readonly=${field.readonly ? 1 : 0}`,
+			`disabled=${field.disabled ? 1 : 0}`,
+			'',
+			'',
+		]);
 		await page.evaluate(
 			(cfg) => window.__parity.setup(cfg),
-			testCase.field ?? {},
+			field,
 		);
 
 		let stepIndex = 0;

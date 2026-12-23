@@ -41,15 +41,13 @@ namespace mocca
 		TransitionCancel,
 	};
 
-	struct TransitionComplete
+	struct TransitionEvent
 	{
 	public:
 		std::uint64_t Node = 0;
 		styles::StyleProperty Property = styles::StyleProperty::None;
 		std::uint64_t Sequence = 0;
 	};
-
-	using TransitionEvent = TransitionComplete;
 
 	constexpr uint32_t FirstCustomEventId = 1U << 16;
 

@@ -2811,12 +2811,23 @@ namespace mocca
 		return it != _gestureClaims.end() ? it->second : 0;
 	}
 
+	namespace
+	{
+		auto LocalClipboard() -> std::string&
+		{
+			static std::string text;
+			return text;
+		}
+	}
+
 	auto Surface::GetClipboardText() -> std::string
 	{
-		auto* platform = Application::main->Platform();
+		auto* platform = Application::main != nullptr
+							 ? Application::main->Platform()
+							 : nullptr;
 		if (platform == nullptr)
 		{
-			return {};
+			return LocalClipboard();
 		}
 
 		return platform->Clipboard()->GetText();
@@ -2824,9 +2835,12 @@ namespace mocca
 
 	void Surface::SetClipboardText(std::string_view text)
 	{
-		auto* platform = Application::main->Platform();
+		auto* platform = Application::main != nullptr
+							 ? Application::main->Platform()
+							 : nullptr;
 		if (platform == nullptr)
 		{
+			LocalClipboard() = std::string(text);
 			return;
 		}
 

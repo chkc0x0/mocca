@@ -12,7 +12,7 @@ namespace mtest
 	using mocca::Color;
 	using mocca::Element;
 	using mocca::ElementKey;
-	using mocca::TransitionComplete;
+	using TransitionComplete = mocca::TransitionEvent;
 	using namespace mocca::styles;
 
 	class FlipTest : public SurfaceTest
@@ -492,39 +492,33 @@ namespace mtest
 		}
 
 		Element a = mocca::box({
-				.Key = ElementKey("sp-a"),
-				.Style = {
-					Width(px(40)),
-					Height(px(20)),
-					BackgroundColor(mocca::colors::Red),
-				},
-			}
-		);
+			.Key = ElementKey("sp-a"),
+			.Style = {
+				Width(px(40)),
+				Height(px(20)),
+				BackgroundColor(mocca::colors::Red),
+			},
+		});
 		Element b = mocca::box({
-				.Key = ElementKey("sp-b"),
-				.Style = {
-					Width(px(40)),
-					Height(px(20)),
-					BackgroundColor(mocca::colors::Blue),
-				},
-			}
-		);
+			.Key = ElementKey("sp-b"),
+			.Style = {
+				Width(px(40)),
+				Height(px(20)),
+				BackgroundColor(mocca::colors::Blue),
+			},
+		});
 
 		return mocca::box({
-				.Style =
-					{
-						Width(px(40)),
-						Height(px(40)),
-						FlexDirection(FlexDirections::Column),
-						Transition(
-							0.2F,
-							mocca::anim::spring(400.0F, 30.0F, 1.0F)
-						),
-					},
-				.Children = swapped ? std::vector<Element>{b, a}
-									: std::vector<Element>{a, b},
-			}
-		);
+			.Style =
+				{
+					Width(px(40)),
+					Height(px(40)),
+					FlexDirection(FlexDirections::Column),
+					Transition(0.2F, mocca::anim::spring(400.0F, 30.0F, 1.0F)),
+				},
+			.Children = swapped ? std::vector<Element>{b, a}
+								: std::vector<Element>{a, b},
+		});
 	}
 
 	TEST_F(FlipTest, FlipSpringSettles)

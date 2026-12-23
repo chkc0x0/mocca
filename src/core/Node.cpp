@@ -1181,7 +1181,7 @@ namespace mocca::detail
 	struct TransitionEventRecord
 	{
 		EventType Type = EventType::TransitionComplete;
-		TransitionComplete Payload{};
+		TransitionEvent Payload{};
 	};
 
 	void emitTransitionEvent(
@@ -1199,7 +1199,7 @@ namespace mocca::detail
 		events->push_back(
 			TransitionEventRecord{
 				.Type = type,
-				.Payload = TransitionComplete{
+				.Payload = TransitionEvent{
 					.Node = nodeId,
 					.Property = prop,
 					.Sequence = seq,
@@ -1799,12 +1799,12 @@ namespace mocca::detail
 
 	void Node::DispatchTransitionEvent(
 		EventType type,
-		const TransitionComplete& event
+		const TransitionEvent& event
 	)
 	{
 		if (Events != nullptr)
 		{
-			TransitionComplete payload = event;
+			TransitionEvent payload = event;
 			switch (type)
 			{
 			case EventType::TransitionBegin:
@@ -1821,7 +1821,7 @@ namespace mocca::detail
 			}
 		}
 
-		std::vector<std::function<void(const TransitionComplete&)>> callbacks;
+		std::vector<std::function<void(const TransitionEvent&)>> callbacks;
 		for (const auto& listener : TransitionListeners)
 		{
 			if (listener.Type != type || !listener.Callback)
@@ -2898,16 +2898,14 @@ namespace mocca::detail
 		{
 			rect.Width = std::max(rect.Width, 1.0F);
 			rect.Height = std::max(rect.Height, 1.0F);
-			rect.X = std::clamp(
-				rect.X,
-				hostBox.X,
-				hostBox.X + hostBox.Width - rect.Width
-			);
-			rect.Y = std::clamp(
-				rect.Y,
-				hostBox.Y,
-				hostBox.Y + hostBox.Height - rect.Height
-			);
+
+			float lowX = hostBox.X;
+			float highX = hostBox.X + hostBox.Width - rect.Width;
+			rect.X = highX >= lowX ? std::clamp(rect.X, lowX, highX) : lowX;
+
+			float lowY = hostBox.Y;
+			float highY = hostBox.Y + hostBox.Height - rect.Height;
+			rect.Y = highY >= lowY ? std::clamp(rect.Y, lowY, highY) : lowY;
 		}
 
 		for (std::size_t i = 0; i < part.Parts.size(); ++i)

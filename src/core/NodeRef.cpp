@@ -311,7 +311,7 @@ namespace mocca
 		mocca::detail::Node* node,
 		EventType type,
 		styles::StyleProperty prop,
-		std::function<void(const TransitionComplete&)> cb
+		std::function<void(const TransitionEvent&)> cb
 	) -> void
 	{
 		if (node == nullptr || !cb)
@@ -329,7 +329,7 @@ namespace mocca
 
 	void NodeRef::OnTransitionBegin(
 		styles::StyleProperty prop,
-		std::function<void(const TransitionComplete&)> cb
+		std::function<void(const TransitionEvent&)> cb
 	) const
 	{
 		addTransitionListener(
@@ -342,7 +342,7 @@ namespace mocca
 
 	void NodeRef::OnTransitionEnd(
 		styles::StyleProperty prop,
-		std::function<void(const TransitionComplete&)> cb
+		std::function<void(const TransitionEvent&)> cb
 	) const
 	{
 		addTransitionListener(
@@ -355,7 +355,7 @@ namespace mocca
 
 	void NodeRef::OnTransitionCancel(
 		styles::StyleProperty prop,
-		std::function<void(const TransitionComplete&)> cb
+		std::function<void(const TransitionEvent&)> cb
 	) const
 	{
 		addTransitionListener(

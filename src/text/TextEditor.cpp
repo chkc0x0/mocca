@@ -1,4 +1,5 @@
 #include "text/TextEditor.h"
+#include "text/WordSegments.h"
 #include "text/Unicode.h"
 #include "utf8proc.h"
 #include <algorithm>
@@ -235,6 +236,17 @@ namespace mocca::mtext
 		_preferredX.reset();
 	}
 
+	void TextEditor::CaretToEnd()
+	{
+		auto end = static_cast<uint32_t>(_text.size());
+		_selection = TextSelection{
+			.Anchor = end,
+			.Active = end,
+			.ActiveAffinity = CaretAffinity::Downstream,
+		};
+		_preferredX.reset();
+	}
+
 	auto TextEditor::SelectedText() const -> std::string
 	{
 		uint32_t start = _selection.Start();
@@ -396,109 +408,23 @@ namespace mocca::mtext
 
 	auto TextEditor::_previousWordStart(uint32_t offset) const -> uint32_t
 	{
-		uint32_t cursor = std::min(offset, static_cast<uint32_t>(_text.size()));
-		while (cursor > 0)
-		{
-			uint32_t previous = Unicode::PrevWordBoundary(_text, cursor);
-			if (previous >= cursor)
-			{
-				break;
-			}
-			if (segmentIsWord(_text, previous, cursor))
-			{
-				return previous;
-			}
-			cursor = previous;
-		}
-		return 0;
+		return WordSegments(_text).PrevStart(offset);
 	}
 
 	auto TextEditor::_nextWordStart(uint32_t offset) const -> uint32_t
 	{
-		auto size = static_cast<uint32_t>(_text.size());
-		uint32_t cursor = std::min(offset, size);
-
-		while (cursor < size)
-		{
-			uint32_t next = Unicode::NextWordBoundary(_text, cursor);
-			if (next <= cursor)
-			{
-				break;
-			}
-
-			if (segmentIsWord(_text, cursor, next))
-			{
-				cursor = next;
-				while (cursor < size)
-				{
-					uint32_t following =
-						Unicode::NextWordBoundary(_text, cursor);
-					if (following <= cursor)
-					{
-						return size;
-					}
-					if (segmentIsWord(_text, cursor, following))
-					{
-						return cursor;
-					}
-					cursor = following;
-				}
-				return size;
-			}
-
-			cursor = next;
-		}
-
-		return size;
+		return WordSegments(_text).NextStart(offset);
 	}
 
 	auto TextEditor::_nextWordEnd(uint32_t offset) const -> uint32_t
 	{
-		auto size = static_cast<uint32_t>(_text.size());
-		uint32_t cursor = std::min(offset, size);
-
-		while (cursor < size)
-		{
-			uint32_t next = Unicode::NextWordBoundary(_text, cursor);
-			if (next <= cursor)
-			{
-				break;
-			}
-			if (segmentIsWord(_text, cursor, next))
-			{
-				return next;
-			}
-			cursor = next;
-		}
-
-		return size;
+		return WordSegments(_text).NextEnd(offset);
 	}
 
 	auto TextEditor::_wordRangeAt(uint32_t offset) const
 		-> std::pair<uint32_t, uint32_t>
 	{
-		if (_text.empty())
-		{
-			return {0, 0};
-		}
-
-		auto size = static_cast<uint32_t>(_text.size());
-		uint32_t cursor = _snapOffset(offset);
-
-		uint32_t start = Unicode::PrevWordBoundary(_text, cursor);
-		uint32_t end = Unicode::NextWordBoundary(_text, start);
-
-		if (cursor >= end && cursor < size)
-		{
-			start = cursor;
-			end = Unicode::NextWordBoundary(_text, cursor);
-		}
-		else if (cursor == size)
-		{
-			end = size;
-		}
-
-		return {_snapOffset(start), _snapOffset(end)};
+		return WordSegments(_text).RangeAt(_snapOffset(offset));
 	}
 
 	auto TextEditor::_lineRangeAt(
@@ -529,6 +455,18 @@ namespace mocca::mtext
 	{
 		if (layout.Lines.empty() || layout.LineHeight <= 0.0F)
 		{
+			BreakUndoCoalescing();
+			return;
+		}
+
+		if (layout.Lines.size() == 1)
+		{
+			const auto& only = layout.Lines.front();
+			_applyCaret(
+				TextPosition{.Offset = delta < 0 ? only.Start : only.End},
+				extend,
+				false
+			);
 			BreakUndoCoalescing();
 			return;
 		}
@@ -764,11 +702,23 @@ namespace mocca::mtext
 		styles::TextAlignment align
 	)
 	{
+		PressAt(
+			TextGeometry::PositionAtPoint(layout, localPoint, boxWidth, align),
+			mods,
+			clickCount,
+			layout
+		);
+	}
+
+	void TextEditor::PressAt(
+		TextPosition position,
+		const Modifiers& mods,
+		int clickCount,
+		const TextLayout& layout
+	)
+	{
 		CancelPreedit();
 		_preferredX.reset();
-
-		TextPosition position =
-			TextGeometry::PositionAtPoint(layout, localPoint, boxWidth, align);
 
 		_drag.Active = true;
 		if (clickCount >= 3)
@@ -824,13 +774,18 @@ namespace mocca::mtext
 		styles::TextAlignment align
 	)
 	{
+		DragTo(
+			TextGeometry::PositionAtPoint(layout, localPoint, boxWidth, align),
+			layout
+		);
+	}
+
+	void TextEditor::DragTo(TextPosition position, const TextLayout& layout)
+	{
 		if (!_drag.Active)
 		{
 			return;
 		}
-
-		TextPosition position =
-			TextGeometry::PositionAtPoint(layout, localPoint, boxWidth, align);
 
 		if (_drag.Granularity == 1)
 		{
@@ -941,6 +896,11 @@ namespace mocca::mtext
 		}
 
 		return clusters * bytes;
+	}
+
+	auto TextEditor::DisplayOffset(uint32_t modelOffset) const -> uint32_t
+	{
+		return _displayOffset(_text, modelOffset);
 	}
 
 	auto TextEditor::DisplayText() const -> std::string
