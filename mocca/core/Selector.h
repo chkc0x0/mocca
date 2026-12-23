@@ -89,6 +89,12 @@ namespace mocca
 			return _steps.empty() ? std::string_view{}
 								  : _steps.back().Match.Part;
 		}
+
+		[[nodiscard]] auto Pseudo() const -> std::string_view
+		{
+			return _steps.empty() ? std::string_view{}
+								  : _steps.back().Match.Pseudo;
+		}
 		[[nodiscard]] auto SurfaceId() const -> std::string_view
 		{
 			return _steps.empty() ? std::string_view{}
@@ -137,6 +143,7 @@ namespace mocca
 			int Nth = 0;
 			std::string SurfaceId;
 			std::string Part;
+			std::string Pseudo;
 		};
 
 		struct Step
@@ -158,9 +165,11 @@ namespace mocca
 		[[nodiscard]] auto
 		_parsePseudo(std::string_view text, std::size_t& i, Compound& compound)
 			-> bool;
-		[[nodiscard]] auto
-		_parsePart(std::string_view text, std::size_t& i, Compound& compound)
-			-> bool;
+		[[nodiscard]] auto _parsePseudoElement(
+			std::string_view text,
+			std::size_t& i,
+			Compound& compound
+		) -> bool;
 		static void ApplyPseudoName(std::string_view name, Compound& compound);
 		[[nodiscard]] auto _parseCombinator(
 			std::string_view text,

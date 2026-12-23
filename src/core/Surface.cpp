@@ -770,6 +770,7 @@ namespace mocca
 		auto resolveNode = [&](detail::Node* node) -> void
 		{
 			styles::StyleList declared = node->InlineStyle;
+			styles::SheetScope::ResolveInto(declared, *node);
 			if (appSheets != nullptr)
 			{
 				appSheets->ResolveInto(declared, *node);
@@ -3258,6 +3259,7 @@ namespace mocca
 	void Surface::_resolveGhostDeclared(detail::Node& node)
 	{
 		styles::StyleList declared = node.InlineStyle;
+		styles::SheetScope::ResolveInto(declared, node);
 
 		if (const Application* app = Application::main; app != nullptr)
 		{

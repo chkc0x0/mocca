@@ -79,7 +79,6 @@ namespace mtest
 				 "[data-x]",
 				 "#",
 				 ".",
-				 ".a::before",
 				 ":nth-child(x)",
 				 ":nth-child(0)",
 				 "#a#b",
@@ -92,6 +91,10 @@ namespace mtest
 		}
 
 		EXPECT_TRUE(Saw("invalid selector")) << LogDump();
+
+		EXPECT_TRUE(mocca::Selector(".a::before").Valid());
+		EXPECT_FALSE(mocca::Selector(".a::before .b").Valid());
+		EXPECT_FALSE(mocca::Selector(".a::name(x)").Valid());
 	}
 
 	TEST_F(SelectorTest, MatchesIdClassAndKind)

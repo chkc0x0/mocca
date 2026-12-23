@@ -1797,10 +1797,8 @@ namespace mocca::detail
 		return liveChanged;
 	}
 
-	void Node::DispatchTransitionEvent(
-		EventType type,
-		const TransitionEvent& event
-	)
+	void
+	Node::DispatchTransitionEvent(EventType type, const TransitionEvent& event)
 	{
 		if (Events != nullptr)
 		{
@@ -2056,6 +2054,8 @@ namespace mocca::detail
 		{
 			return out;
 		}
+
+		styles::SheetScope::ResolvePartInto(out, *this, part);
 
 		const Application* app = Application::main;
 		if (app != nullptr && !app->StyleSheets().Empty())
@@ -2347,6 +2347,7 @@ namespace mocca::detail
 		node->Key = element.Key;
 		node->ElementId = element.Id;
 		node->Classes = element.Class;
+		node->Sheet = element.Sheet;
 		node->InView = element.InView;
 		node->InlineStyle = element.Style;
 		node->Declared.Assign(element.Style);
@@ -3971,6 +3972,12 @@ namespace mocca::detail
 		if (node.Classes != element.Class)
 		{
 			node.Classes = element.Class;
+			sheetsDirty = true;
+		}
+
+		if (node.Sheet.Sheet != element.Sheet.Sheet)
+		{
+			node.Sheet = element.Sheet;
 			sheetsDirty = true;
 		}
 

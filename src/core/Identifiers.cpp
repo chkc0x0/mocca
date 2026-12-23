@@ -24,7 +24,7 @@ namespace mocca
 				segmentLen = 0;
 			}
 			else if (
-				(std::isalnum((unsigned char)c) != 0) || c == '_' || c == '-'
+				(std::isalnum(static_cast<unsigned char>(c)) != 0) || c == '_' || c == '-'
 			)
 			{
 				segmentLen++;

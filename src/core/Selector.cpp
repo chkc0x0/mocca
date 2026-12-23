@@ -132,9 +132,10 @@ namespace mocca
 				break;
 			}
 
-			if (!_steps.back().Match.Part.empty())
+			if (!_steps.back().Match.Part.empty() ||
+				!_steps.back().Match.Pseudo.empty())
 			{
-				_fail("a part must be the last thing in a selector");
+				_fail("pseudo element must be last thing in selector");
 				return;
 			}
 
@@ -209,7 +210,8 @@ namespace mocca
 		if (compound.Kind.empty() && compound.Id.empty() &&
 			compound.SurfaceId.empty() && compound.Classes.empty() &&
 			compound.States.empty() && compound.StateBits == 0 &&
-			compound.Shape == 0 && compound.Part.empty())
+			compound.Shape == 0 && compound.Part.empty() &&
+			compound.Pseudo.empty())
 		{
 			_fail("empty compound");
 			return false;
@@ -272,7 +274,7 @@ namespace mocca
 	{
 		if (i < text.size() && text[i] == ':')
 		{
-			return _parsePart(text, i, compound);
+			return _parsePseudoElement(text, i, compound);
 		}
 
 		auto name = readName(text, i);
@@ -335,7 +337,7 @@ namespace mocca
 		return true;
 	}
 
-	auto Selector::_parsePart(
+	auto Selector::_parsePseudoElement(
 		std::string_view text,
 		std::size_t& i,
 		Compound& compound
@@ -343,10 +345,29 @@ namespace mocca
 	{
 		i++;
 
-		if (readName(text, i) != "part")
+		auto name = readName(text, i);
+		if (name.empty())
 		{
-			_fail("only ::part() is a known pseudo element");
+			_fail("a pseudo element needs a name");
 			return false;
+		}
+
+		if (name != "part")
+		{
+			if (i < text.size() && text[i] == '(')
+			{
+				_fail("invalid syntax; :: does not take parens");
+				return false;
+			}
+
+			if (!compound.Pseudo.empty())
+			{
+				_fail("more than one pseudo element in a compound");
+				return false;
+			}
+
+			compound.Pseudo = "::" + std::move(name);
+			return true;
 		}
 
 		if (!compound.Part.empty())
@@ -368,8 +389,8 @@ namespace mocca
 			i++;
 		}
 
-		auto name = readName(text, i);
-		if (name.empty())
+		auto part = readName(text, i);
+		if (part.empty())
 		{
 			_fail("::part needs a name");
 			return false;
@@ -388,7 +409,7 @@ namespace mocca
 
 		i++;
 
-		compound.Part = std::move(name);
+		compound.Part = std::move(part);
 		return true;
 	}
 
@@ -467,6 +488,7 @@ namespace mocca
 			b += m.SurfaceId.empty() ? 0U : 1U;
 			c += (!m.Kind.empty() && m.Kind != "*") ? 1U : 0U;
 			c += m.Part.empty() ? 0U : 1U;
+			c += m.Pseudo.empty() ? 0U : 1U;
 
 			if (step.Op == Combinator::NextSibling ||
 				step.Op == Combinator::LaterSibling || m.Shape != 0)
@@ -490,7 +512,7 @@ namespace mocca
 		return compound.Id.empty() && compound.Kind.empty() &&
 			   compound.Classes.empty() && compound.States.empty() &&
 			   compound.StateBits == 0 && compound.Shape == 0 &&
-			   compound.Part.empty();
+			   compound.Part.empty() && compound.Pseudo.empty();
 	}
 
 	auto matchSurface(const auto& compound, const detail::Node& node) -> bool
@@ -603,6 +625,11 @@ namespace mocca
 		return true;
 	}
 
+	auto matchPseudo(const auto& compound, const detail::Node& node) -> bool
+	{
+		return compound.Pseudo.empty() || node.HasClass(compound.Pseudo);
+	}
+
 	auto matchStates(const auto& compound, const detail::Node& node) -> bool
 	{
 		if ((node.States & compound.StateBits) != compound.StateBits)
@@ -640,9 +667,9 @@ namespace mocca
 		}
 
 		bool siblingDependent = wants(ShapeFlag::FirstChild) ||
-									  wants(ShapeFlag::LastChild) ||
-									  wants(ShapeFlag::OnlyChild) ||
-									  wants(ShapeFlag::NthChild);
+								wants(ShapeFlag::LastChild) ||
+								wants(ShapeFlag::OnlyChild) ||
+								wants(ShapeFlag::NthChild);
 
 		if (!siblingDependent)
 		{
@@ -679,7 +706,8 @@ namespace mocca
 		if (!matchId(compound, node) || !matchSurface(compound, node) ||
 			!matchKind(compound, node, consumedClasses) ||
 			!matchClasses(compound, node, consumedClasses) ||
-			!matchStates(compound, node) || !matchShape(compound, node))
+			!matchPseudo(compound, node) || !matchStates(compound, node) ||
+			!matchShape(compound, node))
 		{
 			return std::nullopt;
 		}

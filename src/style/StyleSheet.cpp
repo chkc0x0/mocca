@@ -57,6 +57,59 @@ namespace mocca::styles
 		return true;
 	}
 
+	namespace
+	{
+		template <class F>
+		void ForEachScopes(const mocca::detail::Node& from, F&& fn)
+		{
+			const StyleSheet* reached[8];
+			std::size_t count = 0;
+
+			std::uint32_t level = 0;
+			for (const mocca::detail::Node* n = &from; n != nullptr;
+				 n = n->Parent, ++level)
+			{
+				if (n->Sheet.Empty() || level > n->Sheet.Sheet->Depth)
+				{
+					continue;
+				}
+
+				if (count < std::size(reached))
+				{
+					reached[count++] = n->Sheet.Sheet;
+				}
+			}
+
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				fn(*reached[i]);
+			}
+		}
+	}
+
+	void
+	SheetScope::ResolveInto(StyleList& out, const mocca::detail::Node& node)
+	{
+		ForEachScopes(
+			node,
+			[&](const StyleSheet& sheet) -> void
+			{ sheet.ResolveInto(out, node); }
+		);
+	}
+
+	void SheetScope::ResolvePartInto(
+		StyleList& out,
+		const mocca::detail::Node& host,
+		const Part& part
+	)
+	{
+		ForEachScopes(
+			host,
+			[&](const StyleSheet& sheet) -> void
+			{ out.Add(sheet.ResolvePart(host, part)); }
+		);
+	}
+
 	auto StyleSheet::ResolveInto(
 		StyleList& out,
 		const mocca::detail::Node& node

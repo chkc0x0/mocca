@@ -44,6 +44,7 @@ test_exe = executable(
 		'SelectorTest.cpp',
 		'StyleCacheTest.cpp',
 		'StyleSheetTest.cpp',
+		'StyleSheetScopeTest.cpp',
 		'StyleStoreTest.cpp',
 		'SurfaceLifecycleTest.cpp',
 		'EditableParityTest.cpp',

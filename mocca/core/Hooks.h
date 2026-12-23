@@ -418,7 +418,10 @@ namespace mocca
 	auto useCallback(Fn fn, const std::vector<detail::EffectDependency>& deps)
 		-> const Fn&
 	{
-		return useMemo<Fn>(std::function<Fn()>{[fn] { return fn; }}, deps);
+		return useMemo<Fn>(
+			std::function<Fn()>{[fn] -> auto { return fn; }},
+			deps
+		);
 	}
 
 	template <typename T>
@@ -717,4 +720,21 @@ namespace mocca
 
 		return {a.Value, AnimationControl<T>{store, id, hook}};
 	}
+
+	struct SheetRule
+	{
+		std::string_view Selector;
+		styles::StyleList Declarations;
+	};
+
+	struct SheetScopeOptions
+	{
+		std::uint32_t Depth = 3;
+	};
+
+	auto useStyleSheet(
+		std::initializer_list<SheetRule> rules,
+		const std::vector<::mocca::detail::EffectDependency>& deps = {},
+		SheetScopeOptions options = {}
+	) -> styles::SheetScope;
 }

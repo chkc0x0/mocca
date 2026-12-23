@@ -116,6 +116,7 @@ namespace mocca::detail
 		ElementKey Key = mc_keyNone;
 		std::string ElementId;
 		std::string Classes;
+		styles::SheetScope Sheet;
 		InViewSpec InView;
 
 		std::vector<std::unique_ptr<Node>> Children;

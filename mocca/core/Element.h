@@ -6,6 +6,7 @@
 #include "gfx/Path.h"
 #include "Identifiers.h"
 #include "style/StyleList.h"
+#include "style/StyleSheet.h"
 #include <any>
 #include <concepts>
 #include <cstdint>
@@ -76,6 +77,7 @@ namespace mocca
 			Node;
 		ElementKey Key = mc_keyNone;
 		styles::StyleList Style;
+		styles::SheetScope Sheet;
 		std::shared_ptr<EventView> Events = nullptr;
 		NodeRef* Ref = nullptr;
 		FocusMode Focus = FocusMode::None;
@@ -128,6 +130,7 @@ namespace mocca
 		std::string Id;
 		std::string Class;
 		InViewSpec InView;
+		styles::SheetScope Sheet;
 	};
 
 	struct TextDescriptor
@@ -144,6 +147,7 @@ namespace mocca
 		std::string Id;
 		std::string Class;
 		InViewSpec InView;
+		styles::SheetScope Sheet;
 	};
 
 	struct FragmentDescriptor
@@ -159,6 +163,7 @@ namespace mocca
 		std::string Id;
 		std::string Class;
 		InViewSpec InView;
+		styles::SheetScope Sheet;
 	};
 
 	struct PathDescriptor
@@ -177,6 +182,7 @@ namespace mocca
 		std::string Id;
 		std::string Class;
 		InViewSpec InView;
+		styles::SheetScope Sheet;
 	};
 
 	struct ComponentDescriptor
@@ -189,6 +195,7 @@ namespace mocca
 		std::string Class;
 		std::uint64_t Type = 0;
 		InViewSpec InView;
+		styles::SheetScope Sheet;
 	};
 
 	inline auto componentPropsTarget(Element& element) -> Element*
@@ -279,6 +286,7 @@ namespace mocca
 			.Node = BoxElement{.Children = std::move(desc.Children)},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Events = EventView::From(std::move(desc.Events)),
 			.Ref = desc.Ref,
 			.Focus = desc.Focus,
@@ -296,6 +304,7 @@ namespace mocca
 			.Node = FragmentElement{.Children = std::move(desc.Children)},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Events = EventView::From(std::move(desc.Events)),
 			.Ref = desc.Ref,
 			.Focus = desc.Focus,
@@ -332,6 +341,7 @@ namespace mocca
 			.Node = TextElement{.Content = std::move(desc.Content)},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Events = EventView::From(std::move(desc.Events)),
 			.Ref = desc.Ref,
 			.Focus = desc.Focus,
@@ -363,6 +373,7 @@ namespace mocca
 				},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Events = EventView::From(std::move(desc.Events)),
 			.Ref = desc.Ref,
 			.Focus = desc.Focus,
@@ -406,6 +417,7 @@ namespace mocca
 				},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Id = std::move(desc.Id),
 			.Class = std::move(desc.Class),
 			.InView = desc.InView,
@@ -429,6 +441,7 @@ namespace mocca
 				},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Id = desc.Id,
 			.Class = desc.Class,
 			.InView = desc.InView,
@@ -468,6 +481,7 @@ namespace mocca
 				},
 			.Key = desc.Key,
 			.Style = desc.Style,
+			.Sheet = desc.Sheet,
 			.Id = desc.Id,
 			.Class = desc.Class,
 			.InView = desc.InView,
