@@ -2,7 +2,6 @@
 #include "behaviors/Editable.h"
 #include "core/Hooks.h"
 #include "core/NodeRef.h"
-#include "style/StyleEnums.h"
 #include "style/StyleSheet.h"
 #include "widgets/InputBase.h"
 #include <cctype>

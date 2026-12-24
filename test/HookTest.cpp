@@ -263,8 +263,7 @@ namespace mtest
 		s->MarkDirty();
 		Tick();
 
-		EXPECT_EQ(C().LastValue, 2)
-			<< "a copied ref must still address the hook slot";
+		EXPECT_EQ(C().LastValue, 2);
 	}
 
 	TEST_F(HookTest, RootAsComponent)

@@ -2,8 +2,6 @@
 #include "core/Hooks.h"
 #include "core/Node.h"
 #include "core/NodeRef.h"
-#include "core/Hooks.h"
-#include "style/StyleEnums.h"
 #include "widgets/Button.h"
 #include <optional>
 #include <string>

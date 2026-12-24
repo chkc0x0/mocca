@@ -243,7 +243,7 @@ namespace mocca
 
 		if (provider == 0 && surface != nullptr)
 		{
-			const auto rootComponent = surface->RootComponentId();
+			auto rootComponent = surface->RootComponentId();
 			if (rootComponent != 0 && _providerAt(rootComponent, keyId, seen))
 			{
 				provider = rootComponent;
