@@ -6,7 +6,7 @@ mocca/anim/MotionHooks.h	useVelocity	26
 src/a11y/Snapshot.cpp	_visit	29
 src/behaviors/Motion.cpp	usePresence	37
 src/behaviors/Popup.cpp	usePopup	26
-src/core/Application.cpp	Application	34
+src/core/Application.cpp	Application	30
 src/core/Application.cpp	Tick	32
 src/core/HookStore.cpp	RemoveComponent	29
 src/core/Part.cpp	Resolve	27

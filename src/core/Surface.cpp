@@ -490,13 +490,35 @@ namespace mocca
 		}
 	}
 
+	auto Surface::_findSurfaceWithRootComponent(detail::NodeId id) -> Surface*
+	{
+		if (IsRootComponent(id))
+		{
+			return this;
+		}
+
+		for (auto& child : _children)
+		{
+			if (child != nullptr)
+			{
+				if (auto* found = child->_findSurfaceWithRootComponent(id))
+				{
+					return found;
+				}
+			}
+		}
+
+		return nullptr;
+	}
+
 	void Surface::UpdateTree(double dt)
 	{
 		mc_profileFunction();
 
-		if (_root == nullptr)
+		if (_rootComponentId == 0)
 		{
-			_rootId = detail::nextNodeId.load(std::memory_order_relaxed);
+			_rootComponentId =
+				detail::nextNodeId.fetch_add(1, std::memory_order_relaxed);
 		}
 		std::shared_ptr<EventView> focusedEvents;
 		if (auto* focused =
@@ -505,7 +527,7 @@ namespace mocca
 			focusedEvents = focused->Events;
 		}
 
-		auto tree = Element::Render(_desc.Root, _rootId);
+		auto tree = Element::Render(_desc.Root, _rootComponentId);
 		_root = detail::Node::Reconcile(std::move(_root), &tree);
 		_preflightWholeTree = true;
 
@@ -575,9 +597,10 @@ namespace mocca
 
 		for (detail::NodeId id : components)
 		{
-			if (id == _rootId)
+			if (id == _rootComponentId || id == _rootId)
 			{
-				auto tree = mocca::Element::Render(_desc.Root, _rootId);
+				auto tree =
+					mocca::Element::Render(_desc.Root, _rootComponentId);
 				_root = detail::Node::Reconcile(std::move(_root), &tree);
 				if (_root)
 				{
@@ -598,6 +621,8 @@ namespace mocca
 			produced.emplace(
 				mocca::Element::Render(comp.Fn, comp.Props, node->Id)
 			);
+			detail::passStyleDown(*produced, node->InlineStyle);
+			detail::passSheetDown(*produced, node->Sheet);
 
 			node->Children = detail::Node::ReconcileChildren(
 				std::move(node->Children),

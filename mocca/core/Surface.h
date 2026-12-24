@@ -166,7 +166,17 @@ namespace mocca
 
 		void MarkRootComponentDirty()
 		{
-			MarkComponentDirty(_rootId);
+			MarkComponentDirty(_rootComponentId);
+		}
+
+		[[nodiscard]] auto IsRootComponent(detail::NodeId id) const -> bool
+		{
+			return _rootComponentId != 0 && id == _rootComponentId;
+		}
+
+		[[nodiscard]] auto RootComponentId() const -> detail::NodeId
+		{
+			return _rootComponentId;
 		}
 
 		void MarkAnimating()
@@ -592,6 +602,8 @@ namespace mocca
 		auto _dispatchToTree(PointerEvent& ev) -> detail::Node*;
 		void _handleDownFocus(detail::Node* target, const PointerEvent& ev);
 		void _updateHoverForEvent(detail::Node* target, const PointerEvent& ev);
+		[[nodiscard]] auto _findSurfaceWithRootComponent(detail::NodeId id)
+			-> Surface*;
 
 		void _syncTextInput(detail::Node* node);
 		static void AnnounceSubtreeDestroyed(Surface* s);
@@ -599,6 +611,7 @@ namespace mocca
 		SurfaceDesc _desc;
 		std::unique_ptr<PlatformSurface> _platform;
 		detail::NodeId _rootId = 0;
+		detail::NodeId _rootComponentId = 0;
 		std::unique_ptr<detail::Node> _root = nullptr;
 		std::vector<std::unique_ptr<detail::Node>> _zombies;
 		std::vector<detail::NodeId> _ghostHosts;

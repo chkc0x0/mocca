@@ -2,6 +2,8 @@
 #include "core/Hooks.h"
 #include "core/Node.h"
 #include "core/NodeRef.h"
+#include "core/Hooks.h"
+#include "style/StyleEnums.h"
 #include "widgets/Button.h"
 #include <optional>
 #include <string>
@@ -342,5 +344,97 @@ namespace mtest
 		auto flipped = s->GetElementById("flipped");
 		ASSERT_TRUE(flipped.Valid());
 		EXPECT_FLOAT_EQ(flipped.Rect().Width, 70.0F);
+	}
+
+	TEST_F(ComponentTest, StyleFlowsNestedComponents)
+	{
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "nested-flow"},
+			[]() -> mocca::Element
+			{
+				return mocca::component(
+					[](const CardProps& props) -> mocca::Element
+					{
+						return mocca::component(
+							card,
+							CardProps{.Label = "nested"}
+						);
+					},
+					CardProps{
+						.Style = {Width(px(50.0F))},
+					}
+				);
+			}
+		);
+
+		ASSERT_NE(s, nullptr);
+		Tick();
+
+		auto box = s->GetElementById("rendered");
+		ASSERT_TRUE(box.Valid());
+		EXPECT_FLOAT_EQ(box.Rect().Width, 50.0F);
+	}
+
+	TEST_F(ComponentTest, RefSheetFlow)
+	{
+		mocca::NodeRef ref;
+
+		struct WrapProps
+		{
+			mocca::ElementKey Key = mc_keyNone;
+			mocca::NodeRef* Ref = nullptr;
+			StyleList Style;
+			mocca::aria::A11y A11y = nullptr;
+			mocca::styles::SheetScope Sheet;
+		};
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "nested-ref-sheet"},
+			[&ref]() -> mocca::Element
+			{
+				auto sheet = mocca::useStyleSheet({
+					{.Selector = "StyledBox",
+					 .Declarations = {BackgroundColor(mocca::colors::Red)}},
+				});
+
+				auto outer = mocca::component(
+					[]() -> mocca::Element
+					{
+						return mocca::box(
+							mocca::BoxDescriptor{
+								.Style =
+									{
+										Width(px(40.0F)),
+										Height(px(40.0F)),
+									},
+								.Id = "rendered",
+							}
+						);
+					},
+					mocca::ElementKey{},
+					"StyledBox"
+				);
+
+				return mocca::component(
+					[outer](const WrapProps&) -> mocca::Element
+					{ return outer; },
+					WrapProps{
+						.Ref = &ref,
+						.Style = {Width(px(50.0F))},
+						.Sheet = sheet,
+					},
+					{},
+					"wrapper"
+				);
+			}
+		);
+
+		ASSERT_NE(s, nullptr);
+		Tick(2);
+
+		ASSERT_TRUE(ref.Valid());
+		EXPECT_EQ(ref.ElementId(), "rendered");
+		EXPECT_FLOAT_EQ(ref.Rect().Width, 50.0F);
+		EXPECT_TRUE(rectHasColor(commandsOf(*s), mocca::colors::Red));
 	}
 }

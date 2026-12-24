@@ -198,28 +198,68 @@ namespace mocca
 		styles::SheetScope Sheet;
 	};
 
-	inline auto componentPropsTarget(Element& element) -> Element*
-	{
-		Element* current = &element;
-
-		while (current->IsFragment())
-		{
-			auto* fragment = std::get_if<FragmentElement>(&current->Node);
-			if (fragment == nullptr || fragment->Children.empty())
-			{
-				return nullptr;
-			}
-
-			current = &fragment->Children.front();
-		}
-
-		return (current->IsBox() || current->IsText() || current->IsPath())
-				   ? current
-				   : nullptr;
-	}
-
 	namespace detail
 	{
+		inline auto passStyleDown(Element& element, const styles::StyleList& style)
+			-> void
+		{
+			if (style.Empty())
+			{
+				return;
+			}
+	
+			if (auto* fragment = std::get_if<FragmentElement>(&element.Node))
+			{
+				for (auto& child : fragment->Children)
+				{
+					passStyleDown(child, style);
+				}
+				return;
+			}
+	
+			element.Style = element.Style + style;
+		}
+	
+		inline auto passRefDown(Element& element, NodeRef* ref) -> void
+		{
+			if (ref == nullptr)
+			{
+				return;
+			}
+	
+			Element* current = &element;
+			while (auto* fragment = std::get_if<FragmentElement>(&current->Node))
+			{
+				if (fragment->Children.empty())
+				{
+					return;
+				}
+				current = &fragment->Children.front();
+			}
+	
+			current->Ref = ref;
+		}
+	
+		inline auto passSheetDown(Element& element, styles::SheetScope sheet)
+			-> void
+		{
+			if (sheet.Empty())
+			{
+				return;
+			}
+	
+			if (auto* fragment = std::get_if<FragmentElement>(&element.Node))
+			{
+				for (auto& child : fragment->Children)
+				{
+					passSheetDown(child, sheet);
+				}
+				return;
+			}
+	
+			element.Sheet = sheet;
+		}
+		
 		template <typename Props, typename Fn>
 		inline auto bindProps(Fn fn) -> ComponentPropsFn
 		{
@@ -228,26 +268,19 @@ namespace mocca
 				const auto& componentProps = std::any_cast<const Props&>(boxed);
 				auto produced = fn(componentProps);
 
-				auto* target = componentPropsTarget(produced);
-				if (target == nullptr)
-				{
-					return produced;
-				}
-
 				if constexpr (requires { componentProps.Style; })
 				{
-					if (!componentProps.Style.Empty())
-					{
-						target->Style = target->Style + componentProps.Style;
-					}
+					passStyleDown(produced, componentProps.Style);
 				}
 
 				if constexpr (requires { componentProps.Ref; })
 				{
-					if (componentProps.Ref != nullptr)
-					{
-						target->Ref = componentProps.Ref;
-					}
+					passRefDown(produced, componentProps.Ref);
+				}
+
+				if constexpr (requires { componentProps.Sheet; })
+				{
+					passSheetDown(produced, componentProps.Sheet);
 				}
 
 				return produced;
@@ -300,6 +333,11 @@ namespace mocca
 
 	inline auto fragment(FragmentDescriptor desc) -> Element
 	{
+		for (auto& child : desc.Children)
+		{
+			detail::passStyleDown(child, desc.Style);
+		}
+
 		return Element{
 			.Node = FragmentElement{.Children = std::move(desc.Children)},
 			.Key = desc.Key,

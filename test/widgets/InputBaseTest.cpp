@@ -3,6 +3,7 @@
 #include "core/Hooks.h"
 #include "core/NodeRef.h"
 #include "style/StyleEnums.h"
+#include "style/StyleSheet.h"
 #include "widgets/InputBase.h"
 #include <cctype>
 #include <string>
@@ -354,9 +355,15 @@ namespace mtest
 			{.Width = 400, .Height = 120, .Title = "editable-selection"},
 			[&]() -> Element
 			{
+				auto sheet = useStyleSheet({
+					{
+						.Selector = "InputBase ::part(selection)",
+						.Declarations = {styles::BackgroundColor(colors::Blue)},
+					},
+				});
 				auto props = fx.Props();
 				props.DefaultValue = "hello";
-				props.SelectionStyle = {styles::BackgroundColor(colors::Blue)};
+				props.Sheet = sheet;
 				return widgets::InputBase(props);
 			}
 		);
@@ -464,6 +471,76 @@ namespace mtest
 		EXPECT_GT(fx.Host.ScrollOffset().X, 0.0F);
 	}
 
+	TEST_F(EditableTest, OverflowingCaret)
+	{
+		Fixture fx;
+
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 120, .Title = "editable-scroll-padding"},
+			[&]() -> Element
+			{
+				auto props = fx.Props();
+				props.Style = {
+					Width(px(48)),
+					Height(px(24)),
+					Border(px(1)),
+					Padding(px(2)),
+				};
+				return widgets::InputBase(props);
+			}
+		);
+
+		Tick(2);
+		fx.Host.Focus(FocusReason::Pointer);
+		Tick();
+
+		typeText(*s, "abcdefghijklmnopqrstuvwxyz");
+		Tick(4);
+
+		auto caret = fx.Controller.CaretRect();
+		auto box = fx.Host.Rect();
+
+		EXPECT_GT(caret.X, box.X + 3.0F);
+		EXPECT_LE(caret.X + caret.Width, box.X + box.Width - 1.0F);
+	}
+
+	TEST_F(EditableTest, TypingWideDoesntDropCaretOnBorder)
+	{
+		Fixture fx;
+
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 120, .Title = "editable-wide-scroll"},
+			[&]() -> Element
+			{
+				auto props = fx.Props();
+				props.Style = {
+					Width(px(48)),
+					Height(px(24)),
+					Border(px(1)),
+					Padding(px(2)),
+				};
+				return widgets::InputBase(props);
+			}
+		);
+
+		Tick(2);
+		fx.Host.Focus(FocusReason::Pointer);
+		Tick();
+
+		auto box = fx.Host.Rect();
+
+		for (int n = 1; n <= 24; ++n)
+		{
+			typeText(*s, "W");
+			Tick(3);
+
+			auto caret = fx.Controller.CaretRect();
+			EXPECT_GE(caret.X, box.X + 3.0F) << "at " << n;
+			EXPECT_LE(caret.X + caret.Width, box.X + box.Width - 1.0F)
+				<< "at " << n;
+		}
+	}
+
 	TEST_F(EditableTest, AnnouncesItselfAsTextInput)
 	{
 		Fixture fx;
@@ -486,6 +563,35 @@ namespace mtest
 		ASSERT_NE(input, nullptr);
 		ASSERT_NE(input->Props, nullptr);
 		EXPECT_EQ(input->Props->Placeholder, "username");
+	}
+
+	TEST_F(EditableTest, PropSheetStylesCaretPart)
+	{
+		Fixture fx;
+
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 120, .Title = "inputbase-sheet"},
+			[&]() -> Element
+			{
+				auto sheet = useStyleSheet({
+					{
+						.Selector = "::part(caret)",
+						.Declarations = {BackgroundColor(colors::Red)},
+					},
+				});
+
+				auto props = fx.Props();
+				props.DefaultValue = "hi";
+				props.Sheet = sheet;
+				return widgets::InputBase(props);
+			}
+		);
+
+		Tick(2);
+		fx.Host.Focus(FocusReason::Pointer);
+		Tick(2);
+
+		EXPECT_TRUE(rectHasColor(commandsOf(*s), colors::Red));
 	}
 
 	TEST_F(EditableTest, CaretRectTracksModelOffset)

@@ -2,6 +2,7 @@
 #include "ComponentName.h"
 #include "ComponentRegistry.h"
 #include "core/Element.h"
+#include "style/StyleSheet.h"
 #include <concepts>
 #include <string>
 #include <vector>
@@ -14,7 +15,8 @@ namespace mocca::widgets
 	mocca::styles::StyleList Style;                                            \
 	mocca::aria::A11y A11y = nullptr;                                          \
 	std::string Id;                                                            \
-	std::string Class
+	std::string Class;                                                         \
+	mocca::styles::SheetScope Sheet
 
 #define mc_childComponentProps std::vector<Element> Children
 
@@ -26,6 +28,7 @@ namespace mocca::widgets
 		{ p.Ref } -> std::convertible_to<NodeRef*>;
 		{ p.Id } -> std::convertible_to<std::string>;
 		{ p.Class } -> std::convertible_to<std::string>;
+		{ p.Sheet } -> std::convertible_to<styles::SheetScope>;
 	};
 
 	template <class P>
@@ -76,6 +79,7 @@ namespace mocca::widgets
 					.Id = p.Id,
 					.Class = p.Class,
 					.Type = static_cast<std::uint64_t>(componentKey<Derived>()),
+					.Sheet = p.Sheet,
 				}
 			);
 		}

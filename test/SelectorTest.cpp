@@ -605,7 +605,7 @@ namespace mtest
 
 		auto inner = s->QuerySelector(mocca::Selector{"#card"});
 		ASSERT_TRUE(inner.Valid());
-		EXPECT_EQ(inner.Closest(mocca::Selector{"Card"}).Id(), component.Id());
+		EXPECT_EQ(inner.Closest(mocca::Selector{"Card"}).Id(), inner.Id());
 
 		EXPECT_TRUE(s->QuerySelector(mocca::Selector{"component"}).Valid());
 		EXPECT_FALSE(s->QuerySelector(mocca::Selector{"Missing"}).Valid());

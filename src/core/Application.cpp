@@ -86,16 +86,7 @@ namespace mocca
 				mc_assertUiThread("setState");
 				_context._store->InsertDirty(id);
 
-				Surface* owner = nullptr;
-				detail::Node* node = _context.FindNodeById(id);
-				if (node != nullptr)
-				{
-					owner = node->Surface;
-				}
-				if (owner == nullptr)
-				{
-					owner = _context._currentSurface;
-				}
+				Surface* owner = _ownerOfComponent(id);
 
 				if (owner != nullptr)
 				{
@@ -242,6 +233,27 @@ namespace mocca
 	{
 		mc_assertUiThread("Application::SetWorkerPoolOptions");
 		_pool = std::make_unique<async::ThreadPool>(options);
+	}
+
+	auto Application::_ownerOfComponent(detail::NodeId id) -> Surface*
+	{
+		if (detail::Node* node = _context.FindNodeById(id))
+		{
+			return node->Surface;
+		}
+
+		for (auto& surface : _surfaces)
+		{
+			if (surface != nullptr)
+			{
+				if (auto* found = surface->_findSurfaceWithRootComponent(id))
+				{
+					return found;
+				}
+			}
+		}
+
+		return _context._currentSurface;
 	}
 
 	void Application::_drainMailbox()

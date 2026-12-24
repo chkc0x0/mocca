@@ -95,7 +95,7 @@ namespace mocca::widgets
 					),
 				},
 			.Ref = node,
-			.Focus = props.Disabled ? FocusMode::None : FocusMode::Tab,
+			.Focus = props.Disabled ? FocusMode::None : FocusMode::Tab
 		});
 	}
 }

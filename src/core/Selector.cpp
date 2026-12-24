@@ -586,12 +586,18 @@ namespace mocca
 			return node.IsPath();
 		}
 
+		const detail::Node* source = &node;
 		if (!node.IsComponent())
 		{
-			return false;
+			const auto* parent = node.Parent;
+			if (parent == nullptr || !parent->IsComponent())
+			{
+				return false;
+			}
+			source = parent;
 		}
 
-		std::string_view full = std::get<ComponentElement>(node.Kind).Name;
+		std::string_view full = std::get<ComponentElement>(source->Kind).Name;
 
 		for (std::size_t take = compound.Classes.size() + 1; take > 0; --take)
 		{

@@ -9,10 +9,7 @@ namespace mocca::widgets
 {
 	auto InputBase_t::PartsOf(
 		const behaviors::input::EditableTextView& view,
-		bool caretVisible,
-		const styles::StyleList& selection,
-		const styles::StyleList& caret,
-		const styles::StyleList& comp
+		bool caretVisible
 	) -> std::vector<Part>
 	{
 		std::vector<Part> parts;
@@ -24,7 +21,7 @@ namespace mocca::widgets
 				{.Start = view.SelectionStart, .End = view.SelectionEnd},
 				styles::StyleList{
 					styles::BackgroundColor(Color(61, 122, 255, 64))
-				} + selection,
+				},
 				PartLayer::Behind
 			));
 		}
@@ -36,7 +33,7 @@ namespace mocca::widgets
 				{.Start = view.CompositionStart, .End = view.CompositionEnd},
 				styles::StyleList{
 					styles::BackgroundColor(Color(61, 122, 255, 48))
-				} + comp,
+				},
 				PartLayer::Behind
 			));
 		}
@@ -49,7 +46,7 @@ namespace mocca::widgets
 				styles::StyleList{
 					styles::BackgroundColor(colors::Text),
 					styles::Width(styles::px(1)),
-				} + caret,
+				},
 				view.Caret.Affinity
 			));
 		}
@@ -113,13 +110,7 @@ namespace mocca::widgets
 					styles::MinHeight(styles::em(1.2F)),
 				},
 			.Content = state.View.Display,
-			.Parts = PartsOf(
-				state.View,
-				caretVisible,
-				props.SelectionStyle,
-				props.CaretStyle,
-				props.CompositionStyle
-			),
+			.Parts = PartsOf(state.View, caretVisible),
 			.Ref = textRef,
 		});
 

@@ -85,7 +85,7 @@ namespace mocca::widgets
 			.Events = std::move(press.Events),
 			.Children = props.Children,
 			.Ref = node,
-			.Focus = props.Disabled ? FocusMode::None : FocusMode::Tab,
+			.Focus = props.Disabled ? FocusMode::None : FocusMode::Tab
 		});
 	}
 

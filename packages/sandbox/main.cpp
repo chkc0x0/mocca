@@ -9,6 +9,7 @@
 #include "utils/StartupTrace.h"
 #include "widgets/Button.h"
 #include "widgets/Headings.h"
+#include "widgets/Input.h"
 #include "widgets/ScrollArea.h"
 #include "widgets/Separator.h"
 #include "widgets/Switch.h"
@@ -121,6 +122,7 @@ auto Sandbox() -> Element
 				},
 			}),
 			widgets::InputBase(),
+			widgets::Input(),
 		},
 	});
 }

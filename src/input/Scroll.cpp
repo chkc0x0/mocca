@@ -69,16 +69,29 @@ namespace mocca::detail
 		ev.ViewportWidth = YGNodeLayoutGetWidth(n->YogaNode);
 		ev.ViewportHeight = YGNodeLayoutGetHeight(n->YogaNode);
 
+		float insetLeft = YGNodeLayoutGetPadding(n->YogaNode, YGEdgeLeft) +
+						  YGNodeLayoutGetBorder(n->YogaNode, YGEdgeLeft);
+		float insetRight = YGNodeLayoutGetPadding(n->YogaNode, YGEdgeRight) +
+						   YGNodeLayoutGetBorder(n->YogaNode, YGEdgeRight);
+		float insetTop = YGNodeLayoutGetPadding(n->YogaNode, YGEdgeTop) +
+						 YGNodeLayoutGetBorder(n->YogaNode, YGEdgeTop);
+		float insetBottom = YGNodeLayoutGetPadding(n->YogaNode, YGEdgeBottom) +
+							YGNodeLayoutGetBorder(n->YogaNode, YGEdgeBottom);
+
 		const Rectangle& content = n->ContentBounds;
 		float contentMaxX = content.X + content.Width;
 		float contentMaxY = content.Y + content.Height;
 
-		ev.MaxX =
-			std::max<float>(0.0F, contentMaxX - (n->GetX() + ev.ViewportWidth));
-		ev.MaxY = std::max<float>(
+		ev.MaxX = std::max(
 			0.0F,
-			contentMaxY - (n->GetY() + ev.ViewportHeight)
+			contentMaxX - (n->GetX() + ev.ViewportWidth - insetRight)
 		);
+		ev.MaxY = std::max(
+			0.0F,
+			contentMaxY - (n->GetY() + ev.ViewportHeight - insetBottom)
+		);
+		ev.ViewportWidth -= insetLeft + insetRight;
+		ev.ViewportHeight -= insetTop + insetBottom;
 		ev.ContentWidth = ev.ViewportWidth + ev.MaxX;
 		ev.ContentHeight = ev.ViewportHeight + ev.MaxY;
 
@@ -266,7 +279,7 @@ namespace mocca::detail
 		bool changed = false;
 		for (auto* scrollable : scrollables)
 		{
-			Rectangle viewport = paintedRect(*scrollable);
+			Rectangle viewport = contentRect(*scrollable);
 
 			ScrollEvent metrics = scrollMetrics(scrollable);
 			float maxSx = metrics.MaxX;

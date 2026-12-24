@@ -266,4 +266,49 @@ namespace mtest
 		EXPECT_EQ(C().LastValue, 2)
 			<< "a copied ref must still address the hook slot";
 	}
+
+	TEST_F(HookTest, RootAsComponent)
+	{
+		int childRenders = 0;
+
+		auto child = mocca::component(
+			[&]() -> mocca::Element
+			{
+				++childRenders;
+				auto [value, set] = mocca::useState<int>(7);
+				(void)set;
+				return mocca::box({
+					.Style = {
+						mocca::styles::Width(
+							mocca::styles::px(static_cast<float>(value))
+						),
+						mocca::styles::Height(mocca::styles::px(10)),
+						mocca::styles::BackgroundColor(mocca::colors::Red),
+					},
+				});
+			},
+			{},
+			"hooktest-child"
+		);
+
+		auto* s = AddSurface(
+			{.Width = 100, .Height = 100, .Title = "root-hooks"},
+			[&]() -> mocca::Element
+			{
+				auto [rootValue, setRootValue] = mocca::useState<int>(3);
+				(void)setRootValue;
+				(void)rootValue;
+				return child;
+			}
+		);
+
+		Tick(2);
+
+		ASSERT_GE(childRenders, 1);
+
+		auto cmds = commandsOf(*s);
+		const auto* rect = firstRRect(cmds);
+		ASSERT_NE(rect, nullptr);
+		EXPECT_NEAR(rect->Rect.Rect.Width, 7.0F, 0.5F);
+	}
 }

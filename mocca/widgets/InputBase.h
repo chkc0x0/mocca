@@ -24,15 +24,11 @@ namespace mocca::widgets
 
 		bool Blink = true;
 		mtext::ObscureMode Obscure = mtext::ObscureMode::None;
-		
+
 		float BlinkPeriodMs = 500.0F;
 		int MaxGraphemes = -1;
 
 		behaviors::input::EditableController Controller;
-
-		styles::StyleList CaretStyle;
-		styles::StyleList SelectionStyle;
-		styles::StyleList CompositionStyle;
 
 		mc_childComponentProps;
 	};
@@ -43,10 +39,7 @@ namespace mocca::widgets
 
 		static auto PartsOf(
 			const behaviors::input::EditableTextView& view,
-			bool caretVisible,
-			const styles::StyleList& selection,
-			const styles::StyleList& caret,
-			const styles::StyleList& comp
+			bool caretVisible
 		) -> std::vector<Part>;
 	};
 

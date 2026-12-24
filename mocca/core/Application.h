@@ -194,6 +194,7 @@ namespace mocca
 		void _fireTimers();
 
 		auto _buildFramePacket(Surface& surface) -> gfx::FramePacket;
+		auto _ownerOfComponent(detail::NodeId id) -> Surface*;
 		void _consumeFrame(gfx::FramePacket& packet);
 		void _applyRenderThreading();
 

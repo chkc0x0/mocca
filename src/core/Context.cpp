@@ -241,6 +241,15 @@ namespace mocca
 			provider = _providerInRenders(keyId, seen);
 		}
 
+		if (provider == 0 && surface != nullptr)
+		{
+			const auto rootComponent = surface->RootComponentId();
+			if (rootComponent != 0 && _providerAt(rootComponent, keyId, seen))
+			{
+				provider = rootComponent;
+			}
+		}
+
 		if (provider == 0)
 		{
 			provider = _providerAcrossSurfaces(surface, keyId, seen);

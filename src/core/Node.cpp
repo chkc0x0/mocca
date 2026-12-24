@@ -358,7 +358,10 @@ namespace mocca::detail
 
 		gfx::Matrix transform = ComputeNodeTransform(n, rect);
 		Rectangle bounds = transform.MapRect(rect);
-		Rectangle content = rect;
+		Rectangle content =
+			clipsOverflow(n)
+				? Rectangle{.X = x, .Y = y, .Width = 0.0F, .Height = 0.0F}
+				: rect;
 
 		for (auto& child : n.Children)
 		{
@@ -668,6 +671,8 @@ namespace mocca::detail
 			const auto& comp = std::get<ComponentElement>(Kind);
 
 			Element produced = Element::Render(comp.Fn, comp.Props, Id);
+			passStyleDown(produced, InlineStyle);
+			passSheetDown(produced, Sheet);
 			std::span<const Element> kids{&produced, 1};
 			Children = ReconcileChildren(std::move(Children), kids, this);
 			return;
@@ -2460,6 +2465,26 @@ namespace mocca::detail
 		gfx::Matrix ParentToLocal = gfx::Matrix::Identity();
 	};
 
+	auto paddingBox(const Node& node, const Rectangle& box) -> Rectangle
+	{
+		if (node.YogaNode == nullptr)
+		{
+			return box;
+		}
+
+		float left = YGNodeLayoutGetBorder(node.YogaNode, YGEdgeLeft);
+		float right = YGNodeLayoutGetBorder(node.YogaNode, YGEdgeRight);
+		float top = YGNodeLayoutGetBorder(node.YogaNode, YGEdgeTop);
+		float bottom = YGNodeLayoutGetBorder(node.YogaNode, YGEdgeBottom);
+
+		return {
+			.X = box.X + left,
+			.Y = box.Y + top,
+			.Width = box.Width - left - right,
+			.Height = box.Height - top - bottom,
+		};
+	}
+
 	auto computeNodeSpace(const Node& node, const Rectangle& box) -> NodeSpace
 	{
 		NodeSpace space{};
@@ -3484,7 +3509,7 @@ namespace mocca::detail
 			canvas.Save();
 			if (space.Clips)
 			{
-				canvas.ClipRect(box);
+				canvas.ClipRect(paddingBox(node, box));
 			}
 			if (space.Scrolls)
 			{
@@ -4047,6 +4072,9 @@ namespace mocca::detail
 		if (const auto* comp = std::get_if<ComponentElement>(&element.Node))
 		{
 			produced.emplace(Element::Render(comp->Fn, comp->Props, id));
+			passStyleDown(*produced, element.Style);
+			passRefDown(*produced, element.Ref);
+			passSheetDown(*produced, element.Sheet);
 			return {&*produced, 1};
 		}
 
