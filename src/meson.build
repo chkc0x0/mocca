@@ -2,10 +2,11 @@ mocca_sources = files(
 
 	'a11y/A11y.cpp',
 	'a11y/Snapshot.cpp',
-	'anim/Animate.cpp',
 
+	'anim/Animate.cpp',
 	'anim/Curve.cpp',
 	'anim/Spring.cpp',
+
 	'behaviors/CaretBlink.cpp',
 	'behaviors/Collection.cpp',
 	'behaviors/Editable.cpp',
@@ -20,8 +21,8 @@ mocca_sources = files(
 	'behaviors/Scroll.cpp',
 	'behaviors/Selection.cpp',
 	'behaviors/Slot.cpp',
-
 	'behaviors/State.cpp',
+
 	'core/Application.cpp',
 	'core/Context.cpp',
 	'core/Element.cpp',
@@ -38,6 +39,7 @@ mocca_sources = files(
 	'core/Surface.cpp',
 	'core/Timer.cpp',
 	'core/TypeKey.cpp',
+
 	'core/async/Mailbox.cpp',
 	'core/async/ThreadPool.cpp',
 
@@ -53,8 +55,8 @@ mocca_sources = files(
 	'gfx/TextureRegistry.cpp',
 
 	'input/Scroll.cpp',
-	'style/ComputedStyle.cpp',
 
+	'style/ComputedStyle.cpp',
 	'style/StyleApply.cpp',
 	'style/StyleList.cpp',
 	'style/StylePaintApply.cpp',
@@ -62,7 +64,9 @@ mocca_sources = files(
 	'style/StyleSheet.cpp',
 	'style/StyleStore.cpp',
 	'style/StyleValue.cpp',
+	'style/UnitContext.cpp',
 	'style/UseStyleSheet.cpp',
+
 	'text/Bidi.cpp',
 	'text/FontCoverage.cpp',
 	'text/FontMatcher.cpp',
@@ -70,7 +74,6 @@ mocca_sources = files(
 	'text/HarfbuzzUtils.cpp',
 	'text/Itemizer.cpp',
 	'text/LayoutCache.cpp',
-
 	'text/Measure.cpp',
 	'text/ShapeCache.cpp',
 	'text/TextEditor.cpp',
@@ -83,10 +86,10 @@ mocca_sources = files(
 	'text/TextUtils.cpp',
 	'text/Unicode.cpp',
 	'text/WordSegments.cpp',
+
 	'utils/Math.cpp',
 	'utils/Metrics.cpp',
 	'utils/StartupTrace.cpp',
-
 	'utils/ThreadGuard.cpp',
 
 	'widgets/Button.cpp',

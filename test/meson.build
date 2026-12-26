@@ -55,6 +55,7 @@ test_exe = executable(
 		'ThreadGuardTest.cpp',
 		'ThreadSafetyTest.cpp',
 		'TimerTest.cpp',
+		'UnitsTest.cpp',
 		'ValueTest.cpp',
 		'ZombieTest.cpp',
 	),

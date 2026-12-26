@@ -50,7 +50,7 @@ namespace mocca::styles
 			return {
 				.Prop = prop,
 				.Type = StyleValueType::Length,
-				.Payload = {.Length = l},
+				.Payload = {.Length = detail::normalizeAbsolute(l)},
 			};
 		}
 
@@ -318,7 +318,13 @@ namespace mocca::styles
 		inline auto encodeStyleEntry(StyleProperty prop, Vector2Length v)
 			-> StyleEntry
 		{
-			return encodeStyleEntry(prop, internVector2Length(v));
+			return encodeStyleEntry(
+				prop,
+				internVector2Length(
+					{.X = detail::normalizeAbsolute(v.X),
+					 .Y = detail::normalizeAbsolute(v.Y)}
+				)
+			);
 		}
 
 		constexpr auto encodeStyleEntry(StyleProperty prop, FontStyleType style)

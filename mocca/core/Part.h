@@ -150,6 +150,8 @@ namespace mocca
 				return value.Value * styles::RootFontSize;
 			case styles::LengthUnit::Pixels:
 				break;
+			default:
+				break;
 			}
 
 			return value.Value;
