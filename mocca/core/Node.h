@@ -348,7 +348,9 @@ namespace mocca::detail
 		auto AdvanceTransitions(
 			styles::ComputedStyle& current,
 			styles::ComputedStyle& goal,
-			double dt
+			double dt,
+			const styles::ComputedStyle& parent,
+			const styles::detail::UnitContext& unitContext
 		) -> std::uint8_t;
 
 		void

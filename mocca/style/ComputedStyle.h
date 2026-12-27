@@ -130,6 +130,18 @@ namespace mocca::styles
 			const detail::UnitContext& context
 		) -> ComputedStyle;
 
+		static auto CascadeWithFontSize(
+			std::span<const StyleEntry> entries,
+			const ComputedStyle& parent,
+			const detail::UnitContext& context,
+			float fontSize
+		) -> ComputedStyle;
+
+		void RefreshRelativeUnits(
+			const ComputedStyle& resolved,
+			std::span<const StyleProperty> skip
+		);
+
 		template <StyleProperty P>
 		[[nodiscard]] auto Get() const -> const PropTraits<P>::Value&;
 

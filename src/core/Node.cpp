@@ -944,11 +944,21 @@ namespace mocca::detail
 		const styles::StyleSet& declared,
 		const styles::StyleList& runtime,
 		const styles::ComputedStyle& parent,
-		const styles::detail::UnitContext& unitContext
+		const styles::detail::UnitContext& unitContext,
+		std::optional<float> fontSizeOverride = std::nullopt
 	) -> styles::ComputedStyle
 	{
 		if (runtime.Empty())
 		{
+			if (fontSizeOverride.has_value())
+			{
+				return styles::ComputedStyle::CascadeWithFontSize(
+					declared.Entries(),
+					parent,
+					unitContext,
+					*fontSizeOverride
+				);
+			}
 			return styles::ComputedStyle::Cascade(
 				declared,
 				parent,
@@ -962,6 +972,15 @@ namespace mocca::detail
 			combined.Add(entry);
 		}
 		combined.Add(runtime);
+		if (fontSizeOverride.has_value())
+		{
+			return styles::ComputedStyle::CascadeWithFontSize(
+				combined.Entries(),
+				parent,
+				unitContext,
+				*fontSizeOverride
+			);
+		}
 		return styles::ComputedStyle::Cascade(
 			combined.Entries(),
 			parent,
@@ -991,9 +1010,13 @@ namespace mocca::detail
 		}
 	}
 
-	auto
-	advanceStyleTarget(Node& node, styles::ComputedStyle& target, double dt)
-		-> std::uint8_t
+	auto advanceStyleTarget(
+		Node& node,
+		styles::ComputedStyle& target,
+		double dt,
+		const styles::ComputedStyle& parent,
+		const styles::detail::UnitContext& unitContext
+	) -> std::uint8_t
 	{
 		auto& store = styles::detail::styleStore();
 
@@ -1033,7 +1056,8 @@ namespace mocca::detail
 		}
 
 		styles::ComputedStyle& live = store.Mut(node.Style);
-		changed |= node.AdvanceTransitions(live, target, dt);
+		changed |=
+			node.AdvanceTransitions(live, target, dt, parent, unitContext);
 
 		if (node.Transitions.empty())
 		{
@@ -1160,14 +1184,22 @@ namespace mocca::detail
 
 		if (needGoal || animating)
 		{
+			styles::detail::UnitContext unitContext =
+				MakeUnitContext(*this, parentComputed);
 			styles::ComputedStyle target = CascadeNodeTarget(
 				Declared,
 				RuntimeStyle,
 				parentComputed,
-				MakeUnitContext(*this, parentComputed)
+				unitContext
 			);
 			resolveFlipTiming(target, nextFlip);
-			changed = advanceStyleTarget(*this, target, dt);
+			changed = advanceStyleTarget(
+				*this,
+				target,
+				dt,
+				parentComputed,
+				unitContext
+			);
 		}
 		else if (flipInheritedChanged || SubtreeStyleDirty || hasParts)
 		{
@@ -1782,7 +1814,9 @@ namespace mocca::detail
 	auto Node::AdvanceTransitions(
 		styles::ComputedStyle& current,
 		styles::ComputedStyle& goal,
-		double dt
+		double dt,
+		const styles::ComputedStyle& parent,
+		const styles::detail::UnitContext& unitContext
 	) -> std::uint8_t
 	{
 		if (Transitions.empty() &&
@@ -1816,6 +1850,28 @@ namespace mocca::detail
 			Id,
 			&events
 		);
+
+		if (findActiveTransition(
+				Transitions,
+				styles::StyleProperty::FontSize
+			) != nullptr)
+		{
+			auto resolved = CascadeNodeTarget(
+				Declared,
+				RuntimeStyle,
+				parent,
+				unitContext,
+				goal.Inherited.FontSize.Value
+			);
+			std::vector<styles::StyleProperty> skip;
+			skip.reserve(Transitions.size());
+			for (const auto& tr : Transitions)
+			{
+				skip.push_back(tr.Prop);
+			}
+			goal.RefreshRelativeUnits(resolved, skip);
+			liveChanged |= styles::ComputedStyle::ChangedGroups(current, goal);
+		}
 
 		current = goal;
 

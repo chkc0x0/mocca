@@ -603,6 +603,7 @@
     mc_animatable(BorderRight)                                                   \
     mc_animatable(BorderBottom)                                                  \
     mc_animatable(BorderLeft)                                                    \
+    mc_animatable(FontSize)                                                     \
     mc_animatable(Translate)                                                     \
     mc_animatable(Scale)                                                         \
     mc_animatable(Rotate)                                                        \

@@ -8,6 +8,7 @@
 #include "core/Hooks.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleValue.h"
+#include "yoga/YGNodeLayout.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -1974,5 +1975,86 @@ namespace mtest
 		Tick(0.1F, 1);
 		EXPECT_NEAR(reducedHookProbe.Value, 0.25F, 0.02F);
 		mocca::Application::main->SetTimeScale(1.0F);
+	}
+
+	namespace
+	{
+		std::optional<mocca::StateSetter<bool>> fontSizeToggler;
+	}
+
+	TEST_F(AnimationTest, FontSizeTransition)
+	{
+		using namespace mocca::styles;
+		fontSizeToggler.reset();
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 100, .Title = "font-transition"},
+			[]() -> mocca::Element
+			{
+				auto [on, setOn] = mocca::useState(false);
+				if (!fontSizeToggler)
+				{
+					fontSizeToggler.emplace(setOn);
+				}
+
+				return mocca::box({
+					.Style = {
+						FontSize(px(on ? 40.0F : 20.0F)),
+						Width(em(2.0F)),
+						Height(px(20.0F)),
+						Transition(
+							StyleProperty::FontSize,
+							ms(100.0F),
+							mocca::anim::presets::cubic::Linear
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		ASSERT_NE(s->Tree(), nullptr);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 40.0F);
+
+		(*fontSizeToggler)(true);
+		Tick(0.05, 1);
+		EXPECT_NEAR(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 60.0F, 1.0F);
+
+		Tick(0.05, 4);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 80.0F);
+	}
+
+	TEST_F(AnimationTest, ViewportResizeRetargetsWidthTransition)
+	{
+		using namespace mocca::styles;
+
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 100, .Title = "viewport-transition"},
+			[]() -> mocca::Element
+			{
+				return mocca::box({
+					.Style = {
+						Width(vw(50.0F)),
+						Height(px(20.0F)),
+						Transition(
+							StyleProperty::Width,
+							ms(100.0F),
+							mocca::anim::presets::cubic::Linear
+						),
+					},
+				});
+			}
+		);
+
+		Tick();
+		ASSERT_NE(s->Tree(), nullptr);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 200.0F);
+
+		s->SetFrame({.X = 0, .Y = 0, .Width = 800, .Height = 100});
+		Tick(0.05, 1);
+		EXPECT_NEAR(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 300.0F, 1.0F);
+
+		Tick(0.05, 4);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(s->Tree()->YogaNode), 400.0F);
 	}
 }

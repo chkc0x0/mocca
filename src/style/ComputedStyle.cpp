@@ -102,15 +102,23 @@ namespace mocca::styles
 	void resolveUnits(
 		ComputedStyle& out,
 		const ComputedStyle& parent,
-		const detail::UnitContext& base
+		const detail::UnitContext& base,
+		std::optional<float> fontSizeOverride
 	)
 	{
 		detail::UnitContext ctx = base;
 		ctx.ParentFontSize = parent.Inherited.FontSize.Value;
 		ctx.OwnFontSize = ctx.ParentFontSize;
 
-		out.Inherited.FontSize =
-			detail::resolveFontSize(out.Inherited.FontSize, ctx);
+		if (fontSizeOverride.has_value())
+		{
+			out.Inherited.FontSize = Length{*fontSizeOverride};
+		}
+		else
+		{
+			out.Inherited.FontSize =
+				detail::resolveFontSize(out.Inherited.FontSize, ctx);
+		}
 		ctx.OwnFontSize = out.Inherited.FontSize.Value;
 		ctx.OwnFont =
 			mtext::detail::TextShaper::ResolveFontMetrics(out, ctx.OwnFontSize);
@@ -333,9 +341,98 @@ namespace mocca::styles
 			out.Apply(e, parent);
 		}
 
-		resolveUnits(out, parent, context);
+		resolveUnits(out, parent, context, std::nullopt);
 
 		return out;
+	}
+
+	auto ComputedStyle::CascadeWithFontSize(
+		std::span<const StyleEntry> entries,
+		const ComputedStyle& parent,
+		const detail::UnitContext& context,
+		float fontSize
+	) -> ComputedStyle
+	{
+		ComputedStyle out;
+		out.Inherited = parent.Inherited;
+
+		for (const auto& e : entries)
+		{
+			out.Apply(e, parent);
+		}
+
+		resolveUnits(out, parent, context, fontSize);
+
+		return out;
+	}
+
+	auto skipProperty(StyleProperty prop, std::span<const StyleProperty> skip)
+		-> bool
+	{
+		for (auto entry : skip)
+		{
+			if (entry == prop)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	template <StyleProperty P>
+	void copyRelativeField(
+		ComputedStyle& dst,
+		const ComputedStyle& src,
+		std::span<const StyleProperty> skip
+	)
+	{
+		if constexpr (P == StyleProperty::FontSize)
+		{
+			return;
+		}
+
+		if constexpr (propertyUnitKindOf<P>() == PropertyUnitKind::None)
+		{
+			return;
+		}
+
+		if (skipProperty(P, skip))
+		{
+			return;
+		}
+		dst.Set<P>(src.Get<P>());
+	}
+
+	void ComputedStyle::RefreshRelativeUnits(
+		const ComputedStyle& resolved,
+		std::span<const StyleProperty> skip
+	)
+	{
+#undef mc_styleProperty
+#define mc_styleProperty(name, ...)                                            \
+	copyRelativeField<StyleProperty::name>(*this, resolved, skip);
+#define mc_styleGroup LayoutSizing
+		mc_layoutSizingProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutSpacing
+			mc_layoutSpacingProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutFlex
+				mc_layoutFlexProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutPosition
+					mc_layoutPosProps
+#undef mc_styleGroup
+#define mc_styleGroup Render
+						mc_renderPropertiesReset
+#undef mc_styleGroup
+#define mc_styleGroup Inherited
+							mc_inheritProperties
+#undef mc_styleGroup
+#define mc_styleGroup Transform
+			mc_transformProperties
+#undef mc_styleGroup
+#undef mc_styleProperty
 	}
 
 	auto ComputedStyle::operator==(const ComputedStyle& b) const -> bool
