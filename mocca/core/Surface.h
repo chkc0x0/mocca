@@ -3,6 +3,7 @@
 #include "core/Node.h"
 #include "core/NodeRef.h"
 #include "style/StyleSheet.h"
+#include "style/UnitContext.h"
 #include "utils/ThreadGuard.h"
 #include "a11y/Snapshot.h"
 #include "gfx/RenderDevice.h"
@@ -437,6 +438,8 @@ namespace mocca
 			_relayout = true;
 		}
 
+		void SetNodeUnitDeps(detail::NodeId id, std::uint8_t deps);
+
 		void TrackInView(detail::Node* node);
 		void MarkInViewDirty();
 
@@ -590,6 +593,11 @@ namespace mocca
 		void _syncStates();
 		void _applyStyleSheets();
 		void _syncStyleSheets();
+		void _invalidateUnitNodes(
+			std::unordered_set<detail::NodeId>& nodes,
+			std::uint8_t mask
+		);
+		void _trackRootBasis();
 		void _updateInView();
 		void _advanceAnimations(double dt);
 		[[nodiscard]] auto _inheritedStyle() const
@@ -638,6 +646,13 @@ namespace mocca
 		bool _hasLayoutSize = false;
 		float _lastLayoutWidth = 0.0F;
 		float _lastLayoutHeight = 0.0F;
+		float _viewportWidth = -1.0F;
+		float _viewportHeight = -1.0F;
+		float _rootFontSize = styles::RootFontSize;
+		float _rootLineHeight = 0.0F;
+		styles::detail::FontMetrics _rootFont{};
+		std::unordered_set<detail::NodeId> _viewportNodes;
+		std::unordered_set<detail::NodeId> _rootNodes;
 		bool _repaint = true;
 		bool _relayout = false;
 		bool _preflightWholeTree = false;

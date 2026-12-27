@@ -15,6 +15,7 @@
 #include "style/StyleStore.h"
 #include "text/TextPreflight.h"
 #include "text/TextResolve.h"
+#include "text/TextShaper.h"
 #include "utils/ScopedProfiler.h"
 #include "yoga/YGNode.h"
 #include "yoga/YGNodeLayout.h"
@@ -1011,6 +1012,80 @@ namespace mocca
 		}
 	}
 
+	void Surface::SetNodeUnitDeps(detail::NodeId id, std::uint8_t deps)
+	{
+		if ((deps & styles::ViewportDependencyMask) != 0)
+		{
+			_viewportNodes.insert(id);
+		}
+		else
+		{
+			_viewportNodes.erase(id);
+		}
+
+		if ((deps & styles::RootDependencyMask) != 0)
+		{
+			_rootNodes.insert(id);
+		}
+		else
+		{
+			_rootNodes.erase(id);
+		}
+	}
+
+	void Surface::_invalidateUnitNodes(
+		std::unordered_set<detail::NodeId>& nodes,
+		std::uint8_t mask
+	)
+	{
+		for (auto it = nodes.begin(); it != nodes.end();)
+		{
+			detail::Node* node = detail::Node::FindNodeById(_root.get(), *it);
+			if (node == nullptr)
+			{
+				it = nodes.erase(it);
+				continue;
+			}
+
+			if ((node->UnitDeps & mask) != 0)
+			{
+				node->StyleDirty = true;
+				node->MarkStyleUp();
+				_relayout = true;
+			}
+			++it;
+		}
+	}
+
+	void Surface::_trackRootBasis()
+	{
+		if (_root == nullptr)
+		{
+			return;
+		}
+
+		const auto& rootStyle = _root->ResolveStyle();
+		float rootSize = rootStyle.Inherited.FontSize.Value;
+		auto rootFont =
+			mtext::detail::TextShaper::ResolveFontMetrics(rootStyle, rootSize);
+		rootFont.LineHeight = styles::detail::resolveUsedLineHeight(
+			rootStyle.Inherited.LineHeight,
+			rootFont,
+			rootSize
+		);
+
+		if (rootSize == _rootFontSize && rootFont == _rootFont &&
+			rootFont.LineHeight == _rootLineHeight)
+		{
+			return;
+		}
+
+		_rootFontSize = rootSize;
+		_rootFont = rootFont;
+		_rootLineHeight = rootFont.LineHeight;
+		_invalidateUnitNodes(_rootNodes, styles::RootDependencyMask);
+	}
+
 	void Surface::_advanceAnimations(double dt)
 	{
 		_layoutAnimating = false;
@@ -1019,6 +1094,16 @@ namespace mocca
 
 		_syncStyleSheets();
 
+		if (_desc.Width != _viewportWidth || _desc.Height != _viewportHeight)
+		{
+			_viewportWidth = _desc.Width;
+			_viewportHeight = _desc.Height;
+			_invalidateUnitNodes(
+				_viewportNodes,
+				styles::ViewportDependencyMask
+			);
+		}
+
 		_root->ComputeStyle(
 			inherited != nullptr
 				? *inherited
@@ -1026,6 +1111,7 @@ namespace mocca
 			dt,
 			0
 		);
+		_trackRootBasis();
 
 		_preflightText();
 		_ensureRootYogaNode();
@@ -1044,6 +1130,33 @@ namespace mocca
 
 		bool autoResized = _desc.Width != layoutWidthBefore ||
 						   _desc.Height != layoutHeightBefore;
+		if (autoResized && !_viewportNodes.empty() &&
+			(_desc.Width != _viewportWidth || _desc.Height != _viewportHeight))
+		{
+			_viewportWidth = _desc.Width;
+			_viewportHeight = _desc.Height;
+			_invalidateUnitNodes(
+				_viewportNodes,
+				styles::ViewportDependencyMask
+			);
+			if (_root->SubtreeStyleDirty)
+			{
+				_root->ComputeStyle(
+					inherited != nullptr ? *inherited
+										 : styles::detail::styleStore().Resolve(
+											   styles::DefaultStyleId
+										   ),
+					dt,
+					0
+				);
+				_trackRootBasis();
+				_preflightText();
+				_ensureRootYogaNode();
+				_layoutTree(false);
+				autoResized = _desc.Width != _lastLayoutWidth ||
+							  _desc.Height != _lastLayoutHeight;
+			}
+		}
 		_lastLayoutWidth = _desc.Width;
 		_lastLayoutHeight = _desc.Height;
 		_hasLayoutSize = true;

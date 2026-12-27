@@ -909,6 +909,11 @@ namespace mocca::detail
 			parent,
 			ctx.ParentFontSize
 		);
+		ctx.ParentFont.LineHeight = styles::detail::resolveUsedLineHeight(
+			parent.Inherited.LineHeight,
+			ctx.ParentFont,
+			ctx.ParentFontSize
+		);
 		ctx.RootFont = ctx.ParentFont;
 		if (node.Surface != nullptr)
 		{
@@ -923,6 +928,11 @@ namespace mocca::detail
 				ctx.RootFontSize = rootStyle.Inherited.FontSize.Value;
 				ctx.RootFont = mtext::detail::TextShaper::ResolveFontMetrics(
 					rootStyle,
+					ctx.RootFontSize
+				);
+				ctx.RootFont.LineHeight = styles::detail::resolveUsedLineHeight(
+					rootStyle.Inherited.LineHeight,
+					ctx.RootFont,
 					ctx.RootFontSize
 				);
 			}
@@ -1102,6 +1112,21 @@ namespace mocca::detail
 		}
 	}
 
+	void Node::RefreshUnitDeps()
+	{
+		uint8_t deps = Declared.Dependencies() |
+					   styles::computeStyleDependencies(RuntimeStyle.Entries());
+		if (deps == UnitDeps)
+		{
+			return;
+		}
+		UnitDeps = deps;
+		if (Surface != nullptr)
+		{
+			Surface->SetNodeUnitDeps(Id, deps);
+		}
+	}
+
 	void Node::ComputeStyle(
 		const styles::ComputedStyle& parentComputed,
 		double dt,
@@ -1110,6 +1135,7 @@ namespace mocca::detail
 	)
 	{
 		mc_profileFunction();
+		RefreshUnitDeps();
 
 		bool needGoal = StyleDirty || !Styled ||
 						(DepGroups & parentChangedGroups) != 0;

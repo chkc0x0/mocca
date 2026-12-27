@@ -197,6 +197,29 @@ TEST(UnitsTest, PropertyUnitMetadata)
 	EXPECT_FALSE(propertyHasLength<StyleProperty::BackgroundColor>());
 }
 
+TEST(UnitsTest, StyleSetTracksUnitDependencies)
+{
+	mocca::Application app("mocca.test.units");
+	StyleSet set(
+		StyleList{
+			Width(vw(50.0F)),
+			Height(em(2.0F)),
+			PaddingTop(ex(1.0F)),
+			MarginLeft(rem(1.0F)),
+			BorderTop(rlh(1.0F)),
+			Translate(em(1.0F), ch(2.0F)),
+		}
+	);
+
+	using D = StyleDependency;
+	auto deps = set.Dependencies();
+	EXPECT_NE(deps & static_cast<std::uint8_t>(D::Viewport), 0);
+	EXPECT_NE(deps & static_cast<std::uint8_t>(D::Em), 0);
+	EXPECT_NE(deps & static_cast<std::uint8_t>(D::FontMetrics), 0);
+	EXPECT_NE(deps & static_cast<std::uint8_t>(D::Rem), 0);
+	EXPECT_NE(deps & static_cast<std::uint8_t>(D::RootLine), 0);
+}
+
 TEST(UnitsTest, CascadeResolvesLayoutPaintTransformLengths)
 {
 	mocca::Application app("mocca.test.units");

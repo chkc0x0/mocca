@@ -8,6 +8,30 @@
 
 namespace mocca::styles
 {
+	enum class StyleDependency : std::uint8_t
+	{
+		None = 0,
+		Em = 1U << 0,
+		Rem = 1U << 1,
+		FontMetrics = 1U << 2,
+		RootMetrics = 1U << 3,
+		LineHeight = 1U << 4,
+		RootLine = 1U << 5,
+		Viewport = 1U << 6,
+		Container = 1U << 7,
+	};
+
+	inline constexpr std::uint8_t ViewportDependencyMask =
+		static_cast<std::uint8_t>(StyleDependency::Viewport) |
+		static_cast<std::uint8_t>(StyleDependency::Container);
+	inline constexpr std::uint8_t RootDependencyMask =
+		static_cast<std::uint8_t>(StyleDependency::Rem) |
+		static_cast<std::uint8_t>(StyleDependency::RootMetrics) |
+		static_cast<std::uint8_t>(StyleDependency::RootLine);
+
+	auto computeStyleDependencies(std::span<const StyleEntry> entries)
+		-> std::uint8_t;
+
 	enum class StyleChange : std::uint8_t
 	{
 		Added,
@@ -29,6 +53,11 @@ namespace mocca::styles
 		[[nodiscard]] auto DependentGroups() const -> std::uint8_t
 		{
 			return _depGroups;
+		}
+
+		[[nodiscard]] auto Dependencies() const -> std::uint8_t
+		{
+			return _depUnits;
 		}
 
 		[[nodiscard]] auto Find(StyleProperty p) const -> const StyleEntry*;
@@ -66,5 +95,6 @@ namespace mocca::styles
 	private:
 		std::vector<StyleEntry> _entries;
 		std::uint8_t _depGroups = InheritedGroupBit;
+		std::uint8_t _depUnits = 0;
 	};
 }

@@ -130,19 +130,11 @@ namespace mocca::styles
 			);
 		}
 
-		float normalLine = ctx.OwnFont.NormalLineHeight > 0.0F
-							   ? ctx.OwnFont.NormalLineHeight
-							   : ctx.OwnFontSize * 1.2F;
-		float usedLine = normalLine;
-		if (const auto* number = std::get_if<float>(&lineHeight))
-		{
-			usedLine = *number * ctx.OwnFontSize;
-		}
-		else if (const auto* length = std::get_if<Length>(&lineHeight))
-		{
-			usedLine = length->Value;
-		}
-		ctx.OwnFont.LineHeight = usedLine;
+		ctx.OwnFont.LineHeight = detail::resolveUsedLineHeight(
+			lineHeight,
+			ctx.OwnFont,
+			ctx.OwnFontSize
+		);
 
 #undef mc_styleProperty
 #define mc_styleProperty(name, ...)                                            \

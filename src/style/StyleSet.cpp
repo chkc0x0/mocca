@@ -1,10 +1,76 @@
 #include "style/StyleSet.h"
-#include "utils/ScopedProfiler.h"
+#include "core/Application.h"
 #include <algorithm>
 #include <cstring>
 
 namespace mocca::styles
 {
+	auto dependencyForLength(const Length& length) -> std::uint8_t
+	{
+		switch (length.Unit)
+		{
+		case LengthUnit::Em:
+			return static_cast<std::uint8_t>(StyleDependency::Em);
+		case LengthUnit::Rem:
+			return static_cast<std::uint8_t>(StyleDependency::Rem);
+		case LengthUnit::Ex:
+		case LengthUnit::Cap:
+		case LengthUnit::Ch:
+		case LengthUnit::Ic:
+			return static_cast<std::uint8_t>(StyleDependency::FontMetrics);
+		case LengthUnit::Rex:
+		case LengthUnit::Rcap:
+		case LengthUnit::Rch:
+		case LengthUnit::Ric:
+			return static_cast<std::uint8_t>(StyleDependency::RootMetrics);
+		case LengthUnit::Lh:
+			return static_cast<std::uint8_t>(StyleDependency::LineHeight);
+		case LengthUnit::Rlh:
+			return static_cast<std::uint8_t>(StyleDependency::RootLine);
+		default:
+			if (detail::isViewportUnit(length.Unit))
+			{
+				return static_cast<std::uint8_t>(StyleDependency::Viewport);
+			}
+			if (detail::isContainerUnit(length.Unit))
+			{
+				return static_cast<std::uint8_t>(
+					static_cast<std::uint8_t>(StyleDependency::Container) |
+					static_cast<std::uint8_t>(StyleDependency::Viewport)
+				);
+			}
+			return 0;
+		}
+	}
+
+	auto computeStyleDependencies(std::span<const StyleEntry> entries)
+		-> std::uint8_t
+	{
+		std::uint8_t deps = 0;
+		for (const auto& entry : entries)
+		{
+			if (entry.Type == StyleValueType::Length)
+			{
+				deps |= dependencyForLength(entry.Payload.Length);
+			}
+			else if (
+				entry.Type == StyleValueType::Handle &&
+				entry.Payload.Handle != 0 &&
+				(entry.Prop == StyleProperty::Translate ||
+				 entry.Prop == StyleProperty::TransformOrigin) &&
+				Application::main != nullptr
+			)
+			{
+				const auto& vector = detail::resolveVector2Length(
+					entry.Payload.Handle
+				);
+				deps |= dependencyForLength(vector.X);
+				deps |= dependencyForLength(vector.Y);
+			}
+		}
+		return deps;
+	}
+
 	auto computeDependentGroups(std::span<const StyleEntry> entries)
 		-> std::uint8_t
 	{
@@ -50,11 +116,13 @@ namespace mocca::styles
 				src.size() * sizeof(StyleEntry)
 			);
 			_depGroups = computeDependentGroups(_entries);
+			_depUnits = computeStyleDependencies(_entries);
 			return true;
 		}
 
 		_entries = std::vector<StyleEntry>(src.begin(), src.end());
 		_depGroups = computeDependentGroups(_entries);
+		_depUnits = computeStyleDependencies(_entries);
 		return true;
 	}
 

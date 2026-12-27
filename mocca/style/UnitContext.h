@@ -1,5 +1,6 @@
 #pragma once
 #include "Length.h"
+#include "StyleValue.h"
 
 namespace mocca::styles::detail
 {
@@ -11,6 +12,8 @@ namespace mocca::styles::detail
 		float IdeographicAdvance = 0.0F;
 		float NormalLineHeight = 0.0F;
 		float LineHeight = 0.0F;
+
+		auto operator==(const FontMetrics&) const -> bool = default;
 	};
 
 	struct UnitContext
@@ -47,6 +50,27 @@ namespace mocca::styles::detail
 		if (font.LineHeight > 0.0F)
 		{
 			return font.LineHeight;
+		}
+		if (font.NormalLineHeight > 0.0F)
+		{
+			return font.NormalLineHeight;
+		}
+		return fontSize * 1.2F;
+	}
+
+	inline auto resolveUsedLineHeight(
+		const LineHeightType& value,
+		const FontMetrics& font,
+		float fontSize
+	) -> float
+	{
+		if (const auto* number = std::get_if<float>(&value))
+		{
+			return *number * fontSize;
+		}
+		if (const auto* length = std::get_if<Length>(&value))
+		{
+			return length->Value;
 		}
 		if (font.NormalLineHeight > 0.0F)
 		{

@@ -841,4 +841,92 @@ namespace mtest
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(child->YogaNode), 40.0F);
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 40.0F);
 	}
+
+	TEST_F(LayoutTest, ViewportResizeInvalidatesNodes)
+	{
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 300, .Title = "viewport-invalidation"},
+			[]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(px(200.0F)),
+							Height(px(100.0F)),
+							FlexDirection(FlexDirections::Column),
+						},
+					.Children = {
+						mocca::box({
+							.Style =
+								{
+									Width(vw(50.0F)),
+									Height(px(10.0F)),
+								},
+						}),
+						mocca::box({
+							.Style = {
+								Width(px(50.0F)),
+								Height(px(10.0F)),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick();
+		ASSERT_NE(s->Tree(), nullptr);
+		ASSERT_EQ(s->Tree()->Children.size(), 2U);
+		auto* viewportChild = s->Tree()->Children[0].get();
+		auto* staticChild = s->Tree()->Children[1].get();
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(viewportChild->YogaNode), 200.0F);
+		auto staticStyle = staticChild->Style;
+
+		s->SetFrame({.X = 0, .Y = 0, .Width = 800, .Height = 300});
+		Tick();
+
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(viewportChild->YogaNode), 400.0F);
+		EXPECT_EQ(staticChild->Style, staticStyle);
+		EXPECT_FALSE(staticChild->StyleDirty);
+	}
+
+	TEST_F(LayoutTest, RootFontSizeChangeUpdatesRemNodes)
+	{
+		static float rootFont = 20.0F;
+		rootFont = 20.0F;
+
+		auto* s = AddSurface(
+			{.Width = 200, .Height = 200, .Title = "root-rem"},
+			[]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(px(200.0F)),
+							Height(px(200.0F)),
+							FontSize(px(rootFont)),
+						},
+					.Children = {
+						mocca::box({
+							.Style = {
+								Width(px(10.0F)),
+								Height(rem(2.0F)),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick();
+		ASSERT_NE(s->Tree(), nullptr);
+		ASSERT_EQ(s->Tree()->Children.size(), 1U);
+		auto* child = s->Tree()->Children[0].get();
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 40.0F);
+
+		rootFont = 30.0F;
+		s->MarkDirty();
+		Tick();
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 60.0F);
+	}
 }

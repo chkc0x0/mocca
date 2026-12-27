@@ -152,6 +152,7 @@ namespace mocca::detail
 
 		bool Styled = false;
 		uint8_t DepGroups = styles::InheritedGroupBit;
+		uint8_t UnitDeps = 0;
 		uint8_t ChangedGroups = 0;
 		bool StyleDirty = false;
 		bool YogaDirty = true;
@@ -187,7 +188,7 @@ namespace mocca::detail
 		FlipTiming FlipCfg;
 		Rectangle SubtreeBounds{};
 		Rectangle ContentBounds{};
-		
+
 		std::shared_ptr<const gfx::Path> Shape;
 
 		std::shared_ptr<EventView> Events;
@@ -337,6 +338,7 @@ namespace mocca::detail
 		auto AdvanceFlips(double dt, bool suppressStart, bool& anyActive)
 			-> bool;
 		void ApplyLayoutStyles() const;
+		void RefreshUnitDeps();
 		void ComputeStyle(
 			const styles::ComputedStyle& parentComputed,
 			double dt,
@@ -349,10 +351,8 @@ namespace mocca::detail
 			double dt
 		) -> std::uint8_t;
 
-		void DispatchTransitionEvent(
-			EventType type,
-			const TransitionEvent& event
-		);
+		void
+		DispatchTransitionEvent(EventType type, const TransitionEvent& event);
 		void AdvancePartTransitions(double dt, bool& anyActive);
 
 		[[nodiscard]] auto ResolvePartStyle(const Part& part) const
