@@ -136,25 +136,12 @@ namespace mocca
 
 	namespace detail
 	{
-		inline auto
-		resolveLength(const styles::Length& value, float basis, float emBasis)
+		inline auto resolveLength(const styles::Length& value, float basis)
 			-> float
 		{
-			switch (value.Unit)
-			{
-			case styles::LengthUnit::Percent:
-				return value.Value / 100.0F * basis;
-			case styles::LengthUnit::Em:
-				return value.Value * emBasis;
-			case styles::LengthUnit::Rem:
-				return value.Value * styles::RootFontSize;
-			case styles::LengthUnit::Pixels:
-				break;
-			default:
-				break;
-			}
-
-			return value.Value;
+			return value.Unit == styles::LengthUnit::Percent
+					   ? value.Value / 100.0F * basis
+					   : value.Value;
 		}
 
 		inline auto specifiedLength(
@@ -171,8 +158,7 @@ namespace mocca
 
 		inline auto resolvedLength(
 			const std::optional<styles::Length>& value,
-			float basis,
-			float emBasis
+			float basis
 		) -> std::optional<float>
 		{
 			if (!value.has_value())
@@ -180,7 +166,7 @@ namespace mocca
 				return std::nullopt;
 			}
 
-			return resolveLength(*value, basis, emBasis);
+			return resolveLength(*value, basis);
 		}
 	}
 
@@ -196,7 +182,6 @@ namespace mocca
 			float refPos,
 			float refSize,
 			float intrinsic,
-			float emBasis,
 			const styles::EnumValue<styles::Length>& marginStart = {},
 			const styles::EnumValue<styles::Length>& marginEnd = {},
 			bool allowOvershoot = false

@@ -60,8 +60,7 @@ namespace mtest
 			std::nullopt,
 			100.0F,
 			50.0F,
-			50.0F,
-			16.0F
+			50.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 104.0F);
@@ -76,8 +75,7 @@ namespace mtest
 			std::nullopt,
 			100.0F,
 			50.0F,
-			10.0F,
-			16.0F
+			10.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 134.0F);
@@ -92,8 +90,7 @@ namespace mtest
 			Length{8.0F},
 			0.0F,
 			50.0F,
-			50.0F,
-			16.0F
+			50.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 4.0F);
@@ -108,8 +105,7 @@ namespace mtest
 			percent(50.0F),
 			0.0F,
 			200.0F,
-			0.0F,
-			16.0F
+			0.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 50.0F);
@@ -124,8 +120,7 @@ namespace mtest
 			std::nullopt,
 			10.0F,
 			100.0F,
-			100.0F,
-			16.0F
+			100.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 8.0F);
@@ -140,8 +135,7 @@ namespace mtest
 			std::nullopt,
 			0.0F,
 			50.0F,
-			50.0F,
-			16.0F
+			50.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Size, 0.0F);
@@ -156,7 +150,6 @@ namespace mtest
 			0.0F,
 			33.0F,
 			33.0F,
-			16.0F,
 			Length{2.0F},
 			Length{2.0F}
 		);
@@ -174,7 +167,6 @@ namespace mtest
 			0.0F,
 			33.0F,
 			33.0F,
-			16.0F,
 			Length{2.0F},
 			Length{2.0F}
 		);
@@ -192,7 +184,6 @@ namespace mtest
 			0.0F,
 			33.0F,
 			33.0F,
-			16.0F,
 			Length{2.0F},
 			Length{2.0F},
 			true
@@ -211,7 +202,6 @@ namespace mtest
 			0.0F,
 			33.0F,
 			33.0F,
-			16.0F,
 			Length{2.0F},
 			Length{2.0F}
 		);
@@ -231,7 +221,6 @@ namespace mtest
 			0.0F,
 			100.0F,
 			100.0F,
-			16.0F,
 			autoMargin,
 			autoMargin
 		);
@@ -248,8 +237,7 @@ namespace mtest
 			Length{500.0F},
 			0.0F,
 			100.0F,
-			100.0F,
-			16.0F
+			100.0F
 		);
 
 		EXPECT_FLOAT_EQ(axis.Pos, 0.0F);

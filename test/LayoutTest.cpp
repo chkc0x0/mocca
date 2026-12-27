@@ -803,4 +803,42 @@ namespace mtest
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(leaf->YogaNode), 120.0F);
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(leaf->YogaNode), 60.0F);
 	}
+
+	TEST_F(LayoutTest, ViewportRelativeUnits)
+	{
+		auto* s = AddSurface(
+			{.Width = 400, .Height = 300, .Title = "units"},
+			[]() -> Element
+			{
+				return mocca::box({
+					.Style =
+						{
+							Width(vw(50.0F)),
+							Height(vh(50.0F)),
+							FontSize(px(20.0F)),
+						},
+					.Children = {
+						mocca::box({
+							.Style = {
+								Width(em(2.0F)),
+								Height(rem(2.0F)),
+							},
+						}),
+					},
+				});
+			}
+		);
+
+		Tick();
+
+		ASSERT_NE(s->Tree(), nullptr);
+		auto* root = s->Tree();
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(root->YogaNode), 200.0F);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(root->YogaNode), 150.0F);
+
+		ASSERT_EQ(root->Children.size(), 1U);
+		auto* child = root->Children[0].get();
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(child->YogaNode), 40.0F);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 32.0F);
+	}
 }

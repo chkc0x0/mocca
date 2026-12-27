@@ -1,4 +1,5 @@
 #include "style/PaintApply.h"
+#include "core/Logger.h"
 #include "style/ComputedStyle.h"
 #include "style/StyleValue.h"
 #include <algorithm>
@@ -7,6 +8,12 @@ namespace mocca::styles::detail
 {
 	auto resolveLengthPx(const Length& value, float basis) -> float
 	{
+		mc_assert(
+			value.Unit == LengthUnit::Pixels ||
+				value.Unit == LengthUnit::Percent,
+			"unresolved length unit {} reached paint",
+			static_cast<int>(value.Unit)
+		);
 		return value.Unit == LengthUnit::Percent ? value.Value * basis / 100.0F
 												 : value.Value;
 	}
@@ -52,21 +59,14 @@ namespace mocca::styles::detail::applying::paint
 		return std::max(0.0F, resolveLengthPx(value, basis));
 	}
 
-	void applyBackgroundColor(
-		BoxVisual& d,
-		const Color& value,
-		const PaintContext&
-	)
+	void
+	applyBackgroundColor(BoxVisual& d, const Color& value, const PaintContext&)
 	{
 		d.HasFill = value.A > 0;
 		d.Fill = gfx::Paint::Fill(value);
 	}
 
-	void applyBorderColor(
-		BoxVisual& d,
-		const Color& value,
-		const PaintContext&
-	)
+	void applyBorderColor(BoxVisual& d, const Color& value, const PaintContext&)
 	{
 		d.BorderColor = value;
 	}
@@ -128,11 +128,16 @@ namespace mocca::styles::detail::applying::paint
 		d.HasImage = !d.Images.empty();
 	}
 
-	void applyTransition(BoxVisual& /**/, const uint32_t& /**/, const PaintContext& /**/)
+	void applyTransition(
+		BoxVisual& /**/,
+		const uint32_t& /**/,
+		const PaintContext& /**/
+	)
 	{
 	}
 
-	void applyOpacity(BoxVisual& d, const float& value, const PaintContext& /**/)
+	void
+	applyOpacity(BoxVisual& d, const float& value, const PaintContext& /**/)
 	{
 		d.Opacity = std::clamp(value, 0.0F, 1.0F);
 	}
@@ -155,8 +160,11 @@ namespace mocca::styles::detail::applying::paint
 		d.HasOutline = d.Outline.Width > 0 && d.Outline.Tint.A > 0;
 	}
 
-	void
-	applyOutlineColor(BoxVisual& d, const Color& value, const PaintContext& /**/)
+	void applyOutlineColor(
+		BoxVisual& d,
+		const Color& value,
+		const PaintContext& /**/
+	)
 	{
 		d.Outline.Tint = value;
 		d.HasOutline = d.Outline.Width > 0 && d.Outline.Tint.A > 0;
@@ -177,21 +185,15 @@ namespace mocca::styles::detail::applying::paint
 			resolveLengthPx(value, std::min(ctx.Width, ctx.Height));
 	}
 
-	void applyBorderTop(
-		BoxVisual& d,
-		const Length& value,
-		const PaintContext& ctx
-	)
+	void
+	applyBorderTop(BoxVisual& d, const Length& value, const PaintContext& ctx)
 	{
 		d.Border.Top = resolveBorderWidth(value, ctx.Height, d.SizeDependent);
 		d.HasBorder = d.BorderColor.A > 0 && anyBorder(d.Border);
 	}
 
-	void applyBorderRight(
-		BoxVisual& d,
-		const Length& value,
-		const PaintContext& ctx
-	)
+	void
+	applyBorderRight(BoxVisual& d, const Length& value, const PaintContext& ctx)
 	{
 		d.Border.Right = resolveBorderWidth(value, ctx.Width, d.SizeDependent);
 		d.HasBorder = d.BorderColor.A > 0 && anyBorder(d.Border);
@@ -208,11 +210,8 @@ namespace mocca::styles::detail::applying::paint
 		d.HasBorder = d.BorderColor.A > 0 && anyBorder(d.Border);
 	}
 
-	void applyBorderLeft(
-		BoxVisual& d,
-		const Length& value,
-		const PaintContext& ctx
-	)
+	void
+	applyBorderLeft(BoxVisual& d, const Length& value, const PaintContext& ctx)
 	{
 		d.Border.Left = resolveBorderWidth(value, ctx.Width, d.SizeDependent);
 		d.HasBorder = d.BorderColor.A > 0 && anyBorder(d.Border);
@@ -264,7 +263,8 @@ namespace mocca::styles::detail::applying::paint
 
 namespace mocca::styles
 {
-	auto resolveBoxVisual(const ComputedStyle& style, float w, float h) -> BoxVisual
+	auto resolveBoxVisual(const ComputedStyle& style, float w, float h)
+		-> BoxVisual
 	{
 		BoxVisual visual{};
 		const detail::applying::paint::PaintContext ctx{
@@ -277,11 +277,11 @@ namespace mocca::styles
 		mc_renderPropertiesReset
 #undef mc_styleProperty
 
-		detail::applying::paint::applyBorderTop(
-			visual,
-			style.LayoutSpacing.BorderTop,
-			ctx
-		);
+			detail::applying::paint::applyBorderTop(
+				visual,
+				style.LayoutSpacing.BorderTop,
+				ctx
+			);
 		detail::applying::paint::applyBorderRight(
 			visual,
 			style.LayoutSpacing.BorderRight,

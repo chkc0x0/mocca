@@ -7,9 +7,19 @@
 
 namespace mocca::styles::detail::applying::layout
 {
+	void assertResolved(const Length& len)
+	{
+		mc_assert(
+			len.Unit == LengthUnit::Pixels || len.Unit == LengthUnit::Percent,
+			"unresolved length unit {} reached layout",
+			static_cast<int>(len.Unit)
+		);
+	}
+
 	template <typename PxSetter, typename PctSetter>
 	void applyLength(const Length& len, PxSetter setPx, PctSetter setPct)
 	{
+		assertResolved(len);
 		if (len.Unit == LengthUnit::Percent)
 		{
 			setPct(len.Value);
@@ -331,6 +341,7 @@ namespace mocca::styles::detail::applying::layout
 
 	void applyPadding(YGNodeRef ref, Length value, YGEdge edge)
 	{
+		assertResolved(value);
 		if (value.Unit == LengthUnit::Percent)
 		{
 			YGNodeStyleSetPaddingPercent(ref, edge, value.Value);
@@ -370,6 +381,7 @@ namespace mocca::styles::detail::applying::layout
 
 				if constexpr (std::is_same_v<T, Length>)
 				{
+					assertResolved(arg);
 					if (arg.Unit == LengthUnit::Percent)
 					{
 						YGNodeStyleSetMarginPercent(ref, edge, arg.Value);
@@ -468,6 +480,7 @@ namespace mocca::styles::detail::applying::layout
 
 	void applyBorder(YGNode* ref, Length value, YGEdge edge)
 	{
+		assertResolved(value);
 		if (value.Unit == LengthUnit::Percent)
 		{
 			mc_info("percentages are not allowed in Border");
@@ -573,6 +586,7 @@ namespace mocca::styles::detail::applying::layout
 
 	void applyGap(YGNodeRef ref, Length value, YGGutter axis)
 	{
+		assertResolved(value);
 		if (value.Unit == LengthUnit::Percent)
 		{
 			YGNodeStyleSetGapPercent(ref, axis, value.Value);
@@ -602,6 +616,7 @@ namespace mocca::styles::detail::applying::layout
 
 				if constexpr (std::is_same_v<T, Length>)
 				{
+					assertResolved(arg);
 					if (arg.Unit == LengthUnit::Percent)
 					{
 						YGNodeStyleSetPositionPercent(ref, edge, arg.Value);

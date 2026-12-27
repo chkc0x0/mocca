@@ -16,6 +16,7 @@
 #include "style/StyleStore.h"
 #include "style/PaintApply.h"
 #include "style/StyleHelpers.h"
+#include "style/UnitContext.h"
 #include "utils/ScopedProfiler.h"
 #include "yoga/YGNode.h"
 #include "yoga/YGNodeLayout.h"
@@ -164,27 +165,6 @@ namespace mocca::detail
 		SyncYogaChildren();
 	}
 
-	static auto ResolveTransformLength(
-		const styles::Length& value,
-		float basis,
-		float emBasis
-	) -> float
-	{
-		switch (value.Unit)
-		{
-		case styles::LengthUnit::Percent:
-			return value.Value / 100.0F * basis;
-		case styles::LengthUnit::Em:
-			return value.Value * emBasis;
-		case styles::LengthUnit::Rem:
-			return value.Value * styles::RootFontSize;
-		case styles::LengthUnit::Pixels:
-			break;
-		}
-
-		return value.Value;
-	}
-
 	static auto ComputeNodeTransform(const Node& node, const Rectangle& box)
 		-> gfx::Matrix
 	{
@@ -210,11 +190,10 @@ namespace mocca::detail
 			);
 		}
 
-		float emBasis = style.Inherited.FontSize.Value;
 		auto resolveX = [&](const styles::Length& value) -> float
-		{ return ResolveTransformLength(value, box.Width, emBasis); };
+		{ return styles::detail::resolveLengthPx(value, box.Width); };
 		auto resolveY = [&](const styles::Length& value) -> float
-		{ return ResolveTransformLength(value, box.Height, emBasis); };
+		{ return styles::detail::resolveLengthPx(value, box.Height); };
 
 		float originX = resolveX(transform.TransformOrigin.X);
 		float originY = resolveY(transform.TransformOrigin.Y);
@@ -916,15 +895,40 @@ namespace mocca::detail
 #undef mc_styleProperty
 	}
 
+	static auto MakeUnitContext(
+		const Node& node,
+		const styles::ComputedStyle& parent
+	) -> styles::detail::UnitContext
+	{
+		styles::detail::UnitContext ctx;
+		ctx.ParentFontSize = parent.Inherited.FontSize.Value;
+		ctx.OwnFontSize = ctx.ParentFontSize;
+		ctx.RootFontSize = styles::RootFontSize;
+		if (node.Surface != nullptr)
+		{
+			Vector2 viewport = node.Surface->ViewportSize();
+			ctx.ViewportWidth = viewport.X;
+			ctx.ViewportHeight = viewport.Y;
+			ctx.SmallViewportWidth = viewport.X;
+			ctx.SmallViewportHeight = viewport.Y;
+		}
+		return ctx;
+	}
+
 	static auto CascadeNodeTarget(
 		const styles::StyleSet& declared,
 		const styles::StyleList& runtime,
-		const styles::ComputedStyle& parent
+		const styles::ComputedStyle& parent,
+		const styles::detail::UnitContext& unitContext
 	) -> styles::ComputedStyle
 	{
 		if (runtime.Empty())
 		{
-			return styles::ComputedStyle::Cascade(declared, parent);
+			return styles::ComputedStyle::Cascade(
+				declared,
+				parent,
+				unitContext
+			);
 		}
 
 		styles::StyleList combined;
@@ -933,7 +937,11 @@ namespace mocca::detail
 			combined.Add(entry);
 		}
 		combined.Add(runtime);
-		return styles::ComputedStyle::Cascade(combined.Entries(), parent);
+		return styles::ComputedStyle::Cascade(
+			combined.Entries(),
+			parent,
+			unitContext
+		);
 	}
 
 	void
@@ -1111,8 +1119,12 @@ namespace mocca::detail
 
 		if (needGoal || animating)
 		{
-			styles::ComputedStyle target =
-				CascadeNodeTarget(Declared, RuntimeStyle, parentComputed);
+			styles::ComputedStyle target = CascadeNodeTarget(
+				Declared,
+				RuntimeStyle,
+				parentComputed,
+				MakeUnitContext(*this, parentComputed)
+			);
 			resolveFlipTiming(target, nextFlip);
 			changed = advanceStyleTarget(*this, target, dt);
 		}
@@ -2170,7 +2182,8 @@ namespace mocca::detail
 
 				styles::ComputedStyle target = styles::ComputedStyle::Cascade(
 					declarations.Entries(),
-					parentStyle
+					parentStyle,
+					MakeUnitContext(*this, parentStyle)
 				);
 
 				advancePartStyle(
@@ -2782,18 +2795,16 @@ namespace mocca::detail
 	auto partEdgeSize(
 		const styles::Length& padding,
 		const styles::Length& border,
-		float basis,
-		float emBasis
+		float basis
 	) -> float
 	{
-		return detail::resolveLength(padding, basis, emBasis) +
-			   detail::resolveLength(border, basis, emBasis);
+		return detail::resolveLength(padding, basis) +
+			   detail::resolveLength(border, basis);
 	}
 
 	auto resolvePartBox(
 		const styles::ComputedStyle& style,
 		const Rectangle& reference,
-		float emBasis,
 		bool allowOvershoot
 	) -> PartBox
 	{
@@ -2804,7 +2815,6 @@ namespace mocca::detail
 			reference.X,
 			reference.Width,
 			reference.Width,
-			emBasis,
 			style.LayoutSpacing.MarginLeft,
 			style.LayoutSpacing.MarginRight,
 			allowOvershoot
@@ -2817,7 +2827,6 @@ namespace mocca::detail
 			reference.Y,
 			reference.Height,
 			reference.Height,
-			emBasis,
 			style.LayoutSpacing.MarginTop,
 			style.LayoutSpacing.MarginBottom,
 			allowOvershoot
@@ -2833,26 +2842,22 @@ namespace mocca::detail
 		float left = partEdgeSize(
 			style.LayoutSpacing.PaddingLeft,
 			style.LayoutSpacing.BorderLeft,
-			reference.Width,
-			emBasis
+			reference.Width
 		);
 		float right = partEdgeSize(
 			style.LayoutSpacing.PaddingRight,
 			style.LayoutSpacing.BorderRight,
-			reference.Width,
-			emBasis
+			reference.Width
 		);
 		float top = partEdgeSize(
 			style.LayoutSpacing.PaddingTop,
 			style.LayoutSpacing.BorderTop,
-			reference.Height,
-			emBasis
+			reference.Height
 		);
 		float bottom = partEdgeSize(
 			style.LayoutSpacing.PaddingBottom,
 			style.LayoutSpacing.BorderBottom,
-			reference.Height,
-			emBasis
+			reference.Height
 		);
 
 		return {
@@ -2888,7 +2893,8 @@ namespace mocca::detail
 			styles::StyleList declarations = host.ResolvePartStyle(part);
 			resolved = styles::ComputedStyle::Cascade(
 				declarations.Entries(),
-				parentStyle
+				parentStyle,
+				MakeUnitContext(host, parentStyle)
 			);
 			style = &resolved;
 		}
@@ -2910,14 +2916,8 @@ namespace mocca::detail
 			return;
 		}
 
-		float emBasis = style->Inherited.FontSize.Value;
-
-		PartBox layout = resolvePartBox(
-			*style,
-			reference,
-			emBasis,
-			partAnimating(states, key)
-		);
+		PartBox layout =
+			resolvePartBox(*style, reference, partAnimating(states, key));
 		Rectangle rect = layout.Border;
 
 		if (part.Anchor.Tag == PartAnchor::Kind::Caret)

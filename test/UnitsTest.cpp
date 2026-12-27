@@ -1,5 +1,6 @@
+#include "core/Application.h"
+#include "style/ComputedStyle.h"
 #include "style/Length.h"
-#include "style/PropertyUnits.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
 #include "style/UnitContext.h"
@@ -16,9 +17,9 @@ namespace
 		EXPECT_FLOAT_EQ(actual.Value, expected);
 	}
 
-	auto MakeContext() -> UnitContext
+	auto MakeContext() -> detail::UnitContext
 	{
-		UnitContext ctx;
+		detail::UnitContext ctx;
 		ctx.ParentFontSize = 20.0F;
 		ctx.OwnFontSize = 20.0F;
 		ctx.RootFontSize = 16.0F;
@@ -141,8 +142,12 @@ TEST(UnitsTest, ResolvesPercent)
 	EXPECT_EQ(kept.Unit, LengthUnit::Percent);
 	EXPECT_FLOAT_EQ(kept.Value, 25.0F);
 
-	auto resolved =
-		resolveLength(percent(25.0F), ctx, 200.0F, PercentMode::Resolve);
+	auto resolved = resolveLength(
+		percent(25.0F),
+		ctx,
+		200.0F,
+		detail::PercentMode::Resolve
+	);
 	ExpectPx(resolved, 50.0F);
 }
 
@@ -186,4 +191,82 @@ TEST(UnitsTest, PropertyUnitMetadata)
 	EXPECT_TRUE(propertyHasLength<StyleProperty::Width>());
 	EXPECT_TRUE(propertyHasLength<StyleProperty::TransformOrigin>());
 	EXPECT_FALSE(propertyHasLength<StyleProperty::BackgroundColor>());
+}
+
+TEST(UnitsTest, CascadeResolvesLayoutPaintTransformLengths)
+{
+	mocca::Application app("mocca.test.units");
+	auto parent =
+		ComputedStyle::Cascade(StyleList{FontSize(px(20.0F))}, ComputedStyle{});
+
+	detail::UnitContext ctx;
+	ctx.ViewportWidth = 800.0F;
+	ctx.ViewportHeight = 600.0F;
+	ctx.SmallViewportWidth = 800.0F;
+	ctx.SmallViewportHeight = 600.0F;
+	ctx.RootFontSize = 16.0F;
+
+	auto style = ComputedStyle::Cascade(
+		StyleList{
+			FontSize(em(2.0F)),
+			Width(em(2.0F)),
+			Height(vh(50.0F)),
+			PaddingLeft(rem(2.0F)),
+			MarginTop(em(1.0F)),
+			LineHeight(LineHeightType{percent(150.0F)}),
+			LetterSpacing(EnumValue<Length>{em(1.0F)}),
+			Translate(em(1.0F), percent(25.0F)),
+			BorderRadiusTopLeft(percent(50.0F)),
+			OutlineWidth(em(1.0F)),
+			BorderTop(em(1.0F)),
+		},
+		parent,
+		ctx
+	);
+
+	ExpectPx(style.Get<StyleProperty::FontSize>(), 40.0F);
+
+	auto width = std::get<Length>(style.Get<StyleProperty::Width>());
+	ExpectPx(width, 80.0F);
+
+	auto height = std::get<Length>(style.Get<StyleProperty::Height>());
+	ExpectPx(height, 300.0F);
+
+	ExpectPx(style.Get<StyleProperty::PaddingLeft>(), 32.0F);
+	ExpectPx(std::get<Length>(style.Get<StyleProperty::MarginTop>()), 40.0F);
+
+	const auto& lineHeight = std::get<Length>(
+		style.Get<StyleProperty::LineHeight>()
+	);
+	ExpectPx(lineHeight, 60.0F);
+
+	const auto* spacing = std::get_if<Length>(
+		&style.Get<StyleProperty::LetterSpacing>()
+	);
+	ASSERT_NE(spacing, nullptr);
+	ExpectPx(*spacing, 40.0F);
+
+	const auto& translate = style.Get<StyleProperty::Translate>();
+	ExpectPx(translate.X, 40.0F);
+	EXPECT_EQ(translate.Y.Unit, LengthUnit::Percent);
+	EXPECT_FLOAT_EQ(translate.Y.Value, 25.0F);
+
+	const auto& radius = style.Get<StyleProperty::BorderRadiusTopLeft>();
+	EXPECT_EQ(radius.Unit, LengthUnit::Percent);
+	EXPECT_FLOAT_EQ(radius.Value, 50.0F);
+
+	ExpectPx(style.Get<StyleProperty::OutlineWidth>(), 40.0F);
+	ExpectPx(style.Get<StyleProperty::BorderTop>(), 40.0F);
+}
+
+TEST(UnitsTest, CascadeKeepsLayoutPercentDynamic)
+{
+	auto style = ComputedStyle::Cascade(
+		StyleList{Width(percent(50.0F))},
+		ComputedStyle{}
+	);
+
+	auto width = std::get<Length>(style.Get<StyleProperty::Width>());
+	EXPECT_EQ(width.Unit, LengthUnit::Percent);
+	EXPECT_FLOAT_EQ(width.Value, 50.0F);
 }

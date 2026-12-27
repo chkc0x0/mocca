@@ -226,10 +226,10 @@ namespace mocca::styles
 			{
 				return {unit, value};
 			}
-	
+
 			return {LengthUnit::Pixels, value * absoluteUnitScale(unit)};
 		}
-	
+
 		constexpr auto normalizeAbsolute(const Length& length) -> Length
 		{
 			return normalizeAbsolute(length.Unit, length.Value);

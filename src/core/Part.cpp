@@ -10,7 +10,6 @@ namespace mocca
 		float refPos,
 		float refSize,
 		float intrinsic,
-		float emBasis,
 		const styles::EnumValue<styles::Length>& marginStart,
 		const styles::EnumValue<styles::Length>& marginEnd,
 		bool allowOvershoot
@@ -21,14 +20,10 @@ namespace mocca
 
 		auto startMargin = detail::resolvedLength(
 			detail::specifiedLength(marginStart),
-			refSize,
-			emBasis
+			refSize
 		);
-		auto endMargin = detail::resolvedLength(
-			detail::specifiedLength(marginEnd),
-			refSize,
-			emBasis
-		);
+		auto endMargin =
+			detail::resolvedLength(detail::specifiedLength(marginEnd), refSize);
 
 		bool autoStart = !startMargin.has_value();
 		bool autoEnd = !endMargin.has_value();
@@ -36,9 +31,8 @@ namespace mocca
 		float marginStartPx = startMargin.value_or(0.0F);
 		float marginEndPx = endMargin.value_or(0.0F);
 
-		float s = hasStart ? detail::resolveLength(*start, refSize, emBasis)
-						   : 0.0F;
-		float e = hasEnd ? detail::resolveLength(*end, refSize, emBasis) : 0.0F;
+		float s = hasStart ? detail::resolveLength(*start, refSize) : 0.0F;
+		float e = hasEnd ? detail::resolveLength(*end, refSize) : 0.0F;
 
 		bool hasMargin = autoStart || autoEnd || marginStartPx != 0.0F ||
 						 marginEndPx != 0.0F;
@@ -47,7 +41,7 @@ namespace mocca
 		float w = intrinsic;
 		if (size.has_value())
 		{
-			w = detail::resolveLength(*size, refSize, emBasis);
+			w = detail::resolveLength(*size, refSize);
 		}
 		else if (hasStart && hasEnd)
 		{

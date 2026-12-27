@@ -11,6 +11,21 @@
 
 namespace mocca::styles
 {
+	namespace detail
+	{
+		struct UnitContext;
+	}
+
+	enum class PropertyUnitKind : char
+	{
+		None,
+		Layout,
+		FontSize,
+		OwnFontMetric,
+		PaintBox,
+		Transform,
+	};
+
 	using StyleId = std::uint32_t;
 
 	inline constexpr StyleId DefaultStyleId = 0;
@@ -97,9 +112,22 @@ namespace mocca::styles
 		void Apply(const StyleEntry& e, const ComputedStyle& parent);
 		static auto Cascade(const StyleSet& s, const ComputedStyle& parent)
 			-> ComputedStyle;
+
 		static auto Cascade(
 			std::span<const StyleEntry> entries,
 			const ComputedStyle& parent
+		) -> ComputedStyle;
+
+		static auto Cascade(
+			const StyleSet& s,
+			const ComputedStyle& parent,
+			const detail::UnitContext& context
+		) -> ComputedStyle;
+
+		static auto Cascade(
+			std::span<const StyleEntry> entries,
+			const ComputedStyle& parent,
+			const detail::UnitContext& context
 		) -> ComputedStyle;
 
 		template <StyleProperty P>
@@ -131,7 +159,7 @@ namespace mocca::styles
 #undef mc_styleProperty
 #define mc_cat_(a, b) a##b
 #define mc_cat(a, b) mc_cat_(a, b)
-#define mc_styleProperty(name, type, inherits, initial, ...)                   \
+#define mc_styleProperty(name, type, inherits, initial, unitKind)              \
 	template <> struct PropTraits<StyleProperty::name>                         \
 	{                                                                          \
 		using Value = type;                                                    \
@@ -140,6 +168,7 @@ namespace mocca::styles
 		{                                                                      \
 			return initial;                                                    \
 		}                                                                      \
+		static constexpr PropertyUnitKind UnitKind = unitKind;                 \
 		static constexpr StylePropertyGroup Group =                            \
 			StylePropertyGroup::mc_styleGroup;                                 \
 		static constexpr auto Handle = &ComputedStyle::mc_styleGroup;          \
@@ -172,7 +201,18 @@ namespace mocca::styles
 #undef mc_cat
 
 		template <StyleProperty P>
-		auto ComputedStyle::Get() const -> const PropTraits<P>::Value&
+		constexpr auto propertyUnitKindOf() -> PropertyUnitKind
+	{
+		return PropTraits<P>::UnitKind;
+	}
+
+	template <StyleProperty P> constexpr auto propertyHasLength() -> bool
+	{
+		return PropTraits<P>::UnitKind != PropertyUnitKind::None;
+	}
+
+	template <StyleProperty P>
+	auto ComputedStyle::Get() const -> const PropTraits<P>::Value&
 	{
 		using L = PropTraits<P>;
 		return (this->*L::Handle).*L::Field;

@@ -235,6 +235,11 @@ namespace mocca
 			return _desc;
 		}
 
+		[[nodiscard]] auto ViewportSize() const -> Vector2
+		{
+			return {.X = _desc.Width, .Y = _desc.Height};
+		}
+
 		[[nodiscard]] auto GetId() const -> std::string_view
 		{
 			return _desc.Id;

@@ -94,7 +94,7 @@ namespace mocca::styles::detail
 		PercentMode percentMode = PercentMode::Keep
 	) -> Length
 	{
-		return detail::resolveWithBasis(
+		return resolveWithBasis(
 			length,
 			ctx.OwnFontSize,
 			ctx.OwnFont,
@@ -107,7 +107,7 @@ namespace mocca::styles::detail
 	inline auto resolveFontSize(const Length& length, const UnitContext& ctx)
 		-> Length
 	{
-		return detail::resolveWithBasis(
+		return resolveWithBasis(
 			length,
 			ctx.ParentFontSize,
 			ctx.ParentFont,

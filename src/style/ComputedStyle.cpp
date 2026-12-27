@@ -2,108 +2,189 @@
 #include "core/Logger.h"
 #include "anim/Interpolate.h"
 #include "style/StyleHelpers.h"
+#include "style/UnitContext.h"
 #include "utils/ScopedProfiler.h"
 #include <cmath>
 #include <variant>
 
 namespace mocca::styles
 {
-	namespace
+	void resolveMetricValue(
+		Length& value,
+		const detail::UnitContext& ctx,
+		detail::PercentMode mode,
+		float percentBasis
+	)
 	{
-		auto LengthToPx(const Length& l, float emBasis) -> float
+		value = detail::resolveLength(value, ctx, percentBasis, mode);
+	}
+
+	void resolveMetricValue(
+		EnumValue<Length>& value,
+		const detail::UnitContext& ctx,
+		detail::PercentMode mode,
+		float percentBasis
+	)
+	{
+		if (auto* l = std::get_if<Length>(&value))
 		{
-			switch (l.Unit)
-			{
-			case LengthUnit::Percent:
-				return l.Value / 100.0F * emBasis;
-			case LengthUnit::Em:
-				return l.Value * emBasis;
-			case LengthUnit::Rem:
-				return l.Value * RootFontSize;
-			case LengthUnit::Pixels:
-				break;
-			}
-
-			return l.Value;
-		}
-
-		void
-		ResolveRelativeLengths(ComputedStyle& out, const ComputedStyle& parent)
-		{
-			float parentSize = parent.Inherited.FontSize.Value;
-
-			Length& size = out.Inherited.FontSize;
-			if (size.Unit != LengthUnit::Pixels)
-			{
-				size = Length{LengthToPx(size, parentSize)};
-			}
-
-			float ownSize = out.Inherited.FontSize.Value;
-
-			auto& lineHeight = out.Inherited.LineHeight;
-			if (auto* l = std::get_if<Length>(&lineHeight);
-				l != nullptr && l->Unit != LengthUnit::Pixels)
-			{
-				lineHeight = Length{LengthToPx(*l, ownSize)};
-			}
-
-			for (EnumValue<Length>* spacing :
-				 {&out.Inherited.LetterSpacing, &out.Inherited.WordSpacing})
-			{
-				if (auto* l = std::get_if<Length>(spacing);
-					l != nullptr && l->Unit != LengthUnit::Pixels)
-				{
-					*spacing = Length{LengthToPx(*l, ownSize)};
-				}
-			}
-
-			FontWeightType& weight = out.Inherited.FontWeight;
-			float inherited = parent.Inherited.FontWeight.Value;
-			if (weight.Relative)
-			{
-				weight = relativeFontWeight(inherited, weight.Keyword);
-			}
-			weight.Value = clampFontWeight(weight.Value);
-		}
-
-		template <class T> auto StyleEquals(const T& a, const T& b) -> bool
-		{
-			return a == b;
-		}
-
-		inline auto StyleEquals(float a, float b) -> bool
-		{
-			return a == b || (std::isnan(a) && std::isnan(b));
-		}
-
-		inline auto StyleEquals(const Length& a, const Length& b) -> bool
-		{
-			return a.Unit == b.Unit && StyleEquals(a.Value, b.Value);
-		}
-
-		template <class... Ts>
-		auto
-		StyleEquals(const std::variant<Ts...>& a, const std::variant<Ts...>& b)
-			-> bool
-		{
-			if (a.index() != b.index())
-			{
-				return false;
-			}
-
-			return std::visit(
-				[&](const auto& value) -> bool
-				{
-					using T = std::decay_t<decltype(value)>;
-					return StyleEquals(value, std::get<T>(b));
-				},
-				a
-			);
+			*l = detail::resolveLength(*l, ctx, percentBasis, mode);
 		}
 	}
 
+	void resolveMetricValue(
+		LineHeightType& value,
+		const detail::UnitContext& ctx,
+		detail::PercentMode mode,
+		float percentBasis
+	)
+	{
+		if (auto* l = std::get_if<Length>(&value))
+		{
+			*l = detail::resolveLength(*l, ctx, percentBasis, mode);
+		}
+	}
+
+	void resolveMetricValue(
+		Vector2Length& value,
+		const detail::UnitContext& ctx,
+		detail::PercentMode mode,
+		float percentBasis
+	)
+	{
+		value.X = detail::resolveLength(value.X, ctx);
+		value.Y = detail::resolveLength(value.Y, ctx);
+	}
+
+	template <class T>
+	void resolveMetricValue(
+		T& value,
+		const detail::UnitContext& ctx,
+		detail::PercentMode mode,
+		float percentBasis
+	)
+	{
+	}
+
+	template <StyleProperty P, class T>
+	void
+	resolveField(T& value, const detail::UnitContext& ctx, float ownFontSize)
+	{
+		if constexpr (P == StyleProperty::FontSize)
+		{
+			return;
+		}
+
+		constexpr PropertyUnitKind Kind = propertyUnitKindOf<P>();
+
+		if constexpr (Kind == PropertyUnitKind::None)
+		{
+			return;
+		}
+		else if constexpr (Kind == PropertyUnitKind::OwnFontMetric)
+		{
+			resolveMetricValue(
+				value,
+				ctx,
+				detail::PercentMode::Resolve,
+				ownFontSize
+			);
+		}
+		else
+		{
+			resolveMetricValue(value, ctx, detail::PercentMode::Keep, 0.0F);
+		}
+	}
+
+	void resolveUnits(
+		ComputedStyle& out,
+		const ComputedStyle& parent,
+		const detail::UnitContext& base
+	)
+	{
+		detail::UnitContext ctx = base;
+		ctx.ParentFontSize = parent.Inherited.FontSize.Value;
+		ctx.OwnFontSize = ctx.ParentFontSize;
+
+		out.Inherited.FontSize =
+			detail::resolveFontSize(out.Inherited.FontSize, ctx);
+		ctx.OwnFontSize = out.Inherited.FontSize.Value;
+
 #undef mc_styleProperty
-#define mc_styleProperty(name, ...) &&StyleEquals(name, b.name)
+#define mc_styleProperty(name, ...)                                            \
+	resolveField<StyleProperty::name>(                                         \
+		out.mc_styleGroup.name,                                                \
+		ctx,                                                                   \
+		ctx.OwnFontSize                                                        \
+	);
+#define mc_styleGroup LayoutSizing
+		mc_layoutSizingProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutSpacing
+			mc_layoutSpacingProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutFlex
+				mc_layoutFlexProps
+#undef mc_styleGroup
+#define mc_styleGroup LayoutPosition
+					mc_layoutPosProps
+#undef mc_styleGroup
+#define mc_styleGroup Render
+						mc_renderPropertiesReset
+#undef mc_styleGroup
+#define mc_styleGroup Inherited
+							mc_inheritProperties
+#undef mc_styleGroup
+#define mc_styleGroup Transform
+								mc_transformProperties
+#undef mc_styleGroup
+#undef mc_styleProperty
+
+			FontWeightType& weight = out.Inherited.FontWeight;
+		float inherited = parent.Inherited.FontWeight.Value;
+		if (weight.Relative)
+		{
+			weight = relativeFontWeight(inherited, weight.Keyword);
+		}
+		weight.Value = clampFontWeight(weight.Value);
+	}
+
+	template <class T> auto styleEquals(const T& a, const T& b) -> bool
+	{
+		return a == b;
+	}
+
+	inline auto styleEquals(float a, float b) -> bool
+	{
+		return a == b || (std::isnan(a) && std::isnan(b));
+	}
+
+	inline auto styleEquals(const Length& a, const Length& b) -> bool
+	{
+		return a.Unit == b.Unit && styleEquals(a.Value, b.Value);
+	}
+
+	template <class... Ts>
+	auto styleEquals(const std::variant<Ts...>& a, const std::variant<Ts...>& b)
+		-> bool
+	{
+		if (a.index() != b.index())
+		{
+			return false;
+		}
+
+		return std::visit(
+			[&](const auto& value) -> bool
+			{
+				using T = std::decay_t<decltype(value)>;
+				return styleEquals(value, std::get<T>(b));
+			},
+			a
+		);
+	}
+
+#undef mc_styleProperty
+#define mc_styleProperty(name, ...) &&styleEquals(name, b.name)
 #define mc_groupEqual(fn, groupType, listMacro)                                \
 	auto ComputedStyle::groupType::operator==(                                 \
 		const ComputedStyle::groupType& b                                      \
@@ -197,6 +278,27 @@ namespace mocca::styles
 		const ComputedStyle& parent
 	) -> ComputedStyle
 	{
+		detail::UnitContext context;
+		context.ParentFontSize = parent.Inherited.FontSize.Value;
+		context.OwnFontSize = context.ParentFontSize;
+		return Cascade(entries, parent, context);
+	}
+
+	auto ComputedStyle::Cascade(
+		const StyleSet& s,
+		const ComputedStyle& parent,
+		const detail::UnitContext& context
+	) -> ComputedStyle
+	{
+		return Cascade(s.Entries(), parent, context);
+	}
+
+	auto ComputedStyle::Cascade(
+		std::span<const StyleEntry> entries,
+		const ComputedStyle& parent,
+		const detail::UnitContext& context
+	) -> ComputedStyle
+	{
 		ComputedStyle out;
 		out.Inherited = parent.Inherited;
 
@@ -205,7 +307,7 @@ namespace mocca::styles
 			out.Apply(e, parent);
 		}
 
-		ResolveRelativeLengths(out, parent);
+		resolveUnits(out, parent, context);
 
 		return out;
 	}

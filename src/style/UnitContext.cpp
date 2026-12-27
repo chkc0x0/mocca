@@ -1,4 +1,5 @@
 #include "style/UnitContext.h"
+#include <algorithm>
 
 namespace mocca::styles::detail
 {
