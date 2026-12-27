@@ -1,10 +1,14 @@
 #include "core/Application.h"
+#include "text/EmbeddedFont.h"
+#include "text/TextShaper.h"
 #include "style/ComputedStyle.h"
 #include "style/Length.h"
 #include "style/StyleBuilder.h"
 #include "style/StyleHelpers.h"
 #include "style/UnitContext.h"
+#include <array>
 #include <gtest/gtest.h>
+#include <variant>
 
 namespace
 {
@@ -269,4 +273,125 @@ TEST(UnitsTest, CascadeKeepsLayoutPercentDynamic)
 	auto width = std::get<Length>(style.Get<StyleProperty::Width>());
 	EXPECT_EQ(width.Unit, LengthUnit::Percent);
 	EXPECT_FLOAT_EQ(width.Value, 50.0F);
+}
+
+TEST(UnitsTest, FontMetricUnits)
+{
+	mocca::Application app("mocca.test.units");
+	app.Fonts().RegisterMemory(
+		mocca::mtext::detail::embeddedInterFont(),
+		false,
+		{.Family = "Test"}
+	);
+
+	auto parent =
+		ComputedStyle::Cascade(StyleList{FontFamily("Test")}, ComputedStyle{});
+
+	UnitContext ctx;
+	ctx.ViewportWidth = 800.0F;
+	ctx.ViewportHeight = 600.0F;
+
+	auto measure = [&](float fontSize) -> std::array<float, 4>
+	{
+		auto style = ComputedStyle::Cascade(
+			StyleList{
+				FontSize(px(fontSize)),
+				Width(ex(2.0F)),
+				Height(ch(10.0F)),
+				PaddingLeft(cap(2.0F)),
+				PaddingTop(ic(2.0F)),
+			},
+			parent,
+			ctx
+		);
+		return std::array<float, 4>{
+			std::get<Length>(style.Get<StyleProperty::Width>()).Value,
+			std::get<Length>(style.Get<StyleProperty::Height>()).Value,
+			style.Get<StyleProperty::PaddingLeft>().Value,
+			style.Get<StyleProperty::PaddingTop>().Value,
+		};
+	};
+
+	auto small = measure(20.0F);
+	auto large = measure(40.0F);
+
+	for (std::size_t i = 0; i < small.size(); ++i)
+	{
+		EXPECT_GT(small[i], 0.0F);
+		EXPECT_NEAR(large[i], small[i] * 2.0F, 0.01F);
+	}
+}
+
+TEST(UnitsTest, LineHeightUnits)
+{
+	mocca::Application app("mocca.test.units");
+	app.Fonts().RegisterMemory(
+		mocca::mtext::detail::embeddedInterFont(),
+		false,
+		{.Family = "Test"}
+	);
+
+	UnitContext ctx;
+	ctx.ViewportWidth = 800.0F;
+	ctx.ViewportHeight = 600.0F;
+	ctx.RootFont.LineHeight = 24.0F;
+
+	auto style = ComputedStyle::Cascade(
+		StyleList{
+			FontFamily("Test"),
+			FontSize(px(20.0F)),
+			LineHeight(px(30.0F)),
+			Width(lh(2.0F)),
+			Height(rlh(2.0F)),
+		},
+		ComputedStyle{},
+		ctx
+	);
+
+	ExpectPx(std::get<Length>(style.Get<StyleProperty::Width>()), 60.0F);
+	ExpectPx(std::get<Length>(style.Get<StyleProperty::Height>()), 48.0F);
+}
+
+TEST(UnitsTest, LineHeightUnitInLineHeight)
+{
+	mocca::Application app("mocca.test.units");
+	app.Fonts().RegisterMemory(
+		mocca::mtext::detail::embeddedInterFont(),
+		false,
+		{.Family = "Test"}
+	);
+
+	UnitContext ctx;
+	ctx.ViewportWidth = 800.0F;
+	ctx.ViewportHeight = 600.0F;
+
+	auto parent = ComputedStyle::Cascade(
+		StyleList{
+			FontFamily("Test"),
+			FontSize(px(20.0F)),
+			LineHeight(px(30.0F)),
+		},
+		ComputedStyle{},
+		ctx
+	);
+
+	ctx.ParentFont = mocca::mtext::detail::TextShaper::ResolveFontMetrics(
+		parent,
+		parent.Inherited.FontSize.Value
+	);
+	ctx.ParentFont.LineHeight = 30.0F;
+
+	auto child = ComputedStyle::Cascade(
+		StyleList{
+			FontSize(px(20.0F)),
+			LineHeight(LineHeightType{lh(2.0F)}),
+		},
+		parent,
+		ctx
+	);
+
+	const auto& lineHeight = std::get<Length>(
+		child.Get<StyleProperty::LineHeight>()
+	);
+	ExpectPx(lineHeight, 60.0F);
 }

@@ -3,7 +3,9 @@
 #include "core/Logger.h"
 #include "utils/Metrics.h"
 #include "hb-ot.h"
+#include "style/ComputedStyle.h"
 #include "style/StyleValue.h"
+#include "text/TextResolve.h"
 #include "text/TextUtils.h"
 #include "text/FontCoverage.h"
 #include "text/FontRegistry.h"
@@ -226,6 +228,8 @@ namespace mocca::mtext::detail
 
 	std::mutex TextShaper::fontCacheMutex;
 	TextShaper::FontCache TextShaper::fontCache;
+	std::mutex TextShaper::metricsCacheMutex;
+	TextShaper::MetricsCache TextShaper::metricsCache;
 
 	auto TextShaper::FontFor(
 		hb_face_t* face,
@@ -411,6 +415,10 @@ namespace mocca::mtext::detail
 			std::scoped_lock lock{fontCacheMutex};
 			fontCache.clear();
 		}
+		{
+			std::scoped_lock lock{metricsCacheMutex};
+			metricsCache.clear();
+		}
 
 		warnedNoFace.store(false, std::memory_order_relaxed);
 	}
@@ -504,6 +512,126 @@ namespace mocca::mtext::detail
 					.end = HB_FEATURE_GLOBAL_END,
 				}
 			);
+		}
+		return out;
+	}
+
+	auto TextShaper::ResolveFontMetrics(
+		const styles::ComputedStyle& style,
+		float fontSize
+	) -> styles::detail::FontMetrics
+	{
+		styles::detail::FontMetrics out{};
+		if (Application::main == nullptr || fontSize <= 0.0F)
+		{
+			return out;
+		}
+
+		auto& registry = Application::main->Fonts();
+		auto families = resolveFamilies(style);
+		auto request = resolveFontRequest(style);
+		auto stack = registry.MatchStack(families, request);
+
+		FontFaceId faceId = SIZE_MAX;
+		for (const auto& entry : stack.Entries)
+		{
+			if (entry.Match)
+			{
+				faceId = entry.Match.Id;
+				break;
+			}
+		}
+		if (faceId == SIZE_MAX)
+		{
+			faceId = registry.DefaultFace();
+		}
+		if (faceId == SIZE_MAX)
+		{
+			return out;
+		}
+
+		hb_face_t* face = registry.Face(faceId);
+		if (face == nullptr)
+		{
+			return out;
+		}
+
+		auto variations = buildVariations(
+			face,
+			request,
+			style.Get<styles::StyleProperty::FontVariationSettings>()
+		);
+		uint32_t features =
+			style.Get<styles::StyleProperty::FontFeatureSettings>();
+		size_t variationHash = hashVariations(variations);
+
+		MetricsKey key{
+			.Face = faceId,
+			.Variations = variationHash,
+			.Features = features,
+			.Size = fontSize,
+		};
+		{
+			std::scoped_lock lock{metricsCacheMutex};
+			if (auto it = metricsCache.find(key); it != metricsCache.end())
+			{
+				return it->second;
+			}
+		}
+
+		auto font = FontFor(face, faceId, variations);
+		uint32_t upem = hb_face_get_upem(face);
+		if (upem == 0)
+		{
+			upem = 1000;
+		}
+		float scale = fontSize / static_cast<float>(upem);
+
+		FontMetrics vert = metricsFor(font.get(), upem);
+		out.NormalLineHeight = static_cast<float>(
+								   vert.Ascender + vert.Descender + vert.LineGap
+							   ) *
+							   scale;
+		out.LineHeight = out.NormalLineHeight;
+
+		hb_position_t position = 0;
+		if (hb_ot_metrics_get_position(
+				font.get(),
+				HB_OT_METRICS_TAG_X_HEIGHT,
+				&position
+			) != 0)
+		{
+			out.XHeight = static_cast<float>(position) * scale;
+		}
+		if (hb_ot_metrics_get_position(
+				font.get(),
+				HB_OT_METRICS_TAG_CAP_HEIGHT,
+				&position
+			) != 0)
+		{
+			out.CapHeight = static_cast<float>(position) * scale;
+		}
+
+		hb_codepoint_t glyph = 0;
+		if (hb_font_get_nominal_glyph(font.get(), 0x30, &glyph) != 0)
+		{
+			out.ZeroAdvance = static_cast<float>(
+								  hb_font_get_glyph_h_advance(font.get(), glyph)
+							  ) *
+							  scale;
+		}
+		if (hb_font_get_nominal_glyph(font.get(), 0x6C34, &glyph) != 0)
+		{
+			out.IdeographicAdvance =
+				static_cast<float>(
+					hb_font_get_glyph_h_advance(font.get(), glyph)
+				) *
+				scale;
+		}
+
+		{
+			std::scoped_lock lock{metricsCacheMutex};
+			metricsCache.emplace(key, out);
 		}
 		return out;
 	}

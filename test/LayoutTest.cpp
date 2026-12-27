@@ -839,6 +839,6 @@ namespace mtest
 		ASSERT_EQ(root->Children.size(), 1U);
 		auto* child = root->Children[0].get();
 		EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(child->YogaNode), 40.0F);
-		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 32.0F);
+		EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(child->YogaNode), 40.0F);
 	}
 }

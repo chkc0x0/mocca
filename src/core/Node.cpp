@@ -12,6 +12,7 @@
 #include "text/TextGeometry.h"
 #include "text/TextLayout.h"
 #include "text/TextLayoutBuilder.h"
+#include "text/TextShaper.h"
 #include "style/StyleApply.h"
 #include "style/StyleStore.h"
 #include "style/PaintApply.h"
@@ -904,6 +905,11 @@ namespace mocca::detail
 		ctx.ParentFontSize = parent.Inherited.FontSize.Value;
 		ctx.OwnFontSize = ctx.ParentFontSize;
 		ctx.RootFontSize = styles::RootFontSize;
+		ctx.ParentFont = mtext::detail::TextShaper::ResolveFontMetrics(
+			parent,
+			ctx.ParentFontSize
+		);
+		ctx.RootFont = ctx.ParentFont;
 		if (node.Surface != nullptr)
 		{
 			Vector2 viewport = node.Surface->ViewportSize();
@@ -911,6 +917,15 @@ namespace mocca::detail
 			ctx.ViewportHeight = viewport.Y;
 			ctx.SmallViewportWidth = viewport.X;
 			ctx.SmallViewportHeight = viewport.Y;
+			if (auto* root = node.Surface->Tree(); root != nullptr)
+			{
+				const auto& rootStyle = root->ResolveStyle();
+				ctx.RootFontSize = rootStyle.Inherited.FontSize.Value;
+				ctx.RootFont = mtext::detail::TextShaper::ResolveFontMetrics(
+					rootStyle,
+					ctx.RootFontSize
+				);
+			}
 		}
 		return ctx;
 	}

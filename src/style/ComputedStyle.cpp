@@ -3,6 +3,7 @@
 #include "anim/Interpolate.h"
 #include "style/StyleHelpers.h"
 #include "style/UnitContext.h"
+#include "text/TextShaper.h"
 #include "utils/ScopedProfiler.h"
 #include <cmath>
 #include <variant>
@@ -70,7 +71,9 @@ namespace mocca::styles
 	void
 	resolveField(T& value, const detail::UnitContext& ctx, float ownFontSize)
 	{
-		if constexpr (P == StyleProperty::FontSize)
+		if constexpr (
+			P == StyleProperty::FontSize || P == StyleProperty::LineHeight
+		)
 		{
 			return;
 		}
@@ -109,6 +112,37 @@ namespace mocca::styles
 		out.Inherited.FontSize =
 			detail::resolveFontSize(out.Inherited.FontSize, ctx);
 		ctx.OwnFontSize = out.Inherited.FontSize.Value;
+		ctx.OwnFont =
+			mtext::detail::TextShaper::ResolveFontMetrics(out, ctx.OwnFontSize);
+
+		LineHeightType& lineHeight = out.Inherited.LineHeight;
+		if (auto* length = std::get_if<Length>(&lineHeight))
+		{
+			detail::UnitContext lineCtx = ctx;
+			lineCtx.OwnFont.LineHeight = ctx.ParentFont.LineHeight > 0.0F
+											 ? ctx.ParentFont.LineHeight
+											 : ctx.ParentFont.NormalLineHeight;
+			*length = detail::resolveLength(
+				*length,
+				lineCtx,
+				ctx.OwnFontSize,
+				detail::PercentMode::Resolve
+			);
+		}
+
+		float normalLine = ctx.OwnFont.NormalLineHeight > 0.0F
+							   ? ctx.OwnFont.NormalLineHeight
+							   : ctx.OwnFontSize * 1.2F;
+		float usedLine = normalLine;
+		if (const auto* number = std::get_if<float>(&lineHeight))
+		{
+			usedLine = *number * ctx.OwnFontSize;
+		}
+		else if (const auto* length = std::get_if<Length>(&lineHeight))
+		{
+			usedLine = length->Value;
+		}
+		ctx.OwnFont.LineHeight = usedLine;
 
 #undef mc_styleProperty
 #define mc_styleProperty(name, ...)                                            \

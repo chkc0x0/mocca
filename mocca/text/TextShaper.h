@@ -4,13 +4,20 @@
 #include "core/Api.h"
 #include "TextLayout.h"
 #include "core/Identifiers.h"
+#include "style/UnitContext.h"
 #include "hb.h"
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string_view>
 #include <unordered_map>
+
+namespace mocca::styles
+{
+	class ComputedStyle;
+}
 
 namespace mocca::mtext::detail
 {
@@ -49,15 +56,51 @@ namespace mocca::mtext::detail
 			const TextLayoutStyle& style
 		) -> std::shared_ptr<const ShapedText>;
 
+		static auto ResolveFontMetrics(
+			const styles::ComputedStyle& style,
+			float fontSize
+		) -> styles::detail::FontMetrics;
+
 		static void PurgeCache();
 		static auto GetStats() -> TextShaperStats;
 
 	private:
+		struct MetricsKey
+		{
+			FontFaceId Face = SIZE_MAX;
+			size_t Variations = 0;
+			uint32_t Features = 0;
+			float Size = 0.0F;
+
+			auto operator==(const MetricsKey&) const -> bool = default;
+		};
+
+		struct MetricsKeyHash
+		{
+			auto operator()(const MetricsKey& key) const -> size_t
+			{
+				size_t hash = std::hash<size_t>{}(key.Face);
+				mocca::detail::hashCombine(hash, key.Variations);
+				mocca::detail::hashCombine(hash, key.Features);
+				mocca::detail::hashCombine(
+					hash,
+					std::hash<uint32_t>{}(std::bit_cast<uint32_t>(key.Size))
+				);
+				return hash;
+			}
+		};
+
 		using FontCache = std::
 			unordered_map<FontKey, std::shared_ptr<hb_font_t>, FontKeyHash>;
+		using MetricsCache = std::unordered_map<
+			MetricsKey,
+			styles::detail::FontMetrics,
+			MetricsKeyHash>;
 
 		static std::mutex fontCacheMutex;
 		static FontCache fontCache;
+		static std::mutex metricsCacheMutex;
+		static MetricsCache metricsCache;
 
 		static auto ReportNoFace() -> std::shared_ptr<const ShapedText>;
 		static auto FontFor(
